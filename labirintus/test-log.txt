@@ -1,0 +1,145 @@
+=== TITLE ===
+| labirintus - rEtrOhub ai - z80 |
+|                                |
+|                                |
+|                                |
+|    JUSS KI A LABIRINTUSBOL     |
+|                                |
+|     MIELOTT LEJAR AZ IDO       |
+|                                |
+|                                |
+| 5 BAL 6 LE 7 FEL 8 JOBB R UJRA |
+|                                |
+|                                |
+|      O ? TE    E ? KIJARAT     |
+|                                |
+|                                |
+|                                |
+|       NYOMJ EGY GOMBOT         |
+|                                |
+|                                |
+|                                |
+|   RETROHUB AI - GEPI KOD       |
+|                                |
+|                                |
+|                                |
+=== MAZE ===
+| labirintus - rEtrOhub ai - z80 |
+|IDO:60 SZINT:1 LEPESEK:000      |
+|     MIELOTT LEJAR AZ IDO.      |
+|################################|
+|##O#     #   #         #       #|
+|## # ##### # # ##### # ### # # #|
+|## #       # # # #   #   # # # #|
+|## # ####### # # # ##### # # ###|
+|## #   #   #     # #     # #   #|
+|## ##### # ####### ### ### ### #|
+|##   #   #   #   #   #   #   # #|
+|#### # ##### # # ### ### ##### #|
+|## # # # #   # #     #   #     #|
+|## # # # # ### ####### ### ### #|
+|## #   # #     #   #   #     # #|
+|## ##### ####### ### ####### # #|
+|##       #     #   # #     # # #|
+|## ### ### # ### # # # ### # # #|
+|## #   #   #     # # # # # # # #|
+|## ##### ######### # # # # # # #|
+|##               #     #     #E#|
+|################################|
+|      JUSS KI AZ E-HEZ.         |
+| 5 BAL 6 LE 7 FEL 8 JOBB R UJRA |
+solution: 128 steps: 66666688666688777788778866886655668888777788668888775577778877886688665566886655665566666688777788886666887777775577888866666666
+=== AFTER 6 STEPS ===
+| labirintus - rEtrOhub ai - z80 |
+|IDO:55 SZINT:1 LEPESEK:006      |
+|     MIELOTT LEJAR AZ IDO.      |
+|################################|
+|## #     #   #         #       #|
+|## # ##### # # ##### # ### # # #|
+|## #       # # # #   #   # # # #|
+|## # ####### # # # ##### # # ###|
+|## #   #   #     # #     # #   #|
+|## ##### # ####### ### ### ### #|
+|##O  #   #   #   #   #   #   # #|
+|#### # ##### # # ### ### ##### #|
+|## # # # #   # #     #   #     #|
+|## # # # # ### ####### ### ### #|
+|## #   # #     #   #   #     # #|
+|## ##### ####### ### ####### # #|
+|##       #     #   # #     # # #|
+|## ### ### # ### # # # ### # # #|
+|## #   #   #     # # # # # # # #|
+|## ##### ######### # # # # # # #|
+|##               #     #     #E#|
+|################################|
+|      JUSS KI AZ E-HEZ.         |
+| 5 BAL 6 LE 7 FEL 8 JOBB R UJRA |
+=== AFTER SOLUTION ===
+| labirintus - rEtrOhub ai - z80 |
+|IDO:08 SZINT:1 LEPESEK:128      |
+|     MIELOTT LEJAR AZ IDO.      |
+|################################|
+|## #     #   #         #       #|
+|## # ##### # # ##### # ### # # #|
+|## #       # # # #   #   # # # #|
+|## # ####### # # # ##### # # ###|
+|## #   #   #     # #     # #   #|
+|## ##### # ####### ### ### ### #|
+|##   #   #   #   #   #   #   # #|
+|#### # ##### # # ### ### ##### #|
+|## # # # #   # #     #   #     #|
+|## # # # # ### ####### ### ### #|
+|## #   # #     #   #   #     # #|
+|## ##### ####### ### ####### # #|
+|##       #     #   # #     # # #|
+|## ### ### # ### # # # ### # # #|
+|## #   #   #     # # # # # # # #|
+|## ##### ######### # # # # # # #|
+|##               #     #     #O#|
+|################################|
+|  kijutOttal. uj szint: gOmb    |
+| 5 BAL 6 LE 7 FEL 8 JOBB R UJRA |
+HUD: IDO:08 SZINT:1 LEPESEK:128      
+MSG:   KIJUTOTTAL. UJ SZINT: GOMB    
+WIN OK
+=== TIMEOUT RUN MAZE ===
+| labirintus - rEtrOhub ai - z80 |
+|IDO:58 SZINT:1 LEPESEK:000      |
+|     MIELOTT LEJAR AZ IDO.      |
+|################################|
+|##O# #               #         #|
+|## # # ### ######### ##### ### #|
+|## #   #   #       #     # # # #|
+|## ##### ### ##### ##### # # # #|
+|## #     #   #   #     # #   # #|
+|## # ######### # # ### # ### # #|
+|## # #     #   # #   # # #   # #|
+|## # # ### # ### ### ### ### # #|
+|## # # # #   # #   #   #   # # #|
+|## # # # ##### ### ### ### ### #|
+|## # # # #       #     # #   # #|
+|## # # # # ##### ##### # ### # #|
+|##   # #   #   #           # # #|
+|###### ##### # ##### ##### # # #|
+|##     #     #     # #   # #   #|
+|## ##### ######### ### # ##### #|
+|##               #     #      E#|
+|################################|
+|      JUSS KI AZ E-HEZ.         |
+| 5 BAL 6 LE 7 FEL 8 JOBB R UJRA |
+0 IDO:54 SZINT:1 LEPESEK:000 | JUSS KI AZ E-HEZ.
+1 IDO:50 SZINT:1 LEPESEK:000 | JUSS KI AZ E-HEZ.
+2 IDO:45 SZINT:1 LEPESEK:000 | JUSS KI AZ E-HEZ.
+3 IDO:41 SZINT:1 LEPESEK:000 | JUSS KI AZ E-HEZ.
+4 IDO:37 SZINT:1 LEPESEK:000 | JUSS KI AZ E-HEZ.
+5 IDO:33 SZINT:1 LEPESEK:000 | JUSS KI AZ E-HEZ.
+6 IDO:29 SZINT:1 LEPESEK:000 | JUSS KI AZ E-HEZ.
+7 IDO:25 SZINT:1 LEPESEK:000 | JUSS KI AZ E-HEZ.
+8 IDO:21 SZINT:1 LEPESEK:000 | JUSS KI AZ E-HEZ.
+9 IDO:17 SZINT:1 LEPESEK:000 | JUSS KI AZ E-HEZ.
+10 IDO:13 SZINT:1 LEPESEK:000 | JUSS KI AZ E-HEZ.
+11 IDO:09 SZINT:1 LEPESEK:000 | JUSS KI AZ E-HEZ.
+12 IDO:05 SZINT:1 LEPESEK:000 | JUSS KI AZ E-HEZ.
+13 IDO:01 SZINT:1 LEPESEK:000 | JUSS KI AZ E-HEZ.
+14 IDO:00 SZINT:1 LEPESEK:000 | LEJART AZ IDO. UJ JATEK: GOMB
+TIMEOUT OK
