@@ -59,3 +59,40 @@ felhasználó 🤖 AI beállítása szerint.
   módszerrel következik, Sanyi sorrendje szerint.
 - VB81/valódi gépen az új .p-k nem teszteltek, csak ZEsarUX-ban;
   a rendszer-változó minta a VB81-ben bizonyított MUSE81-é.
+
+## v9.4.15 — 9 új játékváz (2026-12-13)
+
+Sanyi kérése: nagy rakás váz, változtatható klisékkel. A 3 régi
+(labirintus, gyujtogetos, pattogo) mellé 9 új paraméterezhető
+BASIC váz került a RHZX81 modulba, összesen 12 sablon. Források:
+fejlesztes/v9/vazak-szimulator.js, vazak-kaland.js, vazak-akcio.js
+(a zx81gen.js-be ágyazott kód ezekkel azonos, basicToP injektálva).
+A rendszerprompt (RHZX81.SYS) minden vázat és paramétereit leírja,
+és kifejezetten kéri a modellt a klisék változtatására (cím, téma,
+pálya, sebesség, nehézség, karakterek).
+
+- Szimulátorok: autos (kormány, sebesség, akadályok, céltávolság),
+  vonatos (fékezés, megállás állomási zónában), repulos (magasság,
+  gáz, leszállás).
+- Kaland: kaland (szöveges, 8 helyszín, kulcs, zárt ajtó, témák:
+  var/barlang/urhajo), grafikus_kaland (5 rajzolt jelenet,
+  tárgygyűjtés), platform (ugrás gravitációval, csillagok, zászló).
+- Akció: pacman (labirintus, pontok, üldöző szellem, 3 pálya),
+  galaga (lövöldözős, mozgó alakzat, hullámok), donkey (gerendák,
+  létrák, guruló hordók).
+
+Bizonyíték: minden váz alap- és eltérő paraméterezéssel is .p-re
+fordult (2,8–9,6 KB), ZEsarUX-ban futott, képernyőképek:
+screenshots/vazak-*.png (9 db, játék közbeni állapot), DFILE-
+ellenőrzéssel. Integráció után autos/platform/pacman az egyesített
+modulból újra emulátorban ellenőrizve. Mind a 20 scriptblokk
+node --check szintaxisa rendben; a beágyazott modul bájtra azonos
+a fejlesztes/v9/zx81gen.js forrással.
+
+Korlátok: a vázak ZX81 BASIC-ben íródtak, SLOW módban lassabbak a
+gépi kódú labirintusnál (képkockánként kevés PRINT AT-re szorítva,
+játszható tempó); az autos útja nem soronként kanyarog, hanem
+egészben tolódik; vonatos/repulos győzelem-útja kódszinten
+ellenőrzött, emulátorban a vereség-utak és több győzelem bizonyított.
+VB81/valódi gépen nem tesztelt. A RETROHUB.html böngészőben ebben
+a körben sem futott (nincs headless böngésző).

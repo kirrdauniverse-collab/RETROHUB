@@ -1,5 +1,5 @@
 /* ================================================================
-   RETROHUB v9.4.14 — RHZX81: ZX81 AI-generálási kör
+   RETROHUB v9.4.15 — RHZX81: ZX81 AI-generálási kör
    Cél: a RETROHUB tőle függetlenül, cserélhető modellekkel
    (Pollinations/OpenRouter online, Ollama/LM Studio offline,
    a meglévő RHAI rétegen át) legalább LABIRINTUS.p színvonalú
@@ -499,6 +499,16 @@
     '- "labirintus": machine-code maze escape game, procedurally generated maze every level, countdown timer, levels. Params: title (max 28 chars), time (seconds level 1, 20-99), levelStep (seconds less per level), minTime, wall (ZX81 char code, default 136 grey chequer), player (default 180 inverse O), exit (default 170 inverse E).',
     '- "gyujtogetos": BASIC collect-the-stars game, cursor keys 5/6/7/8, score and timer. Params: title, stars (3-20), time (seconds).',
     '- "pattogo": BASIC bouncing ball PLOT demo with trail. Params: title, speed (PAUSE value 1-20).',
+    '- "autos": car simulator, road with edges shifting, steering 5/8, speed 7 faster / 6 slower, oncoming obstacles, distance goal. Params: title, speed (1-9 start pace), difficulty (1-5 obstacle density), roadWidth (6-16), distance (100-2000 goal), car, obstacle (single ZX81 char).',
+    '- "vonatos": train simulator, accelerate 8 / brake 5, stop inside the station zone, overshoot loses, score for precision. Params: title, stations (1-9), maxSpeed (3-12), difficulty (1-5, narrower zone), train (single char).',
+    '- "repulos": flight simulator, altitude, throttle 8/5, climb/dive 7/6, runway approaching, land at distance 0 low and slow. Params: title, distance (100-900), wind or difficulty (0-5 gusts), plane (single char).',
+    '- "kaland": text adventure, 8 locations, key, locked door, treasure, step limit, move 7/6/5/8. Params: title, theme ("var" castle / "barlang" cave / "urhajo" spaceship), treasure (name), difficulty (1-3).',
+    '- "grafikus_kaland": graphic adventure, 5 drawn scenes, item collecting, goal door. Params: title, theme ("var" / "erdo" forest / "urhajo"), items (1-8), hero (single char).',
+    '- "platform": platform game, jump with gravity (7), move 5/8, stars, flag goal, 3 lives. Params: title, difficulty (1-3), speed (1-5), hero, star (single chars), layout (1-3).',
+    '- "pacman": Pac-Man style maze, dot collecting, ghost chasing you, lives and score. Params: title, layout (1-3), ghostSpeed/difficulty, player, ghost, dot (single chars).',
+    '- "galaga": Galaga style shooter, move 5/8, fire, alien formation moving sideways and down, waves. Params: title, rows, cols (formation size), speed/difficulty, player, alien (single chars).',
+    '- "donkey": Donkey Kong style, girders and ladders, climb 7/6, rolling barrels, reach the top. Params: title, barrelSpeed/difficulty, levels (3-5 girders), hero, barrel (single chars).',
+    'Vary the cliches: change title, theme, layout, speed, difficulty and characters to fit the request; templates are engines, not fixed games.',
     '',
     'ZX81 KNOWLEDGE (hard-won, obey it):',
     '- Screen 32x24 monochrome. PRINT AT row,col rows 0-21 only (22-23 scroll the screen). PLOT/UNPLOT 64x44 grid, y=0 at BOTTOM.',
@@ -639,6 +649,1924 @@
     }
   };
 
+
+  /* ================= új játékvázak (v9.4.15) =================
+     Forrásfájlok: fejlesztes/v9/vazak-*.js — az alábbi kód
+     azokkal azonos, basicToP paraméterként injektálva. */
+
+var VAZAK_SZIMULATOR = (function (basicToP) {
+/* ================================================================
+   RETROHUB ZX81 játékvázak — 1. csoport: SZIMULÁTOROK
+   autos / vonatos / repulos
+
+   Mindegyik build-függvény paraméterobjektumot kap, és a
+   zx81gen.js basicToP-jével fordított eredményt ad vissza:
+   { bytes, kind, lines, size, template, params, source }
+   (params = a clampolt, ténylegesen használt paraméterek).
+
+   ZX81 BASIC szabályok betartva: sorszámozott sorok, soronként
+   egy utasítás, NAGYBETŰ, ékezet nélkül, INKEY$ mozgás
+   (5 bal / 6 le / 7 fel / 8 jobb), PRINT AT sor 0-21.
+   Állapot csak változókban/tömbökben, PEEK-es cellavizsgálat
+   nincs. Címképernyő + NYOMJ EGY GOMBOT, HUD, győzelem/vereség
+   üzenet, újraindítás gombnyomásra (elengedés-várással, hogy a
+   lenyomva tartott gomb ne indítsa újra azonnal).
+   ================================================================ */
+'use strict';
+
+
+/* ---------------- paraméter-segédek ---------------- */
+function clampInt(v, def, lo, hi) {
+  var n = parseInt(v, 10);
+  if (isNaN(n)) n = def;
+  return Math.max(lo, Math.min(hi, n));
+}
+function cleanTitle(v, def) {
+  var t = String(v == null ? '' : v).toUpperCase()
+    .replace(/[ÁÀÂÄ]/g, 'A').replace(/[ÉÈÊË]/g, 'E').replace(/[ÍÌÎÏ]/g, 'I')
+    .replace(/[ÓÒÔÖŐ]/g, 'O').replace(/[ÚÙÛÜŰ]/g, 'U')
+    .replace(/[^A-Z0-9 .\-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 28);
+  return t || def;
+}
+var ALLOWED_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789*+=<>()?:;.,-/$';
+function cleanChar(v, def) {
+  var c = String(v == null ? '' : v).toUpperCase().charAt(0);
+  return c && ALLOWED_CHARS.indexOf(c) >= 0 ? c : def;
+}
+
+/* Sorépítő: a sorok 'utasítás' vagy ['címke','utasítás'] alakúak;
+   a @címke hivatkozások sorszámmá oldódnak fel (10,20,30,...). */
+function makeProg(rows) {
+  var addr = {};
+  rows.forEach(function (r, i) {
+    if (Array.isArray(r)) addr[r[0]] = 10 + i * 10;
+  });
+  return rows.map(function (r, i) {
+    var text = Array.isArray(r) ? r[1] : r;
+    text = text.replace(/@(\w+)/g, function (m, name) {
+      if (!(name in addr)) throw new Error('Ismeretlen címke: ' + name);
+      return String(addr[name]);
+    });
+    return (10 + i * 10) + ' ' + text;
+  }).join('\n');
+}
+
+function finish(template, params, src) {
+  var r = basicToP(src);
+  r.template = template;
+  r.params = params;
+  r.source = src;
+  return r;
+}
+
+/* Közös záró rész: üzenet után elengedés-, majd gombnyomás-várás,
+   újraindítás az @init címkére. A hívó előbb kiírja az üzenetet. */
+function againRows() {
+  return [
+    ['again', 'PRINT AT 14,5;"UJ JATEK: GOMB"'],
+    ['rel', 'IF INKEY$<>"" THEN GOTO @rel'],
+    ['press', 'IF INKEY$="" THEN GOTO @press'],
+    'GOTO @init'
+  ];
+}
+function titleRows(title, lines) {
+  var rows = [
+    'SLOW',
+    'CLS',
+    'PRINT AT 0,0;"' + title + '"'
+  ];
+  lines.forEach(function (l, i) {
+    rows.push('PRINT AT ' + (3 + i * 2) + ',0;"' + l + '"');
+  });
+  rows.push('PRINT AT ' + (5 + lines.length * 2) + ',0;"NYOMJ EGY GOMBOT"');
+  rows.push(['wait', 'IF INKEY$="" THEN GOTO @wait']);
+  return rows;
+}
+
+/* ================================================================
+   1. autos — autós szimulátor
+   Kanyargó út (a szélek soronként tömbben, görgetve), kormányzás
+   5/8, sebesség 7 gyorsít / 6 lassít, szembejövő akadályok,
+   távolság/pont, ütközés = vereség, céltávolság = győzelem.
+   Paraméterek: title, speed (kezdő tempó 1-9), difficulty
+   (akadálysűrűség 1-5), roadWidth (útszélesség 6-16 oszlop),
+   distance (céltávolság), car / obstacle (egyetlen karakter).
+   ================================================================ */
+function autos(p) {
+  p = p || {};
+  var params = {
+    title: cleanTitle(p.title, 'AUTOS SZIMULATOR'),
+    speed: clampInt(p.speed, 4, 1, 9),
+    difficulty: clampInt(p.difficulty, 3, 1, 5),
+    roadWidth: clampInt(p.roadWidth, 10, 6, 16),
+    distance: clampInt(p.distance, 400, 100, 2000),
+    car: cleanChar(p.car, 'O'),
+    obstacle: cleanChar(p.obstacle, '*')
+  };
+  var prob = (params.difficulty * 0.02).toFixed(2); /* akadály esélye rekesz/képkocka */
+  /* Rajzolás a SLOW BASIC sebességéhez igazítva: az útszélek csak
+     akkor rajzolódnak újra, amikor az út egészben eltolódik
+     (kanyar, képkockánként 10% eséllyel, irányváltással);
+     képkockánként csak a 3 akadály, az autó és a HUD frissül.
+     (A SCROLL utasítás ezzel a .p DFILE-elrendezéssel korruptálja
+     a képernyőt, ezért nem használjuk.) */
+  var rows = titleRows(params.title, [
+    '5 BAL 8 JOBB KORMANY',
+    '7 GYORSIT 6 LASSIT',
+    'KERULD KI AZ AKADALYOKAT',
+    'CEL: ' + params.distance + ' METER'
+  ]).concat([
+    ['init', 'CLS'],
+    'DIM R(3)',                     /* akadályok sora, 0 = inaktív */
+    'DIM O(3)',                     /* akadályok oszlopa */
+    'LET W=' + params.roadWidth,
+    'LET L=INT ((32-W)/2)',         /* út bal széle */
+    'LET G=1',                      /* kanyar iránya */
+    'LET X=16',                     /* autó oszlopa (19. sor) */
+    'LET Z=X',                      /* autó előző oszlopa */
+    'LET V=' + params.speed,        /* sebesség 1-9 */
+    'LET D=0',                      /* megtett távolság */
+    'LET S$="                                "',
+    'PRINT AT 1,0;"5 BAL 8 JOBB 7 GYORS 6 LASSU"',
+    'GOSUB @edges',
+    ['loop', 'LET K$=INKEY$'],
+    'IF K$="5" THEN LET X=X-1',
+    'IF K$="8" THEN LET X=X+1',
+    'IF K$="7" THEN LET V=V+1',
+    'IF K$="6" THEN LET V=V-1',
+    'IF V<1 THEN LET V=1',
+    'IF V>9 THEN LET V=9',
+    'IF X<1 THEN LET X=1',
+    'IF X>30 THEN LET X=30',
+    'IF RND<0.05 THEN LET G=0-G',   /* kanyarirány váltása */
+    'IF RND<0.10 THEN GOSUB @shift',
+    'FOR I=1 TO 3',                 /* akadályok lefelé mozognak */
+    'IF R(I)>0 THEN PRINT AT R(I),O(I);" "',
+    'IF R(I)>0 THEN LET R(I)=R(I)+1',
+    'IF R(I)>19 THEN LET R(I)=0',
+    'IF R(I)>0 THEN PRINT AT R(I),O(I);"' + params.obstacle + '"',
+    'IF R(I)=19 AND O(I)=X THEN GOTO @lose',
+    'LET B=0',
+    'IF R(I)=0 AND RND<' + prob + ' THEN LET B=1',
+    'IF B=1 THEN LET R(I)=4',
+    'IF B=1 THEN LET O(I)=L+1+INT (RND*(W-2))',
+    'IF B=1 THEN PRINT AT 4,O(I);"' + params.obstacle + '"',
+    'NEXT I',
+    'IF X<>Z THEN PRINT AT 19,Z;" "',
+    'PRINT AT 19,X;"' + params.car + '"',
+    'LET Z=X',
+    'LET D=D+V',
+    'PRINT AT 0,0;"SEB ";V;" TAV ";D;"/' + params.distance + '   "',
+    'IF X<=L THEN GOTO @lose',
+    'IF X>=L+W THEN GOTO @lose',
+    'IF D>=' + params.distance + ' THEN GOTO @win',
+    'PAUSE 10-V',
+    'GOTO @loop',
+    ['shift', 'LET Q=L'],           /* út eltolása egy oszloppal */
+    'LET L=L+G',
+    'IF L<1 THEN LET L=1',
+    'IF L>29-W THEN LET L=29-W',
+    'LET Q=L-Q',
+    'FOR I=1 TO 3',
+    'IF R(I)>0 THEN LET O(I)=O(I)+Q',
+    'NEXT I',
+    'GOSUB @edges',
+    'FOR I=1 TO 3',                 /* akadályok vissza az útra */
+    'IF R(I)>0 THEN PRINT AT R(I),O(I);"' + params.obstacle + '"',
+    'NEXT I',
+    'RETURN',
+    ['edges', 'FOR I=4 TO 19'],
+    'PRINT AT I,0;S$( TO L);"I";S$( TO W-1);"I";S$( TO 31-L-W)',
+    'NEXT I',
+    'RETURN',
+    ['win', 'CLS'],
+    'PRINT AT 10,5;"CELBA ERTEL."',
+    'PRINT AT 12,5;"TAV: ";D',
+    'GOTO @again',
+    ['lose', 'PAUSE 60'],
+    'CLS',
+    'PRINT AT 10,5;"UTKOZES. VEGE."',
+    'PRINT AT 12,5;"TAV: ";D;"/' + params.distance + '"'
+  ]).concat(againRows());
+  return finish('autos', params, makeProg(rows));
+}
+autos.desc = 'Autós szimulátor: kanyargó út, akadályok, céltávolság';
+autos.paramSpec = 'title, speed 1-9, difficulty 1-5, roadWidth 6-16, distance 100-2000, car, obstacle (1 karakter)';
+
+/* ================================================================
+   2. vonatos — vonatszimulátor
+   Sínpálya állomással, sebesség 8 gyorsít / 5 fékez, meg kell
+   állni az állomási zónában (sebesség 0, |távolság| <= zóna),
+   túlfutás = vereség, pont a megállás pontosságáért, győzelem
+   a megadott számú állomás után. A HUD a féktávot is mutatja.
+   Paraméterek: title, stations (1-9), maxSpeed (3-12),
+   difficulty (1-5: szűkebb zóna, hosszabb szakasz),
+   train (egyetlen karakter, háromszor kiírva).
+   ================================================================ */
+function vonatos(p) {
+  p = p || {};
+  var params = {
+    title: cleanTitle(p.title, 'VONAT SZIMULATOR'),
+    stations: clampInt(p.stations, 3, 1, 9),
+    maxSpeed: clampInt(p.maxSpeed, 8, 3, 12),
+    difficulty: clampInt(p.difficulty, 3, 1, 5),
+    train: cleanChar(p.train, 'T')
+  };
+  var leg = 140 + params.difficulty * 15;   /* egy szakasz hossza */
+  var zone = 14 - params.difficulty * 2;    /* megállási zóna fél-szélessége */
+  var rows = titleRows(params.title, [
+    '8 GYORSIT 5 FEKEZ',
+    'ALLJ MEG AZ ALLOMASON',
+    params.stations + ' ALLOMAS VAR RAD',
+    'TULFUTAS = VEGE'
+  ]).concat([
+    ['init', 'CLS'],
+    'LET N=1',                      /* következő állomás sorszáma */
+    'LET P=0',                      /* pont */
+    ['leg', 'LET V=0'],
+    'LET S=' + leg,                 /* távolság az állomásig */
+    'LET E=2',                      /* vonat előző oszlopa */
+    'CLS',
+    'GOSUB @draw',
+    ['loop', 'LET K$=INKEY$'],
+    'IF K$="8" THEN LET V=V+1',
+    'IF K$="5" THEN LET V=V-1',
+    'IF V<0 THEN LET V=0',
+    'IF V>' + params.maxSpeed + ' THEN LET V=' + params.maxSpeed,
+    'LET S=S-V',
+    'LET C=2+INT ((' + leg + '-S)*22/' + leg + ')',
+    'IF C<2 THEN LET C=2',
+    'IF C>28 THEN LET C=28',
+    'PRINT AT 12,E;"   "',
+    'PRINT AT 12,C;"' + params.train + params.train + params.train + '"',
+    'LET E=C',
+    'PRINT AT 0,0;"ALLOMAS ";N;"/' + params.stations + ' PONT ";P;"   "',
+    'PRINT AT 1,0;"SEB ";V;" TAV ";S;" FEKTAV ";INT (V*V/2);"   "',
+    'IF ABS S<=' + zone + ' THEN PRINT AT 2,0;"ZONABAN VAGY. ALLJ MEG.   "',
+    'IF ABS S>' + zone + ' THEN PRINT AT 2,0;"                         "',
+    'IF V=0 AND ABS S<=' + zone + ' THEN GOTO @arrive',
+    'IF S<0-' + (zone + 8) + ' THEN GOTO @lose',
+    'IF V=0 AND S<0-' + zone + ' THEN GOTO @lose',
+    'PAUSE 2',
+    'GOTO @loop',
+    ['arrive', 'LET P=P+100-ABS S*2'],
+    'PRINT AT 4,0;"MEGALLTAL. PONT: ";P;"   "',
+    ['rel2', 'IF INKEY$<>"" THEN GOTO @rel2'],
+    'PAUSE 60',
+    'IF N>=' + params.stations + ' THEN GOTO @win',
+    'LET N=N+1',
+    'GOTO @leg',
+    ['win', 'CLS'],
+    'PRINT AT 10,5;"MINDEN ALLOMAS MEGVAN."',
+    'PRINT AT 12,5;"PONT: ";P',
+    'GOTO @again',
+    ['lose', 'PAUSE 60'],
+    'CLS',
+    'PRINT AT 10,5;"TULFUTOTTAL AZ ALLOMASON."',
+    'PRINT AT 12,5;"PONT: ";P',
+    'GOTO @again',
+    ['draw', 'PRINT AT 9,24;"ALLOMAS"'],   /* állomásépület + zóna */
+    'PRINT AT 10,24;"-------"',
+    'PRINT AT 11,24;"I     I"',
+    'PRINT AT 13,0;"-------------------------------"',
+    'PRINT AT 13,24;"====="',
+    'PRINT AT 14,0;"= = = = = = = = = = = = = = = ="',
+    'PRINT AT 16,0;"5 FEK 8 GYORSIT"',
+    'RETURN'
+  ]).concat(againRows());
+  return finish('vonatos', params, makeProg(rows));
+}
+vonatos.desc = 'Vonatszimulátor: fékezés és megállás az állomási zónában';
+vonatos.paramSpec = 'title, stations 1-9, maxSpeed 3-12, difficulty 1-5, train (1 karakter)';
+
+/* ================================================================
+   3. repulos — repülőszimulátor
+   Magasság/sebesség/távolság HUD, emelkedés/süllyedés 7/6,
+   gáz 8/5, kifutópálya közeledik, felhők és földjelölések
+   görögnek. Leszállás: távolság 0-nál alacsony magasság és
+   mérsékelt sebesség (30-80) = győzelem, egyébként lezuhanás;
+   földet érés a pálya előtt szintén lezuhanás. Átesés-veszély
+   alacsony sebességnél, szélvihar-lökések a wind paraméterrel.
+   Paraméterek: title, distance (kezdő távolság 100-900),
+   wind vagy difficulty (szélerő 0-5), plane (egyetlen karakter).
+   ================================================================ */
+function repulos(p) {
+  p = p || {};
+  var params = {
+    title: cleanTitle(p.title, 'REPULO SZIMULATOR'),
+    distance: clampInt(p.distance, 300, 100, 900),
+    wind: clampInt(p.wind != null ? p.wind : p.difficulty, 2, 0, 5),
+    plane: cleanChar(p.plane, '>')
+  };
+  var gust = 2 * params.wind + 1;
+  /* Kevés PRINT AT képkockánként (SLOW BASIC): a felhők egy
+     kiírással csúsznak (utána szóközök törölnek), a gép régi
+     helye csak sorváltáskor törlődik, a földjelölés statikus. */
+  var rows = titleRows(params.title, [
+    '7 EMELKEDIK 6 SULYED',
+    '8 GAZ 5 GAZ LE',
+    'SZALLJ LE A KIFUTOPALYARA',
+    'ALACSONYAN, MERSEKELT SEBBEL'
+  ]).concat([
+    ['init', 'CLS'],
+    'LET A=50',                     /* magasság */
+    'LET V=60',                     /* sebesség */
+    'LET D=' + params.distance,     /* távolság a kifutópályáig */
+    'LET E=11',                     /* gép előző sora */
+    'LET H=20',                     /* felhő oszlopa (4. sor) */
+    'LET J=8',                      /* felhő oszlopa (7. sor) */
+    'LET S$="                                "',
+    'PRINT AT 20,0;"==============================="',
+    'PRINT AT 21,0;". . . . . . . . . . . . . . . ."',
+    'PRINT AT 16,0;"7 FEL 6 LE 8 GAZ 5 GAZ LE"',
+    ['loop', 'LET K$=INKEY$'],
+    'IF K$="7" THEN LET A=A+4',
+    'IF K$="6" THEN LET A=A-4',
+    'IF K$="8" THEN LET V=V+5',
+    'IF K$="5" THEN LET V=V-5',
+    'IF V<0 THEN LET V=0',
+    'IF V>120 THEN LET V=120',
+    'IF V<35 THEN LET A=A-3',       /* átesés: süllyedés */
+    'IF V>90 THEN LET A=A+1',       /* felhajtóerő */
+    'LET A=A+INT (RND*' + gust + ')-' + params.wind,
+    'IF A>110 THEN LET A=110',
+    'LET D=D-INT (V/10)',
+    'PRINT AT 4,H;"OO  "',          /* felhők balra görögnek */
+    'LET H=H-2',
+    'IF H<2 THEN PRINT AT 4,H+2;"  "',
+    'IF H<2 THEN LET H=28',
+    'PRINT AT 7,J;"OO  "',
+    'LET J=J-2',
+    'IF J<2 THEN PRINT AT 7,J+2;"  "',
+    'IF J<2 THEN LET J=28',
+    'LET U=14+INT (D/8)',           /* kifutópálya oszlopa, közeledik */
+    'PRINT AT 19,0;S$',
+    'IF U<28 THEN PRINT AT 19,U;"XXXXX"',
+    'LET Y=19-INT (A/6)',           /* gép sora magasság szerint */
+    'IF Y<2 THEN LET Y=2',
+    'IF Y>19 THEN LET Y=19',
+    'IF Y<>E THEN PRINT AT E,12;"   "',
+    'PRINT AT Y,12;"--' + params.plane + '"',
+    'LET E=Y',
+    'PRINT AT 0,0;"MAG ";A;" SEB ";V;" TAV ";D;"   "',
+    'IF V<35 THEN PRINT AT 1,0;"ATESES VESZELY   "',
+    'IF V>80 THEN PRINT AT 1,0;"TUL GYORS LESZALLNI   "',
+    'IF V>=35 AND V<=80 THEN PRINT AT 1,0;"SEB RENDBEN   "',
+    'IF D<=0 THEN GOTO @land',
+    'IF A<=0 THEN GOTO @crash',
+    'PAUSE 2',
+    'GOTO @loop',
+    ['land', 'IF A<=14 AND A>=0-6 AND V>=30 AND V<=80 THEN GOTO @win'],
+    'GOTO @crash',
+    ['win', 'CLS'],
+    'PRINT AT 10,5;"SIKERES LESZALLAS."',
+    'PRINT AT 12,5;"MAG ";A;" SEB ";V',
+    'GOTO @again',
+    ['crash', 'PAUSE 60'],
+    'CLS',
+    'PRINT AT 10,5;"LEZUHANTAL."',
+    'PRINT AT 12,5;"MAG ";A;" SEB ";V;" TAV ";D'
+  ]).concat(againRows());
+  return finish('repulos', params, makeProg(rows));
+}
+repulos.desc = 'Repülőszimulátor: magasság, gáz, leszállás kifutópályára';
+repulos.paramSpec = 'title, distance 100-900, wind/difficulty 0-5, plane (1 karakter)';
+
+  return { autos: autos, vonatos: vonatos, repulos: repulos };
+})(basicToP);
+
+
+/* ================================================================
+   RETROHUB v9 — ZX81 játékvázak, 2. csoport: KALAND + PLATFORM
+   Három paraméterezhető, bizonyított BASIC váz a zx81gen.js
+   basicToP fordítójára építve:
+     kaland          — szöveges kaland (8 helyszín, kulcs, zárt ajtó)
+     grafikus_kaland — rajzolt jelenetek, tárgygyűjtés, célajtó
+     platform        — platformjáték ugrással, gravitációval,
+                       csillagokkal, zászlóval, életekkel
+   Mindegyik build(p) -> basicToP eredmény + .template/.params/.source
+   ZX81 szabályok: sorszámozott sorok, soronként egy utasítás,
+   NAGYBETŰ, ékezet nélkül, INKEY$ mozgás 5/6/7/8, PRINT AT sor 0-20,
+   állapot változókban/tömbökben (nincs PEEK-es cellavizsgálat).
+   ================================================================ */
+var VAZAK_KALAND = (function (basicToP) {
+  'use strict';
+
+
+  /* ---------------- közös segédek ---------------- */
+  var ACCENT = { 'Á': 'A', 'É': 'E', 'Í': 'I', 'Ó': 'O', 'Ö': 'O', 'Ő': 'O',
+                 'Ú': 'U', 'Ü': 'U', 'Ű': 'U' };
+  function cleanText(s, maxLen, fallback) {
+    s = String(s == null ? '' : s).toUpperCase();
+    var out = '';
+    for (var i = 0; i < s.length; i++) {
+      var c = ACCENT[s[i]] || s[i];
+      out += /[A-Z0-9 .,\-+*\/=<>():;?$]/.test(c) ? c : ' ';
+    }
+    out = out.replace(/\s+/g, ' ').replace(/^ +| +$/g, '');
+    if (maxLen) out = out.slice(0, maxLen).replace(/ +$/, '');
+    return out || fallback || '';
+  }
+  function clampInt(v, lo, hi, def) {
+    var n = parseInt(v, 10);
+    if (isNaN(n)) n = def;
+    return Math.max(lo, Math.min(hi, n));
+  }
+  function cleanChar(c, fallback) {
+    c = cleanText(c, 1, '');
+    return /^[A-Z0-9*+$]$/.test(c) ? c : fallback;
+  }
+  function normTheme(t, allowed, def) {
+    t = cleanText(t, 20, '').toLowerCase().replace(/ /g, '');
+    var alias = { castle: 'var', cave: 'barlang', spaceship: 'urhajo',
+                  ship: 'urhajo', forest: 'erdo', woods: 'erdo' };
+    if (alias[t]) t = alias[t];
+    return allowed.indexOf(t) >= 0 ? t : def;
+  }
+  function normDifficulty(d, def) {
+    if (typeof d === 'string') {
+      var s = cleanText(d, 20, '').toLowerCase();
+      if (/konnyu|easy/.test(s)) return 1;
+      if (/nehez|hard/.test(s)) return 3;
+      if (/normal|kozepes|medium/.test(s)) return 2;
+    }
+    return clampInt(d, 1, 3, def || 2);
+  }
+
+  /* Címkés BASIC-építő: soronként egy utasítás, a @CIMKE@ helyére
+     a build() a tényleges sorszámot írja. Így nem lehet eltéveszteni
+     a GOTO/GOSUB célokat. */
+  function Prog() { this.items = []; }
+  Prog.prototype.label = function (name) { this.items.push({ label: name }); return this; };
+  Prog.prototype.add = function () {
+    for (var i = 0; i < arguments.length; i++) this.items.push({ stmt: arguments[i] });
+    return this;
+  };
+  Prog.prototype.build = function () {
+    var num = 10, labels = {}, lines = [];
+    this.items.forEach(function (it) {
+      if (it.label) {
+        if (labels[it.label]) throw new Error('Duplikált címke: ' + it.label);
+        labels[it.label] = num;
+      } else {
+        lines.push({ num: num, stmt: it.stmt });
+        num += 10;
+      }
+    });
+    return lines.map(function (l) {
+      var stmt = l.stmt.replace(/@([A-Z0-9_]+)@/g, function (m, name) {
+        if (!labels[name]) throw new Error('Ismeretlen címke: ' + name);
+        return String(labels[name]);
+      });
+      return l.num + ' ' + stmt;
+    }).join('\n');
+  };
+
+  function finish(template, params, src) {
+    if (!basicToP) throw new Error('A zx81gen basicToP nem érhető el');
+    var r = basicToP(src);
+    r.template = template;
+    r.params = params;
+    r.source = src;
+    return r;
+  }
+
+  /* Címképernyő + gombvárás (elengedésvárással, hogy a nyomva tartott
+     gomb ne fusson át a játékba). A hívó előtte CLS-t és szöveget ír. */
+  function titleWait(pg, row) {
+    pg.add('PRINT AT ' + row + ',0;"NYOMJ EGY BETUT VAGY SZAMOT"');
+    pg.label('WAITKEY');
+    pg.add('IF INKEY$="" THEN GOTO @WAITKEY@');
+    pg.label('WAITREL');
+    pg.add('IF INKEY$<>"" THEN GOTO @WAITREL@');
+  }
+  function endWait(pg, sfx) {
+    pg.add('PRINT AT 14,0;"UJ JATEK: BETU/SZAM GOMB"');
+    pg.label('ENDREL' + sfx);
+    pg.add('IF INKEY$<>"" THEN GOTO @ENDREL' + sfx + '@');
+    pg.label('ENDKEY' + sfx);
+    pg.add('IF INKEY$="" THEN GOTO @ENDKEY' + sfx + '@');
+    pg.label('ENDREL2' + sfx);
+    pg.add('IF INKEY$<>"" THEN GOTO @ENDREL2' + sfx + '@');
+    pg.add('GOTO @INIT@');
+  }
+
+  /* ================================================================
+     1. KALAND — szöveges kalandjáték
+     Térkép (8 helyszín):
+            4 --- 3
+            |     |        6 = zárt ajtó mögötti folyosó
+            5 --- 2 --- 6 --- 7 (kincs)
+            |     |
+            1 --- 8 (csapda)
+     Kulcs a 4-es helyszínen, T gombbal felvehető; a 2->6 kijárat
+     csak kulccsal nyílik; a 7-es helyszínen a kincs T-vel elvihető
+     = győzelem. difficulty: 1/2/3 = lépéslimit 60/40/25 és a
+     8-as csapda 0/5/10 lépést vesz el.
+     Paraméterek: title, theme ("var"/"barlang"/"urhajo"),
+     treasure (kincs neve), difficulty (1-3).
+     ================================================================ */
+  var KALAND_THEMES = {
+    var: {
+      title: 'A VAR TITKA', key: 'VASKULCS', treasure: 'ARANYKORONA',
+      goal: 'SZEREZD MEG A KINCSET A VARBOL.',
+      rooms: [
+        ['KAPUALJ', 'A VAR KAPUJA ALATT ALLSZ.', 'HIDEG SZEL FUV A RACSOK KOZT.'],
+        ['NAGYTEREM', 'HATALMAS TEREM, FALAN KEPEK.', 'EGY ZART AJTO VEZET KELETRE.'],
+        ['LEPCSOHAZ', 'KOVEK LEPCSO KANYAROG FEL.', 'POROS SZONYEG A PADLON.'],
+        ['TORONYSZOBA', 'SZUK SZOBA A TORONY TETEJEN.', 'AZ ABLAKBOL MESSZE ELLATNI.'],
+        ['FOLYOSO', 'HOSSZU, SOTET FOLYOSO.', 'FAKLYAK EGNEK A FALON.'],
+        ['TITKOS FOLYOSO', 'A ZART AJTO MOGOTT VAGY.', 'CSENDBEN CSEPEG A VIZ.'],
+        ['KINCSTAR', 'CSILLOGO KINCSEK MINDENUTT.', 'ITT VAR RAD A KINCSED.'],
+        ['PINCE', 'NEDVES PINCE, HORDOK SORBAN.', 'VALAMI MOCCAN A SOTETBEN.']
+      ]
+    },
+    barlang: {
+      title: 'A BARLANG KINCSE', key: 'KOKULCS', treasure: 'HATALMAS GYEMANT',
+      goal: 'HOZD KI A KINCSET A BARLANGBOL.',
+      rooms: [
+        ['BARLANGSZAJ', 'A BARLANG BEJARATA ELOTT ALLSZ.', 'BELULROL HIDEG LEVEGO ARAD.'],
+        ['NAGY UREG', 'HATALMAS UREG, CSEPPKOVEKKEL.', 'EGY KOAJTO ZARJA A KELETI UTAT.'],
+        ['SZIKLAALAGUT', 'SZUK ALAGUT A SZIKLABAN.', 'VIZ CSOROG A FALON.'],
+        ['KRISTALYBARLANG', 'KRISTALYOK CSILLOGNAK KORULOTTED.', 'A FENY MINDENHOL VISSZAVERODIK.'],
+        ['SZUK JARAT', 'ALIG FERSZ EL A JARATBAN.', 'DENEVEREK REPULNEK EL FELETTED.'],
+        ['KOAJTO MOGOTT', 'A KOAJTO MOGOTT VAGY.', 'MELY CSEND HONOL ITT.'],
+        ['KINCSES UREG', 'ARANY ES EKSZER HALMOKBAN.', 'ITT VAR RAD A KINCSED.'],
+        ['MELYSZAKADEK', 'SOTET SZAKADEK SZELEN ALLSZ.', 'ALULROL VIZ ZUBOGASA HALLIK.']
+      ]
+    },
+    urhajo: {
+      title: 'AZ URHAJO TITKA', key: 'KODKARTYA', treasure: 'ENERGIAKRISTALY',
+      goal: 'SZEREZD MEG A KRISTALYT A HAJOROL.',
+      rooms: [
+        ['ZSILIPKAMRA', 'A ZSILIPKAMRABAN ALLSZ.', 'A KIJARAT FENYE PIROSAN VILLOG.'],
+        ['KOZPONTI FOLYOSO', 'FEHER FOLYOSO, CSOVEK A FALON.', 'EGY ZART AJTO VEZET KELETRE.'],
+        ['GEPHAZ', 'ZUGO GEPEK ES KABELEK KOZT VAGY.', 'MELEG LEVEGO ARAD A RACSBOL.'],
+        ['TAROLO', 'LADAK ES TARTOK SORAKOZNAK.', 'VALAMI CSILLOG AZ EGYIK LADAN.'],
+        ['LAKOKABIN', 'URES LAKOKABIN, AGYAK A FALNAL.', 'AZ ABLAKBOL CSILLAGOK LATNI.'],
+        ['ZART SZAKASZ', 'A ZART AJTO MOGOTT VAGY.', 'A FENYEK HALVANYAN EGNEK.'],
+        ['KINCSES RAKTAR', 'ERTEKES RAKOMANY MINDENUTT.', 'ITT VAR RAD A KINCSED.'],
+        ['SZERVIZAKNA', 'SZUK SZERVIZAKNA, KABELEKKEL.', 'VALAMI SZIKRAZIK A SOTETBEN.']
+      ]
+    }
+  };
+  /* kijáratok: [honnan, gomb, hova]; 7=észak 6=dél 5=nyugat 8=kelet */
+  var KALAND_EXITS = [
+    [1, '7', 5], [1, '8', 8],
+    [5, '6', 1], [5, '8', 2], [5, '7', 4],
+    [8, '5', 1], [8, '7', 2],
+    [2, '5', 5], [2, '6', 8], [2, '7', 3], [2, '8', 6],
+    [4, '6', 5], [4, '8', 3],
+    [3, '5', 4], [3, '6', 2],
+    [6, '5', 2], [6, '8', 7],
+    [7, '5', 6]
+  ];
+  var DIR_NAME = { '7': 'ESZAK', '6': 'DEL', '5': 'NYUGAT', '8': 'KELET' };
+
+  function kaland(p) {
+    p = p || {};
+    var theme = normTheme(p.theme, ['var', 'barlang', 'urhajo'], 'var');
+    var th = KALAND_THEMES[theme];
+    var difficulty = normDifficulty(p.difficulty, 2);
+    var title = cleanText(p.title, 30, th.title);
+    var treasure = cleanText(p.treasure, 24, th.treasure);
+    var limit = [60, 40, 25][difficulty - 1];
+    var trap = [0, 5, 10][difficulty - 1];
+    var params = { title: title, theme: theme, treasure: treasure,
+                   difficulty: difficulty, stepLimit: limit, trapCost: trap };
+
+    var pg = new Prog();
+    pg.add('SLOW', 'CLS',
+      'PRINT AT 0,0;"' + title + '"',
+      'PRINT AT 2,0;"' + th.goal + '"',
+      'PRINT AT 3,0;"KINCSED: ' + treasure + '"',
+      'PRINT AT 5,0;"KERESD MEG: ' + th.key + '"',
+      'PRINT AT 6,0;"AZ NYITJA A ZART AJTOT."',
+      'PRINT AT 8,0;"7 ESZAK 6 DEL"',
+      'PRINT AT 9,0;"5 NYUGAT 8 KELET"',
+      'PRINT AT 10,0;"T = TARGY FELVETELE"',
+      'PRINT AT 12,0;"LEPESEK: ' + limit + '"' +
+        (trap ? ';" CSAPDA: -' + trap + '"' : ''));
+    titleWait(pg, 14);
+    /* R=helyszín Y=kulcs megvan M=hátralévő lépés N=üzenetkód T=cél */
+    pg.label('INIT');
+    pg.add('LET R=1', 'LET Y=0', 'LET M=' + limit, 'LET N=0');
+    pg.label('SHOW');
+    pg.add('CLS',
+      'PRINT AT 0,0;"LEPES: ";M',
+      'IF Y=1 THEN PRINT AT 0,14;"' + th.key + ': VAN"',
+      'IF Y=0 THEN PRINT AT 0,14;"' + th.key + ': NINCS"');
+    th.rooms.forEach(function (room, i) {
+      pg.add('IF R=' + (i + 1) + ' THEN PRINT AT 2,0;"' + room[0] + '"',
+             'IF R=' + (i + 1) + ' THEN PRINT AT 3,0;"' + room[1] + '"',
+             'IF R=' + (i + 1) + ' THEN PRINT AT 4,0;"' + room[2] + '"');
+    });
+    pg.add('PRINT AT 6,0;"KIJARATOK:"');
+    for (var room = 1; room <= 8; room++) {
+      var dirs = KALAND_EXITS.filter(function (e) { return e[0] === room; })
+        .map(function (e) { return DIR_NAME[e[1]]; }).join(' ');
+      if (room === 2) {
+        pg.add('IF R=2 AND Y=0 THEN PRINT AT 7,0;"' +
+               dirs.replace('KELET', 'KELET(ZART)') + '"',
+               'IF R=2 AND Y=1 THEN PRINT AT 7,0;"' + dirs + '"');
+      } else {
+        pg.add('IF R=' + room + ' THEN PRINT AT 7,0;"' + dirs + '"');
+      }
+    }
+    pg.add('IF R=4 AND Y=0 THEN PRINT AT 9,0;"ITT VAN: ' + th.key + ' (T)"',
+           'IF R=7 THEN PRINT AT 9,0;"ITT VAN: ' + treasure + ' (T)"',
+           'IF N=1 THEN PRINT AT 11,0;"ZARVA. KELL: ' + th.key + '"',
+           'IF N=2 THEN PRINT AT 11,0;"ARRA NINCS KIJARAT."',
+           'IF N=3 THEN PRINT AT 11,0;"FELVETTED: ' + th.key + '"',
+           'IF N=4 THEN PRINT AT 11,0;"CSAPDA. -' + trap + ' LEPES."',
+           'IF N=5 THEN PRINT AT 11,0;"ITT NINCS FELVENNIVALO."',
+           'PRINT AT 13,0;"MERRE MESZ? 5/6/7/8/T"');
+    pg.label('REL');
+    pg.add('IF INKEY$<>"" THEN GOTO @REL@');
+    pg.label('KEY');
+    pg.add('LET A$=INKEY$',
+           'IF A$="" THEN GOTO @KEY@',
+           'IF A$="T" THEN GOTO @TAKE@',
+           'IF A$="8" AND R=2 AND Y=0 THEN GOTO @LOCKED@',
+           'LET T=0');
+    KALAND_EXITS.forEach(function (e) {
+      pg.add('IF A$="' + e[1] + '" AND R=' + e[0] + ' THEN LET T=' + e[2]);
+    });
+    pg.add('IF T=0 THEN GOTO @NOEXIT@',
+           'LET R=T', 'LET M=M-1', 'LET N=0');
+    if (trap > 0) {
+      pg.add('IF R=8 THEN LET M=M-' + trap,
+             'IF R=8 THEN LET N=4');
+    }
+    pg.add('IF M<0 THEN GOTO @LOSE@', 'GOTO @SHOW@');
+    pg.label('LOCKED');
+    pg.add('LET N=1', 'GOTO @SHOW@');
+    pg.label('NOEXIT');
+    pg.add('LET N=2', 'GOTO @SHOW@');
+    pg.label('TAKE');
+    pg.add('IF R=7 THEN GOTO @WIN@',
+           'IF R=4 AND Y=0 THEN GOTO @GETKEY@',
+           'LET N=5', 'GOTO @SHOW@');
+    pg.label('GETKEY');
+    pg.add('LET Y=1', 'LET N=3', 'GOTO @SHOW@');
+    pg.label('WIN');
+    pg.add('CLS',
+      'PRINT AT 4,0;"GRATULALOK."',
+      'PRINT AT 6,0;"MEGSZEREZTED:"',
+      'PRINT AT 7,0;"' + treasure + '"',
+      'PRINT AT 9,0;"MARADT LEPES: ";M');
+    endWait(pg, 'W');
+    pg.label('LOSE');
+    pg.add('CLS',
+      'PRINT AT 4,0;"ELFOGYTAK A LEPESEK."',
+      'PRINT AT 6,0;"A KINCSED OTT MARADT."');
+    endWait(pg, 'L');
+    return finish('kaland', params, pg.build());
+  }
+  kaland.desc = 'Szöveges kaland: 8 helyszín, kulcs, zárt ajtó, kincs, lépéslimit. ' +
+    'Paraméterek: title, theme (var/barlang/urhajo), treasure, difficulty (1-3)';
+
+  /* ================================================================
+     2. GRAFIKUS KALAND — rajzolt jelenetek
+     5 helyszín egymás mellett: a hős 5/8-cal sétál, a képernyő
+     szélén átlép a szomszéd jelenetbe. Tárgyak ($) felvétele
+     rálépéssel; az 5. jelenet célajtaja (E) csak az összes tárgy
+     után nyit = győzelem. HUD: tárgyak, helyszín, lépések.
+     Paraméterek: title, theme ("var"/"erdo"/"urhajo"),
+     items (1-8 gyűjtendő tárgy), hero (hős karaktere).
+     ================================================================ */
+  function rect(art, r, c, h, w, code) {
+    for (var i = 0; i < h; i++) art.push([r + i, c, code, w]);
+  }
+  function text(art, r, c, s) { art.push([r, c, s]); }
+
+  function grafikusScenes(theme) {
+    var S = [];
+    var i, art;
+    if (theme === 'erdo') {
+      var names = ['ERDOSZEL', 'TOLGYERDO', 'PATAKPART', 'TISZTAS', 'ODUS FA'];
+      for (i = 0; i < 5; i++) {
+        art = [];
+        text(art, 4, 26, 'O');                    /* nap/hold */
+        text(art, 5, 4 + i * 3, '* *');
+        var trees = [2 + i, 12 - i, 20 + (i % 2) * 3];
+        trees.forEach(function (c, k) {
+          rect(art, 9 + k, c, 3, 5, 136);         /* lomb */
+          rect(art, 12 + k, c + 2, 6 - k, 1, 128);/* törzs */
+        });
+        if (i === 2) { rect(art, 16, 0, 1, 32, 8); text(art, 15, 14, '= = ='); } /* patak */
+        if (i === 3) { text(art, 14, 6, '*'); text(art, 15, 22, '*'); text(art, 13, 15, '+'); }
+        if (i === 4) { rect(art, 7, 24, 4, 6, 136); rect(art, 11, 26, 7, 2, 128); } /* odús fa */
+        S.push({ name: names[i], art: art });
+      }
+    } else if (theme === 'urhajo') {
+      var names2 = ['ZSILIP', 'FOLYOSO', 'GEPHAZ', 'TAROLO', 'VEZERLO'];
+      for (i = 0; i < 5; i++) {
+        art = [];
+        rect(art, 4, 0, 1, 32, 128);              /* mennyezet */
+        rect(art, 5, 3 + i * 5, 1, 4, 136);       /* lámpa */
+        text(art, 7, 24 - i * 2, 'O O');          /* ablak/csillag */
+        rect(art, 10, 2 + i * 2, 8, 3, 136);      /* gép/láda */
+        rect(art, 13, 14, 5, 6, 128);             /* konzol */
+        text(art, 12, 15, '* * *');
+        rect(art, 8, 0, 1, 10 + i * 3, 136);      /* cső */
+        S.push({ name: names2[i], art: art });
+      }
+    } else { /* var */
+      var names3 = ['VARUDVAR', 'VARFAL', 'TORONY ALJA', 'KERT', 'KINCSES KAPU'];
+      for (i = 0; i < 5; i++) {
+        art = [];
+        text(art, 4, 27, 'O');
+        text(art, 5, 3 + i * 4, '* *');
+        rect(art, 8, 2 + i * 3, 10, 5, 128);      /* torony/fal */
+        rect(art, 7, 1 + i * 3, 1, 7, 136);       /* bástya */
+        text(art, 10, 4 + i * 3, 'O');            /* ablak */
+        rect(art, 14, 16, 4, 8, 136);             /* fal/kertfal */
+        if (i === 3) { text(art, 12, 20, '*'); text(art, 13, 24, '+'); }
+        if (i === 4) { rect(art, 9, 24, 9, 6, 128); rect(art, 8, 23, 1, 8, 136); }
+        S.push({ name: names3[i], art: art });
+      }
+    }
+    return S;
+  }
+  /* tárgyhelyek: [jelenet, oszlop] — sorrendben kerülnek játékba */
+  var GRAFIKUS_SPOTS = [[1, 8], [2, 20], [3, 6], [4, 24],
+                        [5, 10], [1, 24], [3, 22], [5, 20]];
+
+  function grafikus_kaland(p) {
+    p = p || {};
+    var theme = normTheme(p.theme, ['var', 'erdo', 'urhajo'], 'var');
+    var items = clampInt(p.items, 1, 8, 4);
+    var hero = cleanChar(p.hero, 'O');
+    var scenes = grafikusScenes(theme);
+    var defTitle = { var: 'A VAR KINCSE', erdo: 'AZ ERDO TITKA',
+                     urhajo: 'AZ URHAJO KINCSE' }[theme];
+    var title = cleanText(p.title, 30, defTitle);
+    var params = { title: title, theme: theme, items: items, hero: hero };
+
+    var pg = new Prog();
+    pg.add('SLOW', 'DIM D(8)',
+      'LET B$=CHR$ 136', 'LET W$=CHR$ 128', 'LET G$=CHR$ 8', 'CLS',
+      'PRINT AT 0,0;"' + title + '"',
+      'PRINT AT 2,0;"GYUJTS OSSZE ' + items + ' TARGYAT ($)"',
+      'PRINT AT 3,0;"AZTAN MENJ A CELAJTOHOZ (E)"',
+      'PRINT AT 4,0;"AZ 5. HELYSZINEN."',
+      'PRINT AT 6,0;"5 BAL 8 JOBB"',
+      'PRINT AT 7,0;"A SZELEN ATLEPSZ A"',
+      'PRINT AT 8,0;"KOVETKEZO HELYSZINRE."',
+      'PRINT AT 10,0;"TE VAGY: ' + hero + '"');
+    titleWait(pg, 12);
+    /* S=jelenet X=oszlop C=gyűjtött M=lépés N=üzenetkód D()=felvett */
+    pg.label('INIT');
+    pg.add('FOR I=1 TO 8', 'LET D(I)=0', 'NEXT I',
+           'LET S=1', 'LET X=2', 'LET C=0', 'LET M=0', 'LET N=0');
+    pg.label('DRAW');
+    pg.add('CLS', 'GOSUB @HUD@');
+    for (var s = 1; s <= 5; s++) {
+      pg.add('IF S=' + s + ' THEN GOSUB @SCENE' + s + '@');
+    }
+    pg.add('FOR I=0 TO 31', 'PRINT AT 19,I;CHR$ 136', 'NEXT I',
+           'GOSUB @ITEMS@',
+           'IF S=5 THEN PRINT AT 17,29;CHR$ 128',
+           'IF S=5 THEN PRINT AT 18,29;"E"',
+           'PRINT AT 18,X;"' + hero + '"',
+           'GOSUB @MSG@');
+    pg.label('LOOP');
+    pg.add('PAUSE 2', 'LET A$=INKEY$',
+           'IF A$="5" THEN GOTO @LEFT@',
+           'IF A$="8" THEN GOTO @RIGHT@',
+           'GOTO @LOOP@');
+    pg.label('LEFT');
+    pg.add('PRINT AT 18,X;" "', 'LET X=X-1', 'LET M=M+1',
+           'IF X<1 THEN GOTO @PREV@',
+           'GOTO @STEP@');
+    pg.label('RIGHT');
+    pg.add('PRINT AT 18,X;" "', 'LET X=X+1', 'LET M=M+1',
+           'IF X>30 THEN GOTO @NEXTSC@',
+           'GOTO @STEP@');
+    pg.label('PREV');
+    pg.add('IF S=1 THEN LET X=1',
+           'IF S=1 THEN GOTO @STEP@',
+           'LET S=S-1', 'LET X=30', 'LET N=0', 'GOTO @DRAW@');
+    pg.label('NEXTSC');
+    pg.add('IF S=5 THEN LET X=30',
+           'IF S=5 THEN GOTO @STEP@',
+           'LET S=S+1', 'LET X=1', 'LET N=0', 'GOTO @DRAW@');
+    pg.label('STEP');
+    /* tárgyfelvétel rálépéssel */
+    for (var k = 0; k < items; k++) {
+      pg.add('IF S=' + GRAFIKUS_SPOTS[k][0] + ' AND X=' + GRAFIKUS_SPOTS[k][1] +
+             ' AND D(' + (k + 1) + ')=0 THEN GOTO @GET' + (k + 1) + '@');
+    }
+    pg.add('IF S=5 AND X=29 THEN GOTO @DOOR@',
+           'PRINT AT 18,X;"' + hero + '"',
+           'GOTO @LOOP@');
+    for (var g = 1; g <= items; g++) {
+      pg.label('GET' + g);
+      pg.add('LET D(' + g + ')=1', 'LET C=C+1', 'LET N=1',
+             'PRINT AT 18,X;"' + hero + '"',
+             'GOSUB @HUD@', 'GOSUB @MSG@', 'GOTO @LOOP@');
+    }
+    pg.label('DOOR');
+    pg.add('IF C>=' + items + ' THEN GOTO @WIN@',
+           'LET N=2', 'LET X=28',
+           'PRINT AT 18,29;"E"',
+           'PRINT AT 18,X;"' + hero + '"',
+           'GOSUB @MSG@', 'GOTO @LOOP@');
+    pg.label('WIN');
+    pg.add('CLS',
+      'PRINT AT 4,0;"GRATULALOK."',
+      'PRINT AT 6,0;"MIND A ' + items + ' TARGY MEGVAN,"',
+      'PRINT AT 7,0;"ES KIJUTOTTAL."',
+      'PRINT AT 9,0;"LEPESEK: ";M');
+    endWait(pg, 'W');
+    /* ---- szubrutinok ---- */
+    pg.label('HUD');
+    pg.add('PRINT AT 0,0;"TARGY: ";C;"/' + items + '  HELYSZIN: ";S;"/5   "',
+           'RETURN');
+    pg.label('MSG');
+    pg.add('PRINT AT 20,0;"                               "',
+           'IF N=0 THEN PRINT AT 20,0;"5 BAL 8 JOBB"',
+           'IF N=1 THEN PRINT AT 20,0;"TARGY MEGVAN. ";C;"/' + items + '"',
+           'IF N=2 THEN PRINT AT 20,0;"ZARVA. HIANYZIK TARGY."',
+           'RETURN');
+    pg.label('ITEMS');
+    for (var t = 0; t < items; t++) {
+      pg.add('IF S=' + GRAFIKUS_SPOTS[t][0] + ' AND D(' + (t + 1) + ')=0' +
+             ' THEN PRINT AT 18,' + GRAFIKUS_SPOTS[t][1] + ';"$"');
+    }
+    pg.add('RETURN');
+    scenes.forEach(function (scene, idx) {
+      pg.label('SCENE' + (idx + 1));
+      pg.add('PRINT AT 2,0;"' + scene.name + '"');
+      scene.art.forEach(function (a) {
+        if (typeof a[2] === 'string') {
+          pg.add('PRINT AT ' + a[0] + ',' + a[1] + ';"' + a[2] + '"');
+        } else {
+          var expr = [];
+          var bv = { 136: 'B$', 128: 'W$', 8: 'G$' }[a[2]];
+          for (var n = 0; n < a[3]; n++) expr.push(bv);
+          pg.add('PRINT AT ' + a[0] + ',' + a[1] + ';' + expr.join(';') + ';');
+        }
+      });
+      pg.add('RETURN');
+    });
+    return finish('grafikus_kaland', params, pg.build());
+  }
+  grafikus_kaland.desc = 'Grafikus kaland: 5 rajzolt jelenet, tárgygyűjtés, célajtó. ' +
+    'Paraméterek: title, theme (var/erdo/urhajo), items (1-8), hero (karakter)';
+
+  /* ================================================================
+     3. PLATFORM — platformjáték
+     5/8 mozgás (irányt is állít), 7 ugrás a nézési irányba
+     gravitációval; levegőben 5/8 irányt vált. Csillagok pontért,
+     zászló (F) a legfelső platformon = győzelem, gödörbe esés
+     életvesztés (3 élet), utána vereség.
+     Paraméterek: title, difficulty (1-3: platformhossz/csillagszám),
+     speed (1 lassú - 5 gyors), hero/star (karakter), layout (1-3).
+     ================================================================ */
+  var PLATFORM_LAYOUTS = [
+    { /* 1: lépcsős cikkcakk */
+      plats: [[20, 0, 10], [20, 14, 22], [16, 6, 12], [12, 14, 20],
+              [8, 6, 12], [5, 16, 24]],
+      start: [2, 19], flag: [23, 4],
+      stars: [[19, 5], [15, 9], [17, 12], [19, 18], [11, 17],
+              [7, 9], [13, 13], [4, 19], [9, 13]]
+    },
+    { /* 2: tornyok */
+      plats: [[20, 0, 8], [20, 12, 20], [20, 24, 31], [16, 10, 15],
+              [12, 4, 9], [12, 18, 23], [8, 11, 16], [5, 20, 28]],
+      start: [2, 19], flag: [27, 4],
+      stars: [[19, 5], [15, 12], [11, 6], [11, 20], [7, 13],
+              [4, 23], [19, 16], [19, 27], [9, 18]]
+    },
+    { /* 3: hosszú ugrások */
+      plats: [[20, 0, 7], [20, 16, 23], [17, 9, 13], [13, 16, 21],
+              [13, 2, 6], [10, 7, 12], [6, 13, 18]],
+      start: [2, 19], flag: [17, 5],
+      stars: [[19, 4], [16, 11], [12, 18], [12, 4], [9, 9],
+              [5, 15], [19, 19], [14, 14], [7, 12]]
+    }
+  ];
+
+  function platform(p) {
+    p = p || {};
+    var difficulty = normDifficulty(p.difficulty, 2);
+    var speed = clampInt(p.speed, 1, 5, 3);
+    var layoutNo = clampInt(p.layout, 1, 3, 1);
+    var hero = cleanChar(p.hero, 'O');
+    var star = cleanChar(p.star, '*');
+    var title = cleanText(p.title, 30, 'PLATFORM KALAND');
+    var lay = PLATFORM_LAYOUTS[layoutNo - 1];
+    var starCount = [5, 7, 9][difficulty - 1];
+    var pause = 6 - speed;
+    /* difficulty: 1 = hosszabb platformok (kisebb rések),
+       3 = rövidebb platformok (nagyobb rések) */
+    var plats = lay.plats.map(function (pl) {
+      var r = pl[0], a = pl[1], b = pl[2];
+      if (difficulty === 1) { a = Math.max(0, a - 1); b = Math.min(31, b + 1); }
+      if (difficulty === 3 && b - a >= 4) { a += 1; b -= 1; }
+      return [r, a, b];
+    });
+    var stars = lay.stars.slice(0, starCount);
+    var params = { title: title, difficulty: difficulty, speed: speed,
+                   hero: hero, star: star, layout: layoutNo,
+                   starCount: starCount };
+    /* leszálláskor a legfelső keresztezett platform számít */
+    var platsByRow = plats.slice().sort(function (a, b) { return a[0] - b[0]; });
+    var platRows = [];
+    plats.forEach(function (pl) {
+      if (platRows.indexOf(pl[0]) < 0) platRows.push(pl[0]);
+    });
+
+    var pg = new Prog();
+    pg.add('SLOW', 'DIM E(' + starCount + ')',
+      'LET B$=CHR$ 136', 'LET W$=CHR$ 128', 'CLS',
+      'PRINT AT 0,0;"' + title + '"',
+      'PRINT AT 2,0;"JUSS EL A ZASZLOHOZ (F)"',
+      'PRINT AT 3,0;"GYUJTS CSILLAGOT (' + star + '): ' + starCount + ' DB"',
+      'PRINT AT 5,0;"5 BAL 8 JOBB 7 UGRAS"',
+      'PRINT AT 6,0;"UGRAS ARRA, AMERRE NEZEL."',
+      'PRINT AT 7,0;"LEVEGOBEN 5/8 IRANYT VALT."',
+      'PRINT AT 9,0;"TE VAGY: ' + hero + '  ELET: 3"',
+      'PRINT AT 10,0;"A GODOR ELETET VESZ EL."');
+    titleWait(pg, 12);
+    /* X,Y=hős V=függőleges sebesség F=irány G=talajon áll
+       P=pont L=élet S=gyűjtött csillag O,Q=előző pozíció
+       A platform-/csillagellenőrzés beégetett IF-lánc (nincs
+       tömbös FOR a fő ciklusban: az túl lassú ZX81 BASIC-ben). */
+    pg.label('INIT');
+    pg.add('LET P=0', 'LET L=3', 'LET S=0');
+    for (var i = 1; i <= starCount; i++) pg.add('LET E(' + i + ')=0');
+    pg.label('RESPAWN');
+    pg.add('LET X=' + lay.start[0], 'LET Y=' + lay.start[1],
+           'LET V=0', 'LET F=1', 'LET G=1',
+           'CLS', 'GOSUB @DRAWALL@', 'GOSUB @HUD@',
+           'PRINT AT Y,X;"' + hero + '"');
+    pg.label('LOOP');
+    pg.add('PAUSE ' + pause, 'LET A$=INKEY$',
+           'LET O=Y', 'LET Q=X',
+           'IF A$="5" THEN LET F=-1',
+           'IF A$="8" THEN LET F=1',
+           'IF G=1 AND A$="5" THEN LET X=X-1',
+           'IF G=1 AND A$="8" THEN LET X=X+1',
+           'IF G=0 THEN LET X=X+F',
+           'IF X<0 THEN LET X=0',
+           'IF X>31 THEN LET X=31',
+           'IF G=1 AND A$="7" THEN GOTO @JUMP@',
+           'IF G=1 THEN GOTO @GROUND@',
+           'LET V=V+1',
+           'IF V>2 THEN LET V=2',
+           'GOTO @MOVE@');
+    pg.label('JUMP');
+    pg.add('LET V=-3', 'LET G=0', 'GOTO @MOVE@');
+    pg.label('GROUND');
+    /* van-e platform a hős alatt? ha nincs, esni kezd */
+    pg.add('LET G=0');
+    plats.forEach(function (pl) {
+      pg.add('IF Y+1=' + pl[0] + ' AND X>=' + pl[1] + ' AND X<=' + pl[2] +
+             ' THEN LET G=1');
+    });
+    pg.add('IF G=1 THEN GOTO @DRAW@', 'LET V=1');
+    pg.label('MOVE');
+    pg.add('LET Y=Y+V',
+           'IF V<0 THEN GOTO @DRAW@');
+    /* leszállás: esés közben platformfelületet keresztez-e */
+    platsByRow.forEach(function (pl, idx) {
+      pg.add('IF X>=' + pl[1] + ' AND X<=' + pl[2] +
+             ' AND O+1<=' + pl[0] + ' AND Y+1>=' + pl[0] +
+             ' THEN GOTO @LAND' + idx + '@');
+    });
+    pg.add('GOTO @DRAW@');
+    platsByRow.forEach(function (pl, idx) {
+      pg.label('LAND' + idx);
+      pg.add('LET Y=' + (pl[0] - 1), 'LET G=1', 'LET V=0', 'GOTO @DRAW@');
+    });
+    pg.label('DRAW');
+    pg.add('IF Y>20 THEN GOTO @FALL@',
+           'PRINT AT O,Q;" "');
+    /* régi cella visszaállítása csak ha platformsorban volt */
+    pg.add('IF ' + platRows.map(function (r) { return 'O=' + r; }).join(' OR ') +
+           ' THEN GOSUB @REPAIR@');
+    pg.add('PRINT AT Y,X;"' + hero + '"');
+    stars.forEach(function (st, idx) {
+      pg.add('IF Y=' + st[0] + ' AND X=' + st[1] + ' THEN GOTO @STAR' + idx + '@');
+    });
+    pg.label('AFTERSTAR');
+    pg.add('IF X=' + lay.flag[0] + ' AND Y=' + lay.flag[1] + ' THEN GOTO @WIN@',
+           'GOTO @LOOP@');
+    stars.forEach(function (st, idx) {
+      pg.label('STAR' + idx);
+      pg.add('IF E(' + (idx + 1) + ')=1 THEN GOTO @AFTERSTAR@',
+             'LET E(' + (idx + 1) + ')=1', 'LET S=S+1', 'LET P=P+10',
+             'GOSUB @HUD@', 'GOTO @AFTERSTAR@');
+    });
+    pg.label('FALL');
+    pg.add('LET L=L-1',
+           'IF L<=0 THEN GOTO @LOSE@',
+           'CLS',
+           'PRINT AT 8,0;"LEESTEL. ELET: ";L',
+           'PAUSE 60',
+           'GOTO @RESPAWN@');
+    pg.label('WIN');
+    pg.add('LET P=P+L*20', 'CLS',
+      'PRINT AT 4,0;"GRATULALOK."',
+      'PRINT AT 6,0;"ELERTED A ZASZLOT."',
+      'PRINT AT 8,0;"CSILLAG: ";S;"/' + starCount + '"',
+      'PRINT AT 9,0;"PONT: ";P');
+    endWait(pg, 'W');
+    pg.label('LOSE');
+    pg.add('CLS',
+      'PRINT AT 4,0;"ELFOGYOTT AZ ELETED."',
+      'PRINT AT 6,0;"CSILLAG: ";S;"/' + starCount + '"',
+      'PRINT AT 7,0;"PONT: ";P');
+    endWait(pg, 'L');
+    /* ---- szubrutinok ---- */
+    pg.label('HUD');
+    pg.add('PRINT AT 0,0;"PONT: ";P;" ELET: ";L;" CSILLAG: ";S;"/' + starCount + ' "',
+           'PRINT AT 1,0;"5/8 MOZGAS 7 UGRAS F=CEL"',
+           'RETURN');
+    pg.label('DRAWALL');
+    plats.forEach(function (pl) {
+      var expr = [];
+      for (var n = pl[1]; n <= pl[2]; n++) expr.push('B$');
+      pg.add('PRINT AT ' + pl[0] + ',' + pl[1] + ';' + expr.join(';') + ';');
+    });
+    stars.forEach(function (st, idx) {
+      pg.add('IF E(' + (idx + 1) + ')=0 THEN PRINT AT ' + st[0] + ',' + st[1] +
+             ';"' + star + '"');
+    });
+    pg.add('PRINT AT ' + (lay.flag[1] - 1) + ',' + lay.flag[0] + ';"F"',
+           'PRINT AT ' + lay.flag[1] + ',' + lay.flag[0] + ';W$',
+           'RETURN');
+    pg.label('REPAIR');
+    plats.forEach(function (pl) {
+      pg.add('IF O=' + pl[0] + ' AND Q>=' + pl[1] + ' AND Q<=' + pl[2] +
+             ' THEN PRINT AT O,Q;B$');
+    });
+    pg.add('RETURN');
+    return finish('platform', params, pg.build());
+  }
+  platform.desc = 'Platformjáték: ugrás gravitációval, csillagok, zászló, 3 élet. ' +
+    'Paraméterek: title, difficulty (1-3), speed (1-5), hero, star, layout (1-3)';
+
+  var api = { kaland: kaland, grafikus_kaland: grafikus_kaland, platform: platform };
+  return api;
+})(basicToP);
+
+
+var VAZAK_AKCIO = (function (basicToP) {
+/* ================================================================
+   RETROHUB v9 — ZX81 játékvázak, 3. csoport: AKCIÓ
+   Pac-Man, Galaga és Donkey Kong stílusú, paraméterezhető
+   ZX81 BASIC játékvázak. A fordítást a zx81gen.js basicToP
+   végzi; ez a modul csak a BASIC forrást állítja össze.
+
+   Használat Node-ban:
+     const vazak = require('./vazak-akcio.js');
+     const r = vazak.pacman({ layout: 2, difficulty: 4 });
+     // r: { bytes, size, lines, kind, template, params, source }
+
+   Közös szabályok minden vázban: címképernyő + NYOMJ EGY
+   GOMBOT, HUD, győzelem/vereség képernyő, gombnyomásra
+   újraindítás. Mozgás az INKEY$ kurzorbillentyűkkel
+   (5 bal, 6 le, 7 fel, 8 jobb). Ütközésvizsgálat mindenhol
+   változókból/sztringekből történik, PEEK nélkül.
+   ================================================================ */
+'use strict';
+
+
+/* ---------------- közös segédek ---------------- */
+
+function clampInt(v, def, min, max) {
+  var n = parseInt(v, 10);
+  if (isNaN(n)) n = def;
+  return Math.max(min, Math.min(max, n));
+}
+
+function cleanTitle(v, def) {
+  var t = String(v == null ? '' : v)
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase().replace(/[^A-Z0-9 .\-]/g, '')
+    .replace(/\s+/g, ' ').trim().slice(0, 30);
+  return t || def;
+}
+
+var CHAR_OK = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.*+<>=$?:;,-/()';
+function cleanChar(v, def) {
+  var s = String(v == null ? '' : v).toUpperCase();
+  return (s.length && CHAR_OK.indexOf(s[0]) >= 0) ? s[0] : def;
+}
+
+/* BASIC sorépítő címkékkel: add('LOOP', 'PAUSE 2'), a
+   {LOOP} hivatkozások sorszámra cserélődnek. Soronként egy
+   utasítás, 10-esével számozva. */
+function Prog() { this.items = []; }
+Prog.prototype.add = function (a, b) {
+  if (b === undefined) this.items.push({ s: a });
+  else this.items.push({ label: a, s: b });
+  return this;
+};
+Prog.prototype.build = function () {
+  var nums = {}, n = 10;
+  this.items.forEach(function (it) {
+    it.n = n;
+    if (it.label) nums[it.label] = n;
+    n += 10;
+  });
+  return this.items.map(function (it) {
+    var s = it.s.replace(/\{([A-Z0-9]+)\}/g, function (m, k) {
+      if (!(k in nums)) throw new Error('Ismeretlen címke: ' + k);
+      return nums[k];
+    });
+    return it.n + ' ' + s;
+  }).join('\n');
+};
+
+function titleScreen(P, title, lines) {
+  P.add('SLOW');
+  P.add('CLS');
+  var col = Math.max(0, Math.floor((32 - title.length) / 2));
+  P.add('PRINT AT 2,' + col + ';"' + title + '"');
+  lines.forEach(function (ln, i) {
+    var c = Math.max(0, Math.floor((32 - ln.length) / 2));
+    P.add('PRINT AT ' + (5 + i * 2) + ',' + c + ';"' + ln + '"');
+  });
+  /* A szóköz ZX81-en a BREAK billentyű: BASIC programból
+     kilép, ezért figyelmeztetni kell rá. */
+  P.add('PRINT AT 14,5;"(SZOKOZ GOMB = BREAK)"');
+  P.add('PRINT AT 16,7;"NYOMJ EGY GOMBOT"');
+  P.add('GOSUB {WAITKEY}');
+}
+
+/* Gombnyomásra várás: előbb elengedés, aztán lenyomás,
+   végül újra elengedés, hogy a tartott gomb ne vigyen
+   mozgást a játékba. */
+function waitKeySub(P) {
+  P.add('WAITKEY', 'IF INKEY$<>"" THEN GOTO {WAITKEY}');
+  P.add('WK2', 'IF INKEY$="" THEN GOTO {WK2}');
+  P.add('WK3', 'IF INKEY$<>"" THEN GOTO {WK3}');
+  P.add('RETURN');
+}
+
+function endScreens(P, winText, loseText) {
+  P.add('WIN', 'CLS');
+  P.add('PRINT AT 8,4;"' + winText + ' PONT: ";SC');
+  P.add('PRINT AT 11,4;"UJ JATEK: GOMB"');
+  P.add('GOSUB {WAITKEY}');
+  P.add('GOTO {INIT}');
+  P.add('LOSE', 'CLS');
+  P.add('PRINT AT 8,4;"' + loseText + ' PONT: ";SC');
+  P.add('PRINT AT 11,4;"UJ JATEK: GOMB"');
+  P.add('GOSUB {WAITKEY}');
+  P.add('GOTO {INIT}');
+}
+
+function finish(name, params, P) {
+  var src = P.build();
+  var r = basicToP(src);
+  r.template = name;
+  r.params = params;
+  r.source = src;
+  return r;
+}
+
+/* ================================================================
+   1. PACMAN — labirintus, pontgyűjtés, üldöző szellem
+   Paraméterek:
+     title       cím (alap: PONTGYUJTO)
+     layout      pályaváltozat 1-3 (alap: 1)
+     ghostSpeed  szellem sebessége 1-5, alias: difficulty (alap: 3)
+     player      játékos karakter (alap: C)
+     ghost       szellem karakter (alap: M)
+     dot         pont karakter (alap: .)
+   A pálya 17x32-es sztringben él (M$), a fal CHR$ 136
+   szürke blokk. A cella vizsgálata M$(I TO I) szeleteléssel
+   történik. A szellem mohó Manhattan-üldözést használ
+   véletlen zajjal, így nem ragad be végleg egy fal mögé,
+   de néha kerülőutat tesz. A játékos iránya megmarad,
+   amíg falba nem ütközik.
+   ================================================================ */
+
+var PAC_LAYOUTS = [
+  /* 1: blokksorok folyosókkal */
+  [
+    '################################',
+    '#..............G...............#',
+    '#.####.#####.######.#####.####.#',
+    '#..............................#',
+    '#.#####.#####.#######.####.###.#',
+    '#....##..........##..........#.#',
+    '#.####.######.#####.#####.####.#',
+    '#..............................#',
+    '#.######.####.#####.####.#####.#',
+    '#..........##......##........#.#',
+    '#.#####.#####.#####.#####.####.#',
+    '#..............................#',
+    '#.#####.#####.#######.####.###.#',
+    '#..##..........##..........##..#',
+    '#.####.######.#####.#####.####.#',
+    '#..............P...............#',
+    '################################'
+  ],
+  /* 2: függőleges falak kamrákkal */
+  [
+    '################################',
+    '#....#......#......#......#....#',
+    '#....#......#.G....#......#....#',
+    '#....#......#......#......#....#',
+    '#..............................#',
+    '#......#......#......#......#..#',
+    '#......#......#......#......#..#',
+    '#......#......#......#......#..#',
+    '#..............................#',
+    '#....#......#......#......#....#',
+    '#....#......#......#......#....#',
+    '#....#......#......#......#....#',
+    '#..............................#',
+    '#......#......#......#......#..#',
+    '#......#......#......#......#..#',
+    '#..............P...............#',
+    '################################'
+  ],
+  /* 3: oszlopos, nyitott pálya */
+  [
+    '################################',
+    '#..............G...............#',
+    '#..##....##....##....##....##..#',
+    '#..##....##....##....##....##..#',
+    '#..............................#',
+    '#.....##....##....##....##.....#',
+    '#.....##....##....##....##.....#',
+    '#..............................#',
+    '#..##....##....##....##....##..#',
+    '#..##....##....##....##....##..#',
+    '#..............................#',
+    '#.....##....##....##....##.....#',
+    '#.....##....##....##....##.....#',
+    '#..............................#',
+    '#..##....##....##....##....##..#',
+    '#..............P...............#',
+    '################################'
+  ]
+];
+
+/* Pálya ellenőrzése: méret, egy P és egy G, minden pont
+   elérhető a játékos startjából (BFS). */
+function checkPacLayout(rows) {
+  var H = rows.length, W = 32, P = null, G = null, dots = 0;
+  rows.forEach(function (row, y) {
+    if (row.length !== W) throw new Error('Pacman pályasor hossza nem 32: ' + row);
+    for (var x = 0; x < W; x++) {
+      var c = row[x];
+      if (c === 'P') { if (P) throw new Error('Több P a pályán'); P = [x, y]; }
+      if (c === 'G') { if (G) throw new Error('Több G a pályán'); G = [x, y]; }
+      if (c === '.') dots++;
+    }
+  });
+  if (!P || !G) throw new Error('Hiányzik a P vagy G start a pályáról');
+  var seen = {}, q = [P];
+  seen[P[1] * W + P[0]] = true;
+  while (q.length) {
+    var cur = q.shift();
+    [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) {
+      var nx = cur[0] + d[0], ny = cur[1] + d[1];
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) return;
+      if (rows[ny][nx] === '#' || seen[ny * W + nx]) return;
+      seen[ny * W + nx] = true;
+      q.push([nx, ny]);
+    });
+  }
+  var lost = 0;
+  rows.forEach(function (row, y) {
+    for (var x = 0; x < W; x++) {
+      if (row[x] === '.' && !seen[y * W + x]) lost++;
+    }
+  });
+  if (lost) throw new Error('Pacman pályán ' + lost + ' pont elérhetetlen');
+  return { player: P, ghost: G, dots: dots };
+}
+
+/* Egy pályasor szegmensei: falfutam a T$ falsztring
+   szelete, a többi literál (P/G helyén szóköz, pont a
+   paraméter szerint). Szegmensenként külön LET kell:
+   egyetlen hosszú összefűzés köztes sztringjei ZX81-en
+   elfogyasztják a memóriát (4-es hiba). */
+function pacRowSegs(row, dot) {
+  var segs = [], i = 0;
+  while (i < row.length) {
+    if (row[i] === '#') {
+      var j = i;
+      while (j < row.length && row[j] === '#') j++;
+      segs.push('T$(1 TO ' + (j - i) + ')');
+      i = j;
+    } else {
+      var lit = '';
+      while (i < row.length && row[i] !== '#') {
+        var c = row[i];
+        lit += (c === '.') ? dot : ' ';
+        i++;
+      }
+      segs.push('"' + lit + '"');
+    }
+  }
+  return segs;
+}
+
+function pacman(p) {
+  p = p || {};
+  var title = cleanTitle(p.title, 'PONTGYUJTO');
+  var layout = clampInt(p.layout, 1, 1, 3);
+  var speed = clampInt(p.ghostSpeed != null ? p.ghostSpeed : p.difficulty, 3, 1, 5);
+  var dot = cleanChar(p.dot, '.');
+  var player = cleanChar(p.player, 'C');
+  var ghost = cleanChar(p.ghost, 'M');
+  if (player === dot) player = 'C';
+  if (ghost === dot || ghost === player) ghost = (player === 'M') ? 'G' : 'M';
+  var rows = PAC_LAYOUTS[layout - 1];
+  var info = checkPacLayout(rows);
+  var px = info.player[0], py = info.player[1] + 2;
+  var gx = info.ghost[0], gy = info.ghost[1] + 2;
+  var ghostEvery = 6 - speed; /* szellemlépés ennyi körönként */
+
+  var P = new Prog();
+  titleScreen(P, title, [
+    'GYUJTS OSSZE MINDEN PONTOT',
+    'KERULD EL A SZELLEMET',
+    player + ' = TE   ' + ghost + ' = SZELLEM   ' + dot + ' = PONT',
+    '5 BAL 6 LE 7 FEL 8 JOBB'
+  ]);
+  P.add('INIT', 'LET SC=0');
+  P.add('LET LV=3');
+  P.add('DIM A(4)');
+  P.add('DIM B(4)');
+  P.add('LET A(1)=-1'); P.add('LET B(1)=0');
+  P.add('LET A(2)=1');  P.add('LET B(2)=0');
+  P.add('LET A(3)=0');  P.add('LET B(3)=-1');
+  P.add('LET A(4)=0');  P.add('LET B(4)=1');
+  P.add('GOSUB {BUILD}');
+  P.add('GOSUB {RESETPOS}');
+  P.add('PRINT AT 1,0;"5 BAL 6 LE 7 FEL 8 JOBB"');
+  P.add('PRINT AT 20,0;"GYUJTS OSSZE MINDEN PONTOT"');
+  P.add('GOSUB {HUD}');
+  /* fő ciklus */
+  P.add('LOOP', 'PAUSE 2');
+  P.add('LET K$=INKEY$');
+  P.add('IF K$="5" THEN LET WX=-1');
+  P.add('IF K$="5" THEN LET WY=0');
+  P.add('IF K$="8" THEN LET WX=1');
+  P.add('IF K$="8" THEN LET WY=0');
+  P.add('IF K$="7" THEN LET WX=0');
+  P.add('IF K$="7" THEN LET WY=-1');
+  P.add('IF K$="6" THEN LET WX=0');
+  P.add('IF K$="6" THEN LET WY=1');
+  P.add('LET UX=WX');
+  P.add('LET UY=WY');
+  P.add('GOSUB {TRYMOVE}');
+  P.add('IF MV=1 THEN GOTO {MOVED}');
+  P.add('LET UX=DX');
+  P.add('LET UY=DY');
+  P.add('GOSUB {TRYMOVE}');
+  P.add('MOVED', 'IF PX=GX AND PY=GY THEN GOTO {CAUGHT}');
+  P.add('IF RM=0 THEN GOTO {WIN}');
+  P.add('LET TC=TC+1');
+  P.add('IF TC<' + ghostEvery + ' THEN GOTO {LOOP}');
+  P.add('LET TC=0');
+  P.add('GOSUB {GHOSTMOVE}');
+  P.add('IF PX=GX AND PY=GY THEN GOTO {CAUGHT}');
+  P.add('GOTO {LOOP}');
+  /* elkapás */
+  P.add('CAUGHT', 'LET LV=LV-1');
+  P.add('GOSUB {HUD}');
+  P.add('IF LV<=0 THEN GOTO {LOSE}');
+  P.add('PRINT AT 20,0;"ELKAPTAK. MARADT ELET: ";LV;"   "');
+  P.add('PAUSE 60');
+  P.add('PRINT AT PY,PX;" "');
+  P.add('LET J=(GY-2)*32+GX+1');
+  P.add('PRINT AT GY,GX;M$(J TO J)');
+  P.add('GOSUB {RESETPOS}');
+  P.add('PRINT AT 20,0;"KERULD EL A SZELLEMET     "');
+  P.add('GOTO {LOOP}');
+  endScreens(P, 'GYOZELEM.', 'VEGE.');
+  /* alprogramok */
+  P.add('RESETPOS', 'LET PX=' + px);
+  P.add('LET PY=' + py);
+  P.add('LET GX=' + gx);
+  P.add('LET GY=' + gy);
+  P.add('LET DX=1');
+  P.add('LET DY=0');
+  P.add('LET WX=1');
+  P.add('LET WY=0');
+  P.add('LET TC=0');
+  P.add('PRINT AT PY,PX;"' + player + '"');
+  P.add('PRINT AT GY,GX;"' + ghost + '"');
+  P.add('RETURN');
+  P.add('TRYMOVE', 'LET MV=0');
+  P.add('LET NX=PX+UX');
+  P.add('LET NY=PY+UY');
+  P.add('LET I=(NY-2)*32+NX+1');
+  P.add('IF M$(I TO I)=W$ THEN RETURN');
+  P.add('PRINT AT PY,PX;" "');
+  P.add('LET PX=NX');
+  P.add('LET PY=NY');
+  P.add('LET DX=UX');
+  P.add('LET DY=UY');
+  P.add('IF M$(I TO I)="' + dot + '" THEN GOSUB {EAT}');
+  P.add('PRINT AT PY,PX;"' + player + '"');
+  P.add('LET MV=1');
+  P.add('RETURN');
+  P.add('EAT', 'LET M$(I TO I)=" "');
+  P.add('LET SC=SC+10');
+  P.add('LET RM=RM-1');
+  P.add('GOSUB {HUD}');
+  P.add('RETURN');
+  P.add('GHOSTMOVE', 'LET BD=999');
+  P.add('FOR I=1 TO 4');
+  P.add('LET NX=GX+A(I)');
+  P.add('LET NY=GY+B(I)');
+  P.add('LET J=(NY-2)*32+NX+1');
+  P.add('IF M$(J TO J)=W$ THEN GOTO {GNEXT}');
+  P.add('LET D=ABS (PX-NX)+ABS (PY-NY)+2*RND');
+  P.add('IF D<BD THEN LET BX=NX');
+  P.add('IF D<BD THEN LET BY=NY');
+  P.add('IF D<BD THEN LET BD=D');
+  P.add('GNEXT', 'NEXT I');
+  P.add('IF BD=999 THEN RETURN');
+  P.add('LET J=(GY-2)*32+GX+1');
+  P.add('PRINT AT GY,GX;M$(J TO J)');
+  P.add('LET GX=BX');
+  P.add('LET GY=BY');
+  P.add('PRINT AT GY,GX;"' + ghost + '"');
+  P.add('RETURN');
+  P.add('BUILD', 'LET W$=CHR$ 136');
+  P.add('LET T$=W$');
+  P.add('FOR I=1 TO 5');
+  P.add('LET T$=T$+T$');
+  P.add('NEXT I');
+  P.add('LET M$=""');
+  rows.forEach(function (row) {
+    var segs = pacRowSegs(row, dot);
+    for (var i = 0; i < segs.length; i += 3) {
+      P.add('LET M$=M$+' + segs.slice(i, i + 3).join('+'));
+    }
+  });
+  P.add('LET RM=' + info.dots);
+  P.add('CLS');
+  P.add('FOR R=0 TO 16');
+  P.add('PRINT AT R+2,0;M$((R*32+1) TO (R*32+32))');
+  P.add('NEXT R');
+  P.add('RETURN');
+  P.add('HUD', 'PRINT AT 0,0;"PONT ";SC;" ELET ";LV;" HATRA ";RM;"   "');
+  P.add('RETURN');
+  waitKeySub(P);
+
+  return finish('pacman', {
+    title: title, layout: layout, ghostSpeed: speed,
+    player: player, ghost: ghost, dot: dot, dots: info.dots
+  }, P);
+}
+pacman.desc = 'Pac-Man stílusú pontgyűjtés üldöző szellemmel, 3 pálya';
+
+/* ================================================================
+   2. GALAGA — lövöldözős idegen alakzattal
+   Paraméterek:
+     title       cím (alap: IDEGEN TAMADAS)
+     rows        alakzat sorai 2-5 (alap: 3)
+     cols        alakzat oszlopai 4-10 (alap: 6)
+     speed       alakzat sebessége 1-5, alias: difficulty (alap: 3)
+     player      játékos karakter (alap: A)
+     alien       idegen karakter (alap: W)
+   Az alakzat oldalra mozog, szélén irányt vált és egy
+   sorral lejjebb jön; ha leér, vereség. Egy lövedék van
+   egyszerre (7 vagy 0 gomb; a szóköz ZX81 BASIC-ben
+   BREAK, kilépne a programból), az idegenek bombáznak.
+   Három hullám teljesítése győzelem, hullámonként gyorsul.
+   Találat az idegen oszlopában vagy mellette érvényes.
+   ================================================================ */
+
+function galaga(p) {
+  p = p || {};
+  var title = cleanTitle(p.title, 'IDEGEN TAMADAS');
+  var rows = clampInt(p.rows, 3, 2, 5);
+  var cols = clampInt(p.cols, 6, 4, 10);
+  var speed = clampInt(p.speed != null ? p.speed : p.difficulty, 3, 1, 5);
+  var player = cleanChar(p.player, 'A');
+  var alien = cleanChar(p.alien, 'W');
+  if (alien === player) alien = (player === 'W') ? 'M' : 'W';
+  var oxMax = 30 - 3 * (cols - 1);
+  var oxStart = Math.max(1, Math.floor((32 - 3 * (cols - 1) - 1) / 2));
+  var formEvery = 8 - speed; /* alakzatlépés ennyi körönként */
+  var waves = 3;
+
+  var P = new Prog();
+  titleScreen(P, title, [
+    'LODD LE AZ IDEGENEKET',
+    'NE ENGEDD LEERNI OKET',
+    player + ' = TE   ' + alien + ' = IDEGEN',
+    '5 BAL 8 JOBB 7 LOVES'
+  ]);
+  P.add('INIT', 'LET SC=0');
+  P.add('LET LV=3');
+  P.add('LET WV=1');
+  P.add('LET AS=' + formEvery);
+  P.add('WAVE', 'CLS');
+  P.add('DIM A(' + rows + ',' + cols + ')');
+  P.add('FOR I=1 TO ' + rows);
+  P.add('FOR J=1 TO ' + cols);
+  P.add('LET A(I,J)=1');
+  P.add('NEXT J');
+  P.add('NEXT I');
+  P.add('LET RM=' + (rows * cols));
+  P.add('LET OX=' + oxStart);
+  P.add('LET OY=2');
+  P.add('LET AD=1');
+  P.add('LET PX=15');
+  P.add('LET OP=15');
+  P.add('LET BA=0');
+  P.add('LET BX=0');
+  P.add('LET BY=1');
+  P.add('LET MA=0');
+  P.add('LET TC=0');
+  P.add('LET MT=0');
+  P.add('LET BC=0');
+  P.add('GOSUB {HUD}');
+  P.add('PRINT AT 1,0;"HULLAM ";WV;" - KESZULJ"');
+  P.add('LET F$="' + alien + '"');
+  P.add('GOSUB {DRAWF}');
+  P.add('PRINT AT 20,PX;"' + player + '"');
+  P.add('PAUSE 40');
+  P.add('PRINT AT 1,0;"                    "');
+  /* fő ciklus */
+  P.add('LOOP', 'PAUSE 2');
+  P.add('LET K$=INKEY$');
+  P.add('IF K$="5" THEN LET PX=PX-1');
+  P.add('IF K$="8" THEN LET PX=PX+1');
+  P.add('IF PX<1 THEN LET PX=1');
+  P.add('IF PX>30 THEN LET PX=30');
+  /* Lövés 7 vagy 0: a szóköz ZX81 BASIC-ben BREAK, kilépne. */
+  P.add('IF K$="7" AND BA=0 THEN GOSUB {FIRE}');
+  P.add('IF K$="0" AND BA=0 THEN GOSUB {FIRE}');
+  P.add('GOSUB {BULLET}');
+  P.add('IF RM=0 THEN GOTO {WAVEDONE}');
+  P.add('LET TC=TC+1');
+  P.add('IF TC<AS THEN GOTO {BOMBSTEP}');
+  P.add('LET TC=0');
+  P.add('GOSUB {MOVEF}');
+  P.add('IF LF=1 THEN GOTO {LOSE}');
+  P.add('BOMBSTEP', 'GOSUB {BOMB}');
+  P.add('IF HF=1 THEN GOTO {HITPLAYER}');
+  P.add('PRINT AT 20,OP;" "');
+  P.add('PRINT AT 20,PX;"' + player + '"');
+  P.add('LET OP=PX');
+  P.add('GOTO {LOOP}');
+  /* hullám kész / találat érte a játékost */
+  P.add('WAVEDONE', 'IF WV>=' + waves + ' THEN GOTO {WIN}');
+  P.add('LET WV=WV+1');
+  P.add('LET AS=AS-1');
+  P.add('IF AS<2 THEN LET AS=2');
+  P.add('PRINT AT 21,0;"HULLAM TELJESITVE. PONT: ";SC;"  "');
+  P.add('PAUSE 60');
+  P.add('GOTO {WAVE}');
+  P.add('HITPLAYER', 'LET LV=LV-1');
+  P.add('GOSUB {HUD}');
+  P.add('IF LV<=0 THEN GOTO {LOSE}');
+  P.add('PRINT AT 21,0;"TALALAT. MARADT ELET: ";LV;"   "');
+  P.add('PAUSE 60');
+  P.add('PRINT AT BY,BX;" "');
+  P.add('LET BA=0');
+  P.add('LET PX=15');
+  P.add('PRINT AT 21,0;"                              "');
+  P.add('GOTO {LOOP}');
+  endScreens(P, 'GYOZELEM.', 'VEGE.');
+  /* alprogramok */
+  P.add('FIRE', 'LET BA=1');
+  P.add('LET BX=PX');
+  P.add('LET BY=19');
+  P.add('PRINT AT BY,BX;":"');
+  P.add('RETURN');
+  /* Lövedék: 2 sort lép körönként, találat az idegen
+     oszlopában vagy közvetlenül mellette is érvényes. */
+  P.add('BULLET', 'FOR Q=1 TO 2');
+  P.add('IF BA=1 THEN GOSUB {BSTEP}');
+  P.add('NEXT Q');
+  P.add('RETURN');
+  P.add('BSTEP', 'PRINT AT BY,BX;" "');
+  P.add('LET BY=BY-1');
+  P.add('IF BY<1 THEN LET BA=0');
+  P.add('IF BY<1 THEN RETURN');
+  P.add('LET TX=BX');
+  P.add('GOSUB {HCHECK}');
+  P.add('IF KH=0 THEN LET TX=BX-1');
+  P.add('IF KH=0 THEN GOSUB {HCHECK}');
+  P.add('IF KH=0 THEN GOTO {BDRAW}');
+  P.add('LET A(RW,CW)=0');
+  P.add('LET RM=RM-1');
+  P.add('LET SC=SC+10');
+  P.add('LET BA=0');
+  P.add('PRINT AT BY,OX+3*(CW-1);" "');
+  P.add('GOSUB {HUD}');
+  P.add('RETURN');
+  P.add('BDRAW', 'PRINT AT BY,BX;":"');
+  P.add('RETURN');
+  P.add('HCHECK', 'LET KH=0');
+  P.add('IF BY<OY THEN RETURN');
+  P.add('LET RW=INT ((BY-OY)/2)+1');
+  P.add('IF RW>' + rows + ' THEN RETURN');
+  P.add('IF BY<>OY+2*(RW-1) THEN RETURN');
+  P.add('IF TX<OX THEN RETURN');
+  P.add('LET CW=INT ((TX-OX)/3)+1');
+  P.add('IF CW>' + cols + ' THEN RETURN');
+  P.add('IF TX<>OX+3*(CW-1) THEN RETURN');
+  P.add('IF A(RW,CW)=1 THEN LET KH=1');
+  P.add('RETURN');
+  P.add('MOVEF', 'LET LF=0');
+  P.add('LET F$=" "');
+  P.add('GOSUB {DRAWF}');
+  P.add('LET OX=OX+AD');
+  P.add('IF OX>=1 AND OX<=' + oxMax + ' THEN GOTO {MDRAW}');
+  P.add('LET OX=OX-AD');
+  P.add('LET AD=-AD');
+  P.add('LET OY=OY+1');
+  P.add('MDRAW', 'LET F$="' + alien + '"');
+  P.add('GOSUB {DRAWF}');
+  P.add('IF OY+' + (2 * (rows - 1)) + '>=19 THEN LET LF=1');
+  P.add('RETURN');
+  /* Soronként egy sztringben rajzolunk: sokkal gyorsabb,
+     mint cellánként PRINT AT. F$ az idegen vagy szóköz. */
+  P.add('DRAWF', 'LET Y=OY');
+  P.add('FOR I=1 TO ' + rows);
+  P.add('LET S$=""');
+  P.add('FOR J=1 TO ' + cols);
+  P.add('IF A(I,J)=1 THEN LET S$=S$+F$+"  "');
+  P.add('IF A(I,J)=0 THEN LET S$=S$+"   "');
+  P.add('NEXT J');
+  P.add('PRINT AT Y,OX;S$');
+  P.add('LET Y=Y+2');
+  P.add('NEXT I');
+  P.add('RETURN');
+  P.add('BOMB', 'LET HF=0');
+  P.add('IF MA=1 THEN GOTO {BMOVE}');
+  P.add('LET MT=MT+1');
+  P.add('IF MT<25 THEN RETURN');
+  P.add('LET RW=INT (RND*' + rows + ')+1');
+  P.add('LET CW=INT (RND*' + cols + ')+1');
+  P.add('IF A(RW,CW)=0 THEN LET MT=20');
+  P.add('IF A(RW,CW)=0 THEN RETURN');
+  P.add('LET MX=OX+3*(CW-1)');
+  P.add('LET MY=OY+2*(RW-1)+1');
+  P.add('LET MA=1');
+  P.add('LET MT=0');
+  P.add('LET BC=0');
+  P.add('PRINT AT MY,MX;"*"');
+  P.add('RETURN');
+  P.add('BMOVE', 'LET BC=BC+1');
+  P.add('IF BC<2 THEN RETURN');
+  P.add('LET BC=0');
+  P.add('PRINT AT MY,MX;" "');
+  P.add('LET MY=MY+1');
+  P.add('IF MY>20 THEN LET MA=0');
+  P.add('IF MY>20 THEN RETURN');
+  P.add('IF MY=20 AND MX=PX THEN LET HF=1');
+  P.add('IF HF=1 THEN LET MA=0');
+  P.add('IF HF=1 THEN RETURN');
+  P.add('PRINT AT MY,MX;"*"');
+  P.add('RETURN');
+  P.add('HUD', 'PRINT AT 0,0;"PONT ";SC;" ELET ";LV;" HULLAM ";WV;"   "');
+  P.add('RETURN');
+  waitKeySub(P);
+
+  return finish('galaga', {
+    title: title, rows: rows, cols: cols, speed: speed,
+    player: player, alien: alien, waves: waves
+  }, P);
+}
+galaga.desc = 'Galaga stílusú lövöldözés mozgó idegen alakzattal, 3 hullám';
+
+/* ================================================================
+   3. DONKEY — gerendák, létrák, guruló hordók
+   Paraméterek:
+     title        cím (alap: HORDOHEGY)
+     barrelSpeed  hordó sebessége 1-5, alias: difficulty (alap: 3)
+     levels       gerendák száma 3-5 (alap: 4)
+     hero         hős karakter (alap: M)
+     barrel       hordó karakter (alap: O)
+   A hordók a felső gerendáról indulnak, végiggurulnak,
+   a végén leesnek a következő gerendára és irányt
+   váltanak. Ugrás nincs: létrával és időzítéssel kell
+   kitérni. A hercegnő P, a majom D a felső szinten.
+   ================================================================ */
+
+function donkey(p) {
+  p = p || {};
+  var title = cleanTitle(p.title, 'HORDOHEGY');
+  var speed = clampInt(p.barrelSpeed != null ? p.barrelSpeed : p.difficulty, 3, 1, 5);
+  var levels = clampInt(p.levels, 4, 3, 5);
+  var hero = cleanChar(p.hero, 'M');
+  var barrel = cleanChar(p.barrel, 'O');
+  if ('PDH='.indexOf(hero) >= 0) hero = 'M';
+  if ('PDH='.indexOf(barrel) >= 0 || barrel === hero) barrel = (hero === 'O') ? 'Q' : 'O';
+  var spacing = { 3: 7, 4: 5, 5: 4 }[levels];
+  var topRow = 20 - spacing * (levels - 1);      /* felső gerenda sora */
+  var standTop = topRow - 1;                     /* állósor a csúcson */
+  /* létraoszlop szintenként váltakozik: páros szintről 27, páratlanról 4 */
+  var arrival = ((levels - 2) % 2 === 0) ? 27 : 4;
+  var princess = (arrival === 4) ? 28 : 3;
+  var ape = (princess === 28) ? 2 : 29;
+  var spawnDir = (princess === 28) ? 1 : -1;
+  var spawnX = ape + 3 * spawnDir;
+  var barrelEvery = 6 - speed; /* hordólépés ennyi körönként */
+  var girder = '=============================='; /* 30 db = */
+
+  var P = new Prog();
+  titleScreen(P, title, [
+    'JUSS FEL A HERCEGNOHEZ (P)',
+    'KERULD EL A HORDOKAT',
+    hero + ' = TE   ' + barrel + ' = HORDO   D = MAJOM',
+    '5 BAL 8 JOBB 7 FEL 6 LE'
+  ]);
+  P.add('INIT', 'LET SC=0');
+  P.add('LET LV=3');
+  P.add('LET HM=0');
+  P.add('DIM B(3)');
+  P.add('DIM C(3)');
+  P.add('DIM D(3)');
+  P.add('DIM E(3)');
+  P.add('DIM F(3)');
+  P.add('DIM G(3)');
+  P.add('LET SP=' + spacing);
+  P.add('LET PC=' + princess);
+  P.add('LET PR=' + standTop);
+  P.add('LET AC=' + ape);
+  P.add('GOSUB {SCENE}');
+  P.add('GOSUB {RESET}');
+  /* fő ciklus */
+  P.add('LOOP', 'PAUSE 2');
+  P.add('LET K$=INKEY$');
+  P.add('GOSUB {HEROMOVE}');
+  P.add('IF HL=' + (levels - 1) + ' AND HX=PC THEN GOTO {WINBONUS}');
+  P.add('GOSUB {CHECKHIT}');
+  P.add('IF HIT=1 THEN GOTO {CAUGHT}');
+  P.add('LET TC=TC+1');
+  P.add('IF TC<' + barrelEvery + ' THEN GOTO {LOOP}');
+  P.add('LET TC=0');
+  P.add('GOSUB {BARRELS}');
+  P.add('GOSUB {CHECKHIT}');
+  P.add('IF HIT=1 THEN GOTO {CAUGHT}');
+  P.add('GOTO {LOOP}');
+  P.add('WINBONUS', 'LET SC=SC+100');
+  P.add('GOTO {WIN}');
+  P.add('CAUGHT', 'LET LV=LV-1');
+  P.add('GOSUB {HUD}');
+  P.add('IF LV<=0 THEN GOTO {LOSE}');
+  P.add('PRINT AT 21,0;"HORDO TALALT. ELET: ";LV;"   "');
+  P.add('PAUSE 60');
+  P.add('GOSUB {SCENE}');
+  P.add('GOSUB {RESET}');
+  P.add('GOTO {LOOP}');
+  endScreens(P, 'FELJUTOTTAL.', 'VEGE.');
+  /* alprogramok */
+  P.add('RESET', 'LET HX=2');
+  P.add('LET HY=19');
+  P.add('LET HL=0');
+  P.add('LET CL=0');
+  P.add('LET CD=1');
+  P.add('LET TC=0');
+  P.add('FOR J=1 TO 3');
+  P.add('LET F(J)=0');
+  P.add('LET G(J)=J*12');
+  P.add('NEXT J');
+  P.add('GOSUB {HUD}');
+  P.add('PRINT AT HY,HX;"' + hero + '"');
+  P.add('PRINT AT 21,0;"JUSS FEL A P-HEZ     "');
+  P.add('RETURN');
+  P.add('SCENE', 'CLS');
+  P.add('FOR I=0 TO ' + (levels - 1));
+  P.add('PRINT AT 20-SP*I,1;"' + girder + '"');
+  P.add('NEXT I');
+  P.add('FOR I=0 TO ' + (levels - 2));
+  P.add('LET W=27-23*(I-2*INT (I/2))');
+  P.add('FOR Y=20-SP*(I+1)+1 TO 20-SP*I-1');
+  P.add('PRINT AT Y,W;"H"');
+  P.add('NEXT Y');
+  P.add('NEXT I');
+  P.add('PRINT AT PR,PC;"P"');
+  P.add('PRINT AT PR,AC;"D"');
+  P.add('RETURN');
+  /* cella visszaállítása törléskor: gerenda/létra/P/D/szóköz */
+  P.add('RESTORE', 'LET R$=" "');
+  P.add('FOR Q=0 TO ' + (levels - 1));
+  P.add('IF RY=20-SP*Q THEN LET R$="="');
+  P.add('NEXT Q');
+  P.add('FOR Q=0 TO ' + (levels - 2));
+  P.add('LET W=27-23*(Q-2*INT (Q/2))');
+  P.add('IF RX=W AND RY>20-SP*(Q+1) AND RY<20-SP*Q THEN LET R$="H"');
+  P.add('NEXT Q');
+  P.add('IF RY=PR AND RX=PC THEN LET R$="P"');
+  P.add('IF RY=PR AND RX=AC THEN LET R$="D"');
+  P.add('PRINT AT RY,RX;R$');
+  P.add('RETURN');
+  P.add('HEROMOVE', 'IF K$<>"5" AND K$<>"6" AND K$<>"7" AND K$<>"8" THEN RETURN');
+  P.add('LET RX=HX');
+  P.add('LET RY=HY');
+  P.add('GOSUB {RESTORE}');
+  P.add('IF CL=1 THEN GOTO {CLIMB}');
+  P.add('IF K$="5" THEN LET HX=HX-1');
+  P.add('IF K$="8" THEN LET HX=HX+1');
+  P.add('IF HX<1 THEN LET HX=1');
+  P.add('IF HX>30 THEN LET HX=30');
+  P.add('IF K$="7" THEN GOSUB {TRYUP}');
+  P.add('IF K$="6" THEN GOSUB {TRYDOWN}');
+  P.add('GOTO {HDRAW}');
+  P.add('CLIMB', 'IF K$="7" THEN LET HY=HY-1');
+  P.add('IF K$="6" THEN LET HY=HY+1');
+  P.add('IF CD=1 AND HY<=19-SP*(HL+1) THEN LET HL=HL+1');
+  P.add('IF CD=1 AND HY=19-SP*HL THEN LET CL=0');
+  P.add('IF CD=-1 AND HY>=19-SP*(HL-1) THEN LET HL=HL-1');
+  P.add('IF CD=-1 AND HY=19-SP*HL THEN LET CL=0');
+  P.add('IF HL>HM THEN LET SC=SC+10');
+  P.add('IF HL>HM THEN LET HM=HL');
+  P.add('GOSUB {HUD}');
+  P.add('HDRAW', 'PRINT AT HY,HX;"' + hero + '"');
+  P.add('RETURN');
+  P.add('TRYUP', 'IF HL>=' + (levels - 1) + ' THEN RETURN');
+  P.add('LET W=27-23*(HL-2*INT (HL/2))');
+  P.add('IF HX<>W THEN RETURN');
+  P.add('LET CL=1');
+  P.add('LET CD=1');
+  P.add('LET HY=HY-1');
+  P.add('RETURN');
+  P.add('TRYDOWN', 'IF HL<=0 THEN RETURN');
+  P.add('LET W=27-23*((HL-1)-2*INT ((HL-1)/2))');
+  P.add('IF HX<>W THEN RETURN');
+  P.add('LET CL=1');
+  P.add('LET CD=-1');
+  P.add('LET HY=HY+1');
+  P.add('RETURN');
+  P.add('BARRELS', 'FOR J=1 TO 3');
+  P.add('GOSUB {BARREL1}');
+  P.add('NEXT J');
+  P.add('RETURN');
+  P.add('BARREL1', 'IF F(J)=0 THEN GOTO {BWAIT}');
+  P.add('LET RX=B(J)');
+  P.add('LET RY=C(J)');
+  P.add('GOSUB {RESTORE}');
+  P.add('IF F(J)=2 THEN GOTO {BFALL}');
+  P.add('LET B(J)=B(J)+D(J)');
+  P.add('IF B(J)>=1 AND B(J)<=30 THEN GOTO {BDRAW}');
+  P.add('IF B(J)<1 THEN LET B(J)=1');
+  P.add('IF B(J)>30 THEN LET B(J)=30');
+  P.add('IF E(J)<=0 THEN GOTO {BOUT}');
+  P.add('LET E(J)=E(J)-1');
+  P.add('LET D(J)=-D(J)');
+  P.add('LET F(J)=2');
+  P.add('GOTO {BDRAW}');
+  P.add('BOUT', 'LET F(J)=0');
+  P.add('LET G(J)=20');
+  P.add('RETURN');
+  P.add('BFALL', 'LET C(J)=C(J)+1');
+  P.add('IF C(J)>=19-SP*E(J) THEN LET C(J)=19-SP*E(J)');
+  P.add('IF C(J)=19-SP*E(J) THEN LET F(J)=1');
+  P.add('BDRAW', 'PRINT AT C(J),B(J);"' + barrel + '"');
+  P.add('RETURN');
+  P.add('BWAIT', 'LET G(J)=G(J)-1');
+  P.add('IF G(J)>0 THEN RETURN');
+  P.add('LET F(J)=1');
+  P.add('LET E(J)=' + (levels - 1));
+  P.add('LET B(J)=' + spawnX);
+  P.add('LET C(J)=PR');
+  P.add('LET D(J)=' + spawnDir);
+  P.add('PRINT AT C(J),B(J);"' + barrel + '"');
+  P.add('RETURN');
+  P.add('CHECKHIT', 'LET HIT=0');
+  P.add('FOR J=1 TO 3');
+  P.add('IF F(J)>0 AND B(J)=HX AND C(J)=HY THEN LET HIT=1');
+  P.add('NEXT J');
+  P.add('RETURN');
+  P.add('HUD', 'PRINT AT 0,0;"PONT ";SC;" ELET ";LV;" SZINT ";HL+1;"   "');
+  P.add('RETURN');
+  waitKeySub(P);
+
+  return finish('donkey', {
+    title: title, barrelSpeed: speed, levels: levels,
+    hero: hero, barrel: barrel
+  }, P);
+}
+donkey.desc = 'Donkey Kong stílusú mászás guruló hordókkal, 3-5 gerenda';
+
+  return {
+  pacman: pacman,
+  galaga: galaga,
+  donkey: donkey
+};
+})(basicToP);
+
+
+  [VAZAK_SZIMULATOR, VAZAK_KALAND, VAZAK_AKCIO].forEach(function (g) {
+    Object.keys(g).forEach(function (k) {
+      TEMPLATES[k] = { desc: g[k].desc || k, build: g[k] };
+    });
+  });
+
   /* ---------------- válasz feldolgozása ---------------- */
   function extractBlock(text) {
     var m = /```(zx81-template|basic|asm|z80|assembly)?\s*\n([\s\S]*?)```/i.exec(text);
@@ -733,7 +2661,7 @@
       'sablont, BASIC-et vagy Z80 assemblyt ír; a beépített fordító .p fájlt készít és betölti az emulátorba. ' +
       'Fordítási hibánál a hiba visszamegy a modellnek javításra, legfeljebb 3 körben.'));
     var ta = el('textarea'); ta.rows = 3;
-    ta.placeholder = 'Kérés (pl.: készíts labirintus játékot 45 másodperccel, KINCSES LABIRINTUS címmel)';
+    ta.placeholder = 'Kérés (pl.: készíts Pac-Man játékot nehéz szellemmel, vagy vonatszimulátort 5 állomással, vagy labirintust 45 másodperccel)';
     var out = el('div', 'rh-ai-log', 'Készen áll.');
     var last = null;
     fr.append(ta, row(
