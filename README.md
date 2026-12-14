@@ -1,12 +1,12 @@
-# RETROHUB v9.4.12
+# RETROHUB v9.4.16
 
 **Egyfájlos retro emulátor-platform** — 23 gép, 9 emulátormag, 14 profilgép, egységes menürendszer (RHGEN), gépenkénti virtuális billentyűzet, beépített AI. Minden egyetlen HTML-fájlban, teljesen offline.
 
-A kanonikus alap a `RETROHUB.html` v9.4.12 aranyváltozat, részletek: [ARANYVALTOZAT.md](ARANYVALTOZAT.md).
+A kanonikus alap a `RETROHUB.html` (v9.4.12 aranyváltozatból továbbfejlesztve, jelenleg v9.4.16), részletek: [ARANYVALTOZAT.md](ARANYVALTOZAT.md).
 
 ## Gyorsindítás
 
-1. Töltsd le a [`RETROHUB.html`](RETROHUB.html) fájlt (7 090 789 bájt, kb. 7,1 MB).
+1. Töltsd le a [`RETROHUB.html`](RETROHUB.html) fájlt (7 273 209 bájt  kb. 7 3 MB).
 2. Dupla kattintás — megnyílik a böngészőben (Chrome, Edge, Firefox, akár mobilon). Nincs telepítés, szerver, internet: minden ROM és eszköz be van építve.
 
 ## Mit tud?
@@ -19,6 +19,7 @@ A kanonikus alap a `RETROHUB.html` v9.4.12 aranyváltozat, részletek: [ARANYVAL
 - **Fájlcsatornák gépenként:** TAP/TZX/SNA/.snapshot (Spectrum), Z81 (ZX81), PRG/P00/T64 (C64), PRG (C16), CAS (TVC), PP/PTP (Primo), CMD/BAS (HT1080Z), ADF (Amiga).
 - **Pillanatkép-mentés** böngészőbe és `.rhsnap` fájlba a maggépeken.
 - **RHMS AI:** Pollinations (ingyenes alapértelmezés), OpenAI, OpenRouter, Ollama, LM Studio. Gépenkénti rendszerprompt, a válasz begépelhető az emulált gépbe. Kulcsok csak a böngésző localStorage-ában.
+- **AI játékkészítő generálási kör** ZX81-re (v9.4.14-15, 12 játékváz) és ZX Spectrumra (v9.4.16, 6 színes játékváz beeper hanggal): a modell sablont, BASIC-et vagy Z80 assemblyt ír, beépített fordító készít .p/.tap fájlt és betölti az emulátorba, fordítási hibánál 3 körös javítás. Részletek: [fejlesztes/ZX81_GENERALAS.md](fejlesztes/ZX81_GENERALAS.md), [fejlesztes/ZX_GENERALAS.md](fejlesztes/ZX_GENERALAS.md).
 
 ## Őszinte korlátok
 
