@@ -1,0 +1,3 @@
+```spectrum-template
+{"template":"fps_mc","title":"NEON-VOID: Űrállomás FPS","time":90,"difficulty":4,"speed":3,"wall":6,"sky":1,"ground":2,"paper":0,"ink":7,"accent":6,"border":4,"engine":"mc","options":{"loadingScreen":true,"settings":true,"background":true,"wallVariety":true,"aliens":true,"handWeapon":true,"weaponSwitch":3,"pickups":true,"goal":"Kijutás az elhagyott űrállomás folyosóiról!"}}
+```

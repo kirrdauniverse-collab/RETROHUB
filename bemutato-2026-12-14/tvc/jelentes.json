@@ -1,0 +1,62 @@
+{
+  "platform": "tvc",
+  "request": "Készíts Settlers-típusú telepes építő JÁTÉKOT Videoton TVC 64K-ra (nem szövegszerkesztőt, nem appot!): QAOP kurzorral mozgok a térképen, és házakat, várost, farmot építek. Kapcsold be az összes extra funkciót: erőforrások (fa, kő, fegyvergyártás, katonák), modern kor (út, erőmű, energia), konkrét győzelmi cél, grafikus betöltőkép haladásjelzővel, mintás háttér, játék előtti beállításképernyő és animált sprite-ok. Az options ne legyen üres! Látványos telepes cím, közepes nehézség.",
+  "provider": "Pollinations (gen.pollinations.ai, custom.pollinations connector)",
+  "modelRequested": "openai",
+  "calls": [
+    {
+      "status": 200,
+      "time": 4.74,
+      "model": "gpt-5.4-nano-2026-03-17",
+      "usage": {
+        "completion_tokens": 121,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "latency_checkpoint": {
+          "engine_tbt_ms": 5,
+          "engine_ttft_ms": 20,
+          "engine_ttlt_ms": 625,
+          "pre_inference_ms": 77,
+          "service_tbt_ms": 5,
+          "service_ttft_ms": 317,
+          "service_ttlt_ms": 918,
+          "user_visible_ttft_ms": 240
+        },
+        "prompt_tokens": 2389,
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 2048
+        },
+        "total_tokens": 2510
+      },
+      "promptChars": 484,
+      "systemChars": 7938,
+      "historyTurns": 0
+    }
+  ],
+  "roundsUsed": 1,
+  "totalSeconds": 5.1,
+  "kind": "asm",
+  "template": "settlers_mc",
+  "title": "ARCHEL CITY-BUILDERS",
+  "params": null,
+  "files": [
+    {
+      "name": "RETROHUB-BEMUTATO-TVC.cas",
+      "size": 5303
+    },
+    {
+      "name": "RETROHUB-BEMUTATO-TVC.wav",
+      "size": 1349042
+    }
+  ],
+  "size": 5303,
+  "mcSize": 5139,
+  "org": 6659,
+  "lines": null,
+  "reply": "```tvc-template\n{\"template\":\"settlers\",\"title\":\"ARCHEL CITY-BUILDERS\",\"time\":420,\"difficulty\":3,\"options\":{\"resources\":true,\"modern\":true,\"goal\":{\"text\":\"ELKÉSZÜL A VÁROS!\",\"buildings\":8,\"soldiers\":6,\"money\":200,\"energy\":50},\"instructions\":true,\"loadingScreen\":true,\"background\":\"checker\",\"settings\":true,\"sprites\":true,\"colours\":{\"paper\":7,\"wall\":2,\"accent\":5,\"ink\":0,\"border\":6}}}\n```"
+}

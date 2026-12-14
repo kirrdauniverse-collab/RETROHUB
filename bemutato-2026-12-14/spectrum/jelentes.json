@@ -1,0 +1,83 @@
+{
+  "platform": "spectrum",
+  "request": "Készíts bemutatóra szánt, gazdag gépi kódú (machine code, engine mc) első személyű FPS játékot ZX Spectrum 48K-ra, egy elhagyott űrállomás folyosóin, ami megmutatja, mire képes a gép. Legyen benne minden, ami belefér: sugárvetett labirintus változatos faltextúrákkal, fegyveres idegenek, akik rám lőnek és akiket lelőhetek, látható kéz és fegyver a képernyő alján, fegyverváltás több fegyver között eltérő lőszerrel és sebzéssel, felvehető lőszer, élet és pont a labirintusban, konkrét küldetéscél a címképernyőn kijárattal, grafikus betöltőkép haladásjelzővel, csillagos ég háttér, és játék előtti beállításképernyő sebességgel, nehézséggel és hanggal. Sötét, feszült hangulat, de jól olvasható színek; a cím tükrözze az űrállomást, a nehézség közepesnél kicsit nehezebb, az idő ne legyen túl bő. Kapcsold be az összes felsorolt funkciót, ne hagyd ki egyiket sem!",
+  "provider": "Pollinations (gen.pollinations.ai, custom.pollinations connector)",
+  "modelRequested": "openai",
+  "calls": [
+    {
+      "status": 200,
+      "time": 5.62,
+      "model": "gpt-5.4-nano-2026-03-17",
+      "usage": {
+        "completion_tokens": 138,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "latency_checkpoint": {
+          "engine_tbt_ms": 5,
+          "engine_ttft_ms": 45,
+          "engine_ttlt_ms": 796,
+          "pre_inference_ms": 91,
+          "service_tbt_ms": 5,
+          "service_ttft_ms": 563,
+          "service_ttlt_ms": 1299,
+          "user_visible_ttft_ms": 472
+        },
+        "prompt_tokens": 4789,
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 2816
+        },
+        "total_tokens": 4927
+      },
+      "promptChars": 864,
+      "systemChars": 16016,
+      "historyTurns": 0
+    }
+  ],
+  "roundsUsed": 1,
+  "totalSeconds": 5.9,
+  "kind": "asm",
+  "template": "fps_mc",
+  "title": null,
+  "params": {
+    "template": "fps_mc",
+    "title": "NEON-VOID: Űrállomás FPS",
+    "time": 90,
+    "difficulty": 4,
+    "speed": 3,
+    "wall": 6,
+    "sky": 1,
+    "ground": 2,
+    "paper": 0,
+    "ink": 7,
+    "accent": 6,
+    "border": 4,
+    "engine": "mc",
+    "options": {
+      "loadingScreen": true,
+      "settings": true,
+      "background": true,
+      "wallVariety": true,
+      "aliens": true,
+      "handWeapon": true,
+      "weaponSwitch": 3,
+      "pickups": true,
+      "goal": "Kijutás az elhagyott űrállomás folyosóiról!"
+    }
+  },
+  "files": [
+    {
+      "name": "RETROHUB-BEMUTATO-SPECTRUM.tap",
+      "size": 8421
+    }
+  ],
+  "size": 8421,
+  "mcSize": 8310,
+  "org": 32768,
+  "lines": null,
+  "reply": "```spectrum-template\n{\"template\":\"fps_mc\",\"title\":\"NEON-VOID: Űrállomás FPS\",\"time\":90,\"difficulty\":4,\"speed\":3,\"wall\":6,\"sky\":1,\"ground\":2,\"paper\":0,\"ink\":7,\"accent\":6,\"border\":4,\"engine\":\"mc\",\"options\":{\"loadingScreen\":true,\"settings\":true,\"background\":true,\"wallVariety\":true,\"aliens\":true,\"handWeapon\":true,\"weaponSwitch\":3,\"pickups\":true,\"goal\":\"Kijutás az elhagyott űrállomás folyosóiról!\"}}\n```"
+}

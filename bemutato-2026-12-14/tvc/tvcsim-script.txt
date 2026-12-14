@@ -1,0 +1,38 @@
+shot 30 kepernyo-1-betoltes.ppm
+shot 100 kepernyo-2-cim.ppm
+key 120 7 32
+key 126 7 0
+shot 170 kepernyo-3-beallitas.ppm
+key 190 7 32
+key 196 7 0
+key 220 3 64
+key 226 3 0
+key 250 3 64
+key 256 3 0
+key 280 0 64
+key 286 0 0
+key 310 3 64
+key 316 3 0
+key 340 3 64
+key 346 3 0
+key 370 0 2
+key 376 0 0
+key 400 4 64
+key 406 4 0
+key 430 4 64
+key 436 4 0
+key 460 0 16
+key 466 0 0
+key 490 3 64
+key 496 3 0
+key 520 3 64
+key 526 3 0
+key 550 1 128
+key 556 1 0
+key 580 4 64
+key 586 4 0
+key 610 4 64
+key 616 4 0
+key 640 0 1
+key 646 0 0
+shot 720 kepernyo-4-jatek.ppm

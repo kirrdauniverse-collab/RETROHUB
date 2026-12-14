@@ -1,0 +1,3 @@
+```zx81-template
+{"template":"galaga_mc","title":"NEBULO GUARD: 2P GALAGA","time":60,"levelStep":1,"minTime":24,"engine":"mc","options":{"twoPlayer":true,"bonusLevel":true,"coins":true,"shop":true,"wavePattern":"dive","loadingScreen":true,"background":true,"settings":true,"bigSprites":true,"ghostSpeed":3,"difficulty":4,"speed":6}}
+```

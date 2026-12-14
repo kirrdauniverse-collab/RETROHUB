@@ -1,0 +1,87 @@
+{
+  "platform": "zx81",
+  "request": "Készíts bemutatóra szánt, gazdag gépi kódú (machine code, engine mc) Galaga-szerű űrhajós lövöldözős játékot Sinclair ZX81 16K-ra, ami megmutatja, mire képes a gép. Legyen benne minden, ami belefér: két játékos egyszerre két űrhajóval, bónusz hullám, hulló érmék gyűjtése, hullámok közötti bolt, ahol érméből élet, gyors tűz és pajzs vehető, lecsapó (diving) idegeneket is tartalmazó hullámminta, grafikus betöltőkép haladásjelzővel, csillagos háttér, nagy sprite-ok, és játék előtti beállításképernyő sebességgel, nehézséggel és hanggal. A cím legyen látványos, űrháborús hangulatú, a nehézség közepesnél kicsit nehezebb. Kapcsold be az összes felsorolt funkciót, ne hagyd ki egyiket sem!",
+  "provider": "Pollinations (gen.pollinations.ai, custom.pollinations connector)",
+  "modelRequested": "openai",
+  "calls": [
+    {
+      "status": 200,
+      "time": 5.33,
+      "model": "gpt-5.4-nano-2026-03-17",
+      "usage": {
+        "completion_tokens": 105,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "latency_checkpoint": {
+          "engine_tbt_ms": 5,
+          "engine_ttft_ms": 40,
+          "engine_ttlt_ms": 609,
+          "pre_inference_ms": 48,
+          "service_tbt_ms": 5,
+          "service_ttft_ms": 320,
+          "service_ttlt_ms": 873,
+          "user_visible_ttft_ms": 272
+        },
+        "prompt_tokens": 2643,
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 0
+        },
+        "total_tokens": 2748
+      },
+      "promptChars": 689,
+      "systemChars": 8727,
+      "historyTurns": 0
+    }
+  ],
+  "roundsUsed": 1,
+  "totalSeconds": 5.6,
+  "kind": "asm",
+  "template": "galaga_mc",
+  "title": null,
+  "params": {
+    "title": "NEBULO GUARD: 2P GALAGA",
+    "speed": 5,
+    "difficulty": 2,
+    "time": 60,
+    "pace": 7,
+    "epace": 10,
+    "raw": {
+      "template": "galaga_mc",
+      "title": "NEBULO GUARD: 2P GALAGA",
+      "time": 60,
+      "levelStep": 1,
+      "minTime": 24,
+      "engine": "mc",
+      "options": {
+        "twoPlayer": true,
+        "bonusLevel": true,
+        "coins": true,
+        "shop": true,
+        "wavePattern": "dive",
+        "loadingScreen": true,
+        "background": true,
+        "settings": true,
+        "bigSprites": true,
+        "ghostSpeed": 3,
+        "difficulty": 4,
+        "speed": 6
+      }
+    }
+  },
+  "files": [
+    {
+      "name": "RETROHUB-BEMUTATO-ZX81.p",
+      "size": 5786
+    }
+  ],
+  "size": 5786,
+  "mcSize": 4841,
+  "org": null,
+  "lines": null,
+  "reply": "```zx81-template\n{\"template\":\"galaga_mc\",\"title\":\"NEBULO GUARD: 2P GALAGA\",\"time\":60,\"levelStep\":1,\"minTime\":24,\"engine\":\"mc\",\"options\":{\"twoPlayer\":true,\"bonusLevel\":true,\"coins\":true,\"shop\":true,\"wavePattern\":\"dive\",\"loadingScreen\":true,\"background\":true,\"settings\":true,\"bigSprites\":true,\"ghostSpeed\":3,\"difficulty\":4,\"speed\":6}}\n```"
+}

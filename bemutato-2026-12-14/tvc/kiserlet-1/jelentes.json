@@ -1,0 +1,62 @@
+{
+  "platform": "tvc",
+  "request": "Készíts bemutatóra szánt, gazdag gépi kódú telepes- és városépítő stratégiai játékot Videoton TVC 64K-ra, ami megmutatja, mire képes a gép. Legyen benne minden, ami belefér: erőforrás-rendszer fával, kővel, fegyvergyártással és katonákkal, barbár támadásokkal, modern kor erőművel és energiával, úttal és rajta közlekedő járművel, konkrét győzelmi cél a címképernyőn, grafikus betöltőkép haladásjelzővel, mintás háttér, játék előtti beállításképernyő sebességgel, nehézséggel és hanggal, és animált sprite-ok. A cím legyen látványos, telepes hangulatú, a nehézség közepes. Kapcsold be az összes felsorolt funkciót, ne hagyd ki egyiket sem!",
+  "provider": "Pollinations (gen.pollinations.ai, custom.pollinations connector)",
+  "modelRequested": "openai",
+  "calls": [
+    {
+      "status": 200,
+      "time": 4.78,
+      "model": "gpt-5.4-nano-2026-03-17",
+      "usage": {
+        "completion_tokens": 60,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "latency_checkpoint": {
+          "engine_tbt_ms": 5,
+          "engine_ttft_ms": 40,
+          "engine_ttlt_ms": 345,
+          "pre_inference_ms": 79,
+          "service_tbt_ms": 5,
+          "service_ttft_ms": 334,
+          "service_ttlt_ms": 631,
+          "user_visible_ttft_ms": 256
+        },
+        "prompt_tokens": 2438,
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 0
+        },
+        "total_tokens": 2498
+      },
+      "promptChars": 639,
+      "systemChars": 7938,
+      "historyTurns": 0
+    }
+  ],
+  "roundsUsed": 1,
+  "totalSeconds": 5.1,
+  "kind": "asm",
+  "template": "szovegszerkeszto_mc",
+  "title": "TELEPES SZTRATEGIA - VIDEOTO",
+  "params": null,
+  "files": [
+    {
+      "name": "RETROHUB-BEMUTATO-TVC.cas",
+      "size": 3948
+    },
+    {
+      "name": "RETROHUB-BEMUTATO-TVC.wav",
+      "size": 1108334
+    }
+  ],
+  "size": 3948,
+  "mcSize": 3784,
+  "org": 6659,
+  "lines": null,
+  "reply": "```asm\n{\"template\":\"szovegszerkeszto\",\"title\":\"TELEPES SZTRATÉGIA - VIDEOTON TVC 64K (BEMUTATÓ)\",\"time\":180,\"difficulty\":3,\"options\":{}} \n```"
+}

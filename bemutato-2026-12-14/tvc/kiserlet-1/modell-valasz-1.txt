@@ -1,0 +1,3 @@
+```asm
+{"template":"szovegszerkeszto","title":"TELEPES SZTRATÉGIA - VIDEOTON TVC 64K (BEMUTATÓ)","time":180,"difficulty":3,"options":{}} 
+```
