@@ -1,4 +1,4 @@
-# Spectrum AI-generálási kör (v9.4.16)
+# Spectrum AI-generálási kör (v9.4.17)
 
 A RETROHUB mostantól ZX Spectrumra is tud tőle függetlenül,
 cserélhető modellekkel játékot készíteni. A modell a meglévő RHAI
@@ -43,6 +43,88 @@ modul azzal bájtra azonos. Teszt: `fejlesztes/v9/teszt-zxspec.py`.
   Paraméterek: title, speed, difficulty, roadWidth, distance, színek.
 - `repulos`: repülős szimulátor, műszerek, szél, leszállás.
   Paraméterek: title, distance, wind, difficulty, színek.
+
+## Sablonok v9.4.17: 60 játékváz
+
+Sanyi kérésére a 6 váz 60-ra bővült (hiányzott egy nulla).
+Új kiemelt vázak: `fps` első személyű raycasting-jellegű
+labirintus, `thirdperson` Tomb Raider szerű hátulnézet,
+`openttd` OpenTTD szerű vasútvonal-szimulátor,
+`settlers` Settlers szerű telepes/épület/nyersanyag játék.
+Továbbiak: RPG, körökre osztott stratégia, városépítő,
+kereskedő és 14 gazdasági szimulátor (farmtól filmstúdióig),
+akció/puzzle/táblás/sport/kártya/kvíz/gépelés/zene/rajzoló.
+
+Minden váz paraméterezhető (title, difficulty, speed, színek
++ saját paraméterek, lásd a rendszerpromptot), színes
+grafikával és BEEP hanggal, címképernyővel, HUD-dal,
+win/lose lezárással és újraindítással. Őszinte korlát:
+a vázak BASIC-ben íródtak, az FPS oszlop-raycasting és a
+third-person perspektíva BASIC-tempóban fut (emelt
+emulátorsebességgel bizonyítva), nem gépi kódú színvonal;
+a gazdasági szimulátorok közös motorra épülnek témánkénti
+erőforrás-/egységnevekkel, árakkal és eseményekkel.
+
+- `labirintus`: Színes labirintus szellemmel, visszaszámlálóval
+- `platform`: Platformjáték gravitációval, csillagokkal, zászlóval
+- `akcio`: Galaga-stílusú űrhajós lövöldözős
+- `kaland`: Grafikus kaland kulccsal, kincstárral
+- `autos`: Autós szimulátor görgő úttal, akadályokkal
+- `repulos`: Repülős szimulátor leszállással
+- `fps`: Első személyű labirintus sugárvetéssel
+- `thirdperson`: Hátulnézetes kaland perspektív platformokkal
+- `openttd`: Vasútvonal-építő városokkal, vonatokkal
+- `settlers`: Telepes-építő nyersanyag-termeléssel
+- `rpg`: Felülnézetes RPG szörnyekkel, kinccsel
+- `strategia`: Körökre osztott egységcsata
+- `varosepito`: Városépítő házakkal, utakkal, adóval
+- `kereskedo`: Kereskedő szimulátor változó árakkal
+- `foci`: Büntetőrúgás mozgó kapussal
+- `verseny`: Felülnézetes körverseny ellenféllel
+- `puzzle`: Tologatós számkirakó
+- `sakk`: Sakk jellegű táblajáték egyszerű ellenféllel
+- `kartya`: Huszonegy kártyajáték téttel
+- `szoveges`: Grafikus szöveges kaland tárgyakkal
+- `snake`: Kígyó csillaggyűjtéssel, növekvő testtel
+- `breakout`: Falbontó ütővel, téglasorokkal, életekkel
+- `tetris`: Hulló tetrominók forgatással, soreltüntetéssel
+- `pacman`: Pontgyűjtés labirintusban, üldöző szellemekkel, erőcsillaggal
+- `frogger`: Béka átkelés: rönkök a folyón, autók az úton
+- `urlovo`: Függőleges űrlövöldözős hulló idegenekkel, bombákkal
+- `tank`: Tankcsata falakkal, ellenséges tankokkal, HP-val
+- `tengeralattjaro`: Tengeralattjáró mélységgel, torpedóval, levegővel, aknákkal
+- `vonatos`: Vonat szimulátor állomásokkal, fékezéssel, menetrenddel
+- `repuloharc`: Repülős harci játék vízszintes tűzzel, HP-val
+- `dungeon`: Kazamata kincsekkel, csapdákkal, italokkal, szörnyekkel
+- `sokoban`: Doboztolás 3 pályával, lépéslimittel
+- `aknakereso`: Aknakereső kurzorral, zászlóval, biztonságos első kattintással
+- `memory`: Memóriajáték kártyapárokkal, próbálkozáslimittel
+- `negyes`: Négy a sorban gép ellen, blokkoló AI-val
+- `reversi`: Reversi korongfordítás gép ellen, sarokstratégiával
+- `dama`: Dámajáték gép ellen, ütéssel, dámává válással
+- `golf`: Golf szög/erő állítással, széllel, több lyukkal
+- `tenisz`: Tenisz ütőkkel, pontszámítással, gyorsuló labdával
+- `boksz`: Boksz ellenféllel, HP-val, védekezéssel, időlimittel
+- `farm`: Farm szimulator: vetes, aratas, munkasok
+- `gyar`: Gyar termeles: alapanyag, gepek, karbantartas
+- `kikoto`: Kikoto: hajok, rakomany, daruk
+- `legitarsasag`: Legitarsasag: jaratok, uzemanyag, utasok
+- `hotel`: Szalloda: vendegek, szobak, felujitas
+- `etterem`: Etterem: rendelesek, szakacsok, menu
+- `banya`: Banya: asas, erc, banyaszok
+- `olaj`: Olajfuras: kutak, furofejek, kutatas
+- `urkolonia`: Urkolonia: oxigen, energia, modulok
+- `allatkert`: Allatkert: latogatok, takarmany, kifutok
+- `korhaz`: Korhaz: betegek, orvosok, gyogyszer
+- `iskola`: Iskola: diakok, tanarok, tankonyvek
+- `ujsag`: Ujsag kiadas: papir, ujsagirok, nyomda
+- `filmstudio`: Filmstudio: forgatas, diszlet, szineszek
+- `kviz`: Kviz kerdesekkel, idovel, pontokkal
+- `gepeles`: Gepeles gyakorlo leeso betukkel
+- `zene`: Zene szekvenszer BEEP hangokkal
+- `rajzolo`: Rajzolo program kurzorral, szinekkel
+- `kaloz`: Kalozkaland: hajo, kincs, agyu, szel
+- `western`: Western parbaj es kocsmai kaland
 
 ## Bizonyíték (2026-12-14, ZEsarUX 13.0, Spectrum 48K)
 
