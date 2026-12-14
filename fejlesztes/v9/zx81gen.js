@@ -1,5 +1,5 @@
 /* ================================================================
-   RETROHUB v9.4.15 — RHZX81: ZX81 AI-generálási kör
+   RETROHUB v9.4.18 — RHZX81: ZX81 AI-generálási kör
    Cél: a RETROHUB tőle függetlenül, cserélhető modellekkel
    (Pollinations/OpenRouter online, Ollama/LM Studio offline,
    a meglévő RHAI rétegen át) legalább LABIRINTUS.p színvonalú
@@ -508,6 +508,7 @@
     '- "pacman": Pac-Man style maze, dot collecting, ghost chasing you, lives and score. Params: title, layout (1-3), ghostSpeed/difficulty, player, ghost, dot (single chars).',
     '- "galaga": Galaga style shooter, move 5/8, fire, alien formation moving sideways and down, waves. Params: title, rows, cols (formation size), speed/difficulty, player, alien (single chars).',
     '- "donkey": Donkey Kong style, girders and ladders, climb 7/6, rolling barrels, reach the top. Params: title, barrelSpeed/difficulty, levels (3-5 girders), hero, barrel (single chars).',
+    'MACHINE-CODE templates (Z80, full speed, PREFER these for action/arcade requests; add "engine":"mc" or use the _mc name): pacman_mc, platform_mc, galaga_mc, autos_mc, kaland_mc, fps_mc (raycast FPS), strategia_mc (OpenTTD/Settlers building+economy), puzzle_mc (sokoban), snake_mc, breakout_mc, donkey_mc, vonatos_mc, repulos_mc. Params: title, speed 1-9, difficulty 1-5, time. The plain names above are the BASIC versions; "engine":"basic" forces BASIC, "engine":"mc" forces machine code where available.',
     'Vary the cliches: change title, theme, layout, speed, difficulty and characters to fit the request; templates are engines, not fixed games.',
     '',
     'ZX81 KNOWLEDGE (hard-won, obey it):',
@@ -2567,6 +2568,23 @@ donkey.desc = 'Donkey Kong stílusú mászás guruló hordókkal, 3-5 gerenda';
     });
   });
 
+  /* Gépi kódú vázak regisztrálása (mc-zx81.js) + engine választás:
+     {"template":"pacman","engine":"mc"} -> pacman_mc,
+     {"template":"pacman_mc","engine":"basic"} -> pacman. */
+  function registerTemplates(obj) {
+    Object.keys(obj || {}).forEach(function (k) { TEMPLATES[k] = obj[k]; });
+    return Object.keys(TEMPLATES).length;
+  }
+  function resolveTemplate(p) {
+    var name = String(p.template || '');
+    var eng = String(p.engine || '').toLowerCase();
+    if ((eng === 'mc' || eng === 'machine' || eng === 'gepikod' || eng === 'asm') &&
+        !/_mc$/.test(name) && TEMPLATES[name + '_mc']) return name + '_mc';
+    if (eng === 'basic' && /_mc$/.test(name) && TEMPLATES[name.slice(0, -3)])
+      return name.slice(0, -3);
+    return name;
+  }
+
   /* ---------------- válasz feldolgozása ---------------- */
   function extractBlock(text) {
     var m = /```(zx81-template|basic|asm|z80|assembly)?\s*\n([\s\S]*?)```/i.exec(text);
@@ -2584,7 +2602,8 @@ donkey.desc = 'Donkey Kong stílusú mászás guruló hordókkal, 3-5 gerenda';
       var p;
       try { p = JSON.parse(b.body); }
       catch (e) { throw new Error('Hibás sablon-JSON: ' + e.message); }
-      var t = TEMPLATES[p.template];
+      var name = resolveTemplate(p);
+      var t = TEMPLATES[name];
       if (!t) throw new Error('Ismeretlen sablon: ' + p.template + ' (van: ' + Object.keys(TEMPLATES).join(', ') + ')');
       return t.build(p);
     }
@@ -2697,6 +2716,7 @@ donkey.desc = 'Donkey Kong stílusú mászás guruló hordókkal, 3-5 gerenda';
     zx81codes: zx81codes, compileBasic: compileBasic, basicToP: basicToP,
     assemble: assemble, asmToP: asmToP, machineCodeToP: machineCodeToP,
     compileReply: compileReply, generate: generate,
+    registerTemplates: registerTemplates, resolveTemplate: resolveTemplate,
     loadIntoEmulator: loadIntoEmulator, panel: panel
   };
   if (typeof window !== 'undefined') window.RHZX81 = api;

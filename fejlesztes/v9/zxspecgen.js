@@ -1,5 +1,5 @@
 /* ================================================================
-   RETROHUB v9.4.17 — RHZXSPEC: ZX Spectrum AI-generálási kör
+   RETROHUB v9.4.18 — RHZXSPEC: ZX Spectrum AI-generálási kör
    Cél: a RETROHUB tőle függetlenül, cserélhető modellekkel
    (Pollinations/OpenRouter online, Ollama/LM Studio offline,
    a meglévő RHAI rétegen át) Spectrum játékot készítsen:
@@ -4931,6 +4931,7 @@ function tplBoksz(p0) {
     "- \"rajzolo\": drawing program, cursor, 8 colours, 3 brushes, pen up/down, clear, point goal. Params: title, difficulty, speed, colours, goal, moves.",
     "- \"kaloz\": pirate adventure, sail a sea map, collect gold, cannon vs pirate ship, wind, port, treasure. Params: title, difficulty, speed, colours, gold, food, ammo, treasure (name).",
     "- \"western\": western saloon and duel, drink/poker/ammo choices, reaction-time shootout. Params: title, difficulty, speed, colours, money, rounds (duels to win), bet, hours.",
+    'MACHINE-CODE templates (Z80, full speed, colour + beeper, PREFER these for action/arcade/3D/strategy requests; add "engine":"mc" or use the _mc name): labirintus_mc, platform_mc, galaga_mc, pacman_mc, fps_mc (raycast), thirdperson_mc, openttd_mc, settlers_mc, kaland_mc, autos_mc, sokoban_mc, snake_mc, donkey_mc, breakout_mc, dungeon_mc, rpg_mc, vonatos_mc, repulos_mc. Params: title, speed, difficulty, time, colours. Plain names are the BASIC versions; "engine":"basic" forces BASIC, "engine":"mc" forces machine code where available.',
     'Vary the cliches: change title, theme, layout, speed, difficulty and colours to fit the request; templates are engines, not fixed games.',
     '',
     'ZX SPECTRUM 48K KNOWLEDGE (hard-won, obey it):',
@@ -5008,6 +5009,25 @@ function tplBoksz(p0) {
     western: { desc: 'Western parbaj es kocsmai kaland', build: tplWestern }
   };
 
+  /* Gépi kódú vázak regisztrálása (mc-zxspec.js) + engine választás. */
+  function registerTemplates(obj) {
+    Object.keys(obj || {}).forEach(function (k) { TEMPLATES[k] = obj[k]; });
+    return Object.keys(TEMPLATES).length;
+  }
+  function resolveTemplate(p) {
+    var name = String(p.template || '');
+    var eng = String(p.engine || '').toLowerCase();
+    var alias = { akcio: 'galaga', puzzle: 'sokoban', strategia: 'openttd' };
+    if (eng === 'mc' || eng === 'machine' || eng === 'gepikod' || eng === 'asm') {
+      if (/_mc$/.test(name)) return name;
+      if (TEMPLATES[name + '_mc']) return name + '_mc';
+      if (alias[name] && TEMPLATES[alias[name] + '_mc']) return alias[name] + '_mc';
+    }
+    if (eng === 'basic' && /_mc$/.test(name) && TEMPLATES[name.slice(0, -3)])
+      return name.slice(0, -3);
+    return name;
+  }
+
   /* ---------------- válasz feldolgozása ---------------- */
   function extractBlock(text) {
     var m = /```(spectrum-template|basic|asm|z80|assembly)?\s*\n([\s\S]*?)```/i.exec(text);
@@ -5025,7 +5045,7 @@ function tplBoksz(p0) {
       var p;
       try { p = JSON.parse(b.body); }
       catch (e) { throw new Error('Hibás sablon-JSON: ' + e.message); }
-      var t = TEMPLATES[p.template];
+      var t = TEMPLATES[resolveTemplate(p)];
       if (!t) throw new Error('Ismeretlen sablon: ' + p.template +
         ' (van: ' + Object.keys(TEMPLATES).join(', ') + ')');
       return t.build(p);
@@ -5152,6 +5172,7 @@ function tplBoksz(p0) {
     tokenizeLine: tokenizeLine, compileBasic: compileBasic,
     basicToTap: basicToTap, asmToTap: asmToTap,
     compileReply: compileReply, generate: generate,
+    registerTemplates: registerTemplates, resolveTemplate: resolveTemplate,
     loadIntoEmulator: loadIntoEmulator, panel: panel
   };
   if (typeof window !== 'undefined') window.RHZXSPEC = api;
