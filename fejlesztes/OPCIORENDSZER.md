@@ -1,0 +1,42 @@
+# RETROHUB opciórendszer (v9.4.20)
+
+Sanyi kérésére, visszamenőleg ZX81 → Spectrum → TVC. Opciók
+`{"options":{...}}` formában vagy lapos kulccsal; minden opciónak valódi
+gépi kód hatása van, opció nélkül az alapjáték fut.
+
+## Műfaji opciók
+- **FPS** (mindhárom gép): `wallVariety`, `aliens` (fegyveres idegenek),
+  `handWeapon` (látható kéz/fegyver), `weaponSwitch` (fegyverváltás
+  lőszerrel/sebzéssel), `pickups` (tárgyak), `goal` (cél szöveg + feltétel),
+  `splitScreen:"versus"|"coop"` (osztott képernyő, két raycast nézet).
+- **Galaga**: `twoPlayer`, `bonusLevel`, `coins` (lehulló pénz), `shop`
+  (fejlesztés), `wavePattern` (hullámhangolás: sine/zigzag/dive/swarm).
+- **Platform**: `instructions`, `collectibles`, `enemies`, `goal`.
+- **Settlers/stratégia**: `resources` (ház = fa+kő, katona = pénz+fegyver,
+  kovács/műhely fegyvert termel), `modern` (energia lakóházakhoz, út
+  járműveknek), `goal`.
+- **Szimulátor split**: Spectrum autos+vonatos, TVC autos+vonatos+repulos,
+  ZX81 autos. Spectrum repulos split nem fért bele.
+
+## Grafika / beállítás / appok
+- `loadingScreen` betöltőkép (ZX81-en 2×6 karakteres animált futó alakkal),
+  `background` háttérminta, `bigSprites`/`sprites`/`animatedSprites`
+  finomított sprite-ok (nagy űrhajó, futó alak), `settings` beállítás
+  képernyő (sebesség/nehézség/hang).
+- Új hasznos appok mindhárom gépen: `naptar_mc`, `szovegszerkeszto_mc`,
+  `szamologep_mc`.
+- Vázszámok: ZX81 16 gépi kód, Spectrum 21, TVC 21 (18 játék + 3 app).
+
+## Őszinte korlátok
+- ZX81: LAST_K miatt két játékos nem tud egyszerre gombot tartani
+  (váltakozó nyomások); hanghardver nincs, a settings hangkapcsolója
+  csak kijelződik; 2×6 alak játékon belül nem fér el, betöltőképen fut.
+- Spectrum: FPS sprite csak nézési egyenesben rajzolódik; repulos split
+  nincs; editor egyoldalas, naptár 2000–2035.
+- TVC: P2 számbillentyűs, egyszerre egy érvényes; háttérminta
+  újrarajzoló nézetekben felülíródik; valódi hardveren nem tesztelt.
+- Modell továbbra is bizonyított vázat paraméterez opciókkal, nem szabad
+  kézzel ír új motort.
+
+Bizonyíték: `screenshots/opcio81-*`, `opciospec-*`, `opciotvc-*`
+(képek + .p/.tap/.cas/.wav), ZEsarUX (ZX81/Spectrum) és tvcsim (TVC).

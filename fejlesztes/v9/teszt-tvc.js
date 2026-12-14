@@ -7,7 +7,7 @@ const assert = require('assert');
 const tvc = require('./tvcgen.js');
 
 const names = Object.keys(tvc.TEMPLATES);
-assert.strictEqual(names.length, 18, '18 TVC váz kell');
+assert.strictEqual(names.length, 21, '21 TVC váz kell (18 játék + 3 app)');
 let totalMc = 0;
 for (const k of names) {
   for (const p of [{}, { title: 'TESZT JATEK', difficulty: 5, speed: 9, time: 600, lives: 9 },
