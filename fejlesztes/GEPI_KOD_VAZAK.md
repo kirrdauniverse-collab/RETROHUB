@@ -79,3 +79,15 @@ Teszt: `fejlesztes/v9/teszt-mc-zxspec.js`.
   a beágyazott modulok bájtra azonosak a forrásokkal, mind
   a 21 scriptblokk szintaxisa rendben, a regisztráció
   Node-ban böngésző-szimulációval bizonyított (25/78 váz).
+
+## TVC: 18 gépi kódú váz (v9.4.19, felfelé portolás Spectrumból)
+
+Gépi kód (tvcgen.js, ORG $1A03, .cas + .wav, 4 színű paletta +
+hanggenerátor): labirintus_mc, platform_mc, galaga_mc, pacman_mc,
+fps_mc (sugárvetés), thirdperson_mc, openttd_mc, settlers_mc,
+kaland_mc, autos_mc, sokoban_mc, snake_mc, donkey_mc, breakout_mc,
+dungeon_mc, rpg_mc, vonatos_mc, repulos_mc. BASIC váz TVC-n nincs.
+Bizonyíték: mind a 18 váz TVC-szimulátorban futott cím- és
+játékképernyővel (`screenshots/tvc/`), WAV CRC-ellenőrzéssel,
+külső modell próbával (`proba-tvc-ai-2026-12-14/`).
+Részletek: [TVC_GENERALAS.md](TVC_GENERALAS.md).

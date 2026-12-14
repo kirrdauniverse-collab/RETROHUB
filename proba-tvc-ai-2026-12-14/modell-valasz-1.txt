@@ -1,0 +1,3 @@
+```asm
+{"template":"fps","title":"ELHAGYOTT ŰRAJÁRMŰ LABIRINTUS","time":90,"difficulty":4,"speed":5,"colours":"paper0 wall1 accent3 ink6 border2"}
+```

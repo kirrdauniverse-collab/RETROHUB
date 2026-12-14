@@ -1,0 +1,40 @@
+{
+  "request": "Készíts FPS labirintus játékot Videoton TVC 64K-ra gépi kódban, elhagyott űrállomás hangulattal, sötét színekkel, közepesnél nehezebb nehézséggel és szűk időkerettel. A cím tükrözze az űrállomást.",
+  "calls": [
+    {
+      "status": 200,
+      "time": 5.57,
+      "model": "gpt-5.4-nano-2026-03-17",
+      "usage": {
+        "completion_tokens": 58,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "latency_checkpoint": {
+          "engine_tbt_ms": 7,
+          "engine_ttft_ms": 37,
+          "engine_ttlt_ms": 440,
+          "pre_inference_ms": 94,
+          "service_tbt_ms": 7,
+          "service_ttft_ms": 373,
+          "service_ttlt_ms": 759,
+          "user_visible_ttft_ms": 279
+        },
+        "prompt_tokens": 1305,
+        "prompt_tokens_details": {
+          "audio_tokens": 0,
+          "cached_tokens": 0
+        },
+        "total_tokens": 1363
+      }
+    }
+  ],
+  "template": "fps_mc",
+  "title": "ELHAGYOTT URAJARMU LABIRINTU",
+  "casSize": 3223,
+  "mcSize": 3059,
+  "roundsUsed": 1
+}
