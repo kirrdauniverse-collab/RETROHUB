@@ -1,12 +1,12 @@
-# RETROHUB v9.4.22
+# RETROHUB v9.4.24
 
 **Egyfájlos retro emulátor-platform** — 23 gép, 9 emulátormag, 14 profilgép, egységes menürendszer (RHGEN), gépenkénti virtuális billentyűzet, beépített AI. Minden egyetlen HTML-fájlban, teljesen offline.
 
-A kanonikus alap a `RETROHUB.html` (v9.4.12 aranyváltozatból továbbfejlesztve, jelenleg v9.4.22), részletek: [ARANYVALTOZAT.md](ARANYVALTOZAT.md).
+A kanonikus alap a `RETROHUB.html` (v9.4.12 aranyváltozatból továbbfejlesztve, jelenleg v9.4.24), részletek: [ARANYVALTOZAT.md](ARANYVALTOZAT.md).
 
 ## Gyorsindítás
 
-1. Töltsd le a [`RETROHUB.html`](RETROHUB.html) fájlt (7 901 784 bájt  kb. 7.9 MB).
+1. Töltsd le a [`RETROHUB.html`](RETROHUB.html) fájlt (kb. 8,7 MB).
 2. Dupla kattintás — megnyílik a böngészőben (Chrome, Edge, Firefox, akár mobilon). Nincs telepítés, szerver, internet: minden ROM és eszköz be van építve.
 
 ## Mit tud?

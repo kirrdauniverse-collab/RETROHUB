@@ -300,7 +300,7 @@
     }
 
     const box = document.createElement('div'); box.className = 'box';
-    box.innerHTML = '<h3>🤖 RETROHUB AI — modellválasztó (v9.4.23)</h3>';
+    box.innerHTML = '<h3>🤖 RETROHUB AI — modellválasztó</h3>';
     const r1 = document.createElement('div'); r1.className = 'row'; r1.append(provSel);
     const r2 = document.createElement('div'); r2.className = 'row'; r2.append(urlIn);
     const r3 = document.createElement('div'); r3.className = 'row'; r3.append(keyIn, keyEye);
