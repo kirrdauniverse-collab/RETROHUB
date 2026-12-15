@@ -1400,14 +1400,14 @@
     /* a Pillanatkép-fül (ctrlPane) 'zxs' ágának bővítése */
     pane: function (fr, ui, st) {
       var h = ui.el('h3', null, 'Amiga .snapshot példák');
-      var note = ui.note('Beágyazott példaprogramok: az Amiga-féle Spectrum-emulátor .snapshot fájljai (szabvány 48K SNA tartalom). A gombok azonnal élesítik őket.');
+      var note = ui.note('Beágyazott példaprogramok (.snapshot, 48K SNA). Kattintásra indulnak.');
       var r = ui.row();
       Object.keys(B64).forEach(function (k) {
         var b = ui.btn('▶ ' + INFO[k].n, function () { window.RH_AGDEX.load(k, st); }, 'primary');
         b.title = INFO[k].t;
         r.appendChild(b);
       });
-      var hp = ui.help('Saját .snapshot fájl is betölthető a FÁJL / KAZETTA csatornán (új kiterjesztés: .snapshot). A visszaállítás a szabvány SNA szerint történik; ha a mentés megszakítás-tiltott (DI) állapotban készült, a betöltő engedélyezi őket.');
+      var hp = ui.help('Saját .snapshot: FÁJL / KAZETTA csatornán tölthető be.');
       fr.append(h, note, r, hp);
     },
 

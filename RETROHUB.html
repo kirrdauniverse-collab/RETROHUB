@@ -5279,7 +5279,7 @@ try { if (!Z81.rom && window.RH_ROMS && RH_ROMS.zx81) {
     devPane: '#zx-pane', devChips: '#zx-chips',
     devTools: [
       { id: 'hw', n: 'Hardver', d: '48K / 16K / 128K, AY, joystick, TRD lemez, hang, border' },
-      { id: 'dev', n: 'Fejlesztés', d: 'BASIC · Assembler · Memória · AI programozó · Játékstúdió' },
+      { id: 'dev', n: 'Fejlesztés', d: 'BASIC · Assembler · Memória · AI · Stúdió' },
       { id: 'paint', n: 'Paint', d: 'rajz, szöveg, kép-import, UDG, betűkészlet' },
       { id: 'music', n: 'Hang', d: 'tracker, effektgenerátor, hangfájl' },
       { id: 'log', n: 'Napló', d: 'események' },
@@ -80221,24 +80221,24 @@ function ScriptedAmigaEmulator() {
 
   /* ---------------- egységes eszközcsoportok ---------------- */
   const TOOLS = [
-    { id: 'hw', n: 'HARDVER', d: 'RAM, ROM, grafika, hang és gépspecifikus jellemzők' },
-    { id: 'dev', n: 'FEJLESZTÉS', d: 'BASIC · Assembler · Memória · AI programozó · Játékstúdió' },
-    { id: 'paint', n: 'PAINT', d: 'Karakteres/pixel rajzoló a gép grafikája szerint' },
-    { id: 'snd', n: 'HANG', d: '4 csatornás tracker (WebAudio), effekt, WAV-mentés, hangfájl' },
-    { id: 'log', n: 'NAPLÓ', d: 'Egységes eseménynapló' }
+    { id: 'hw', n: 'HARDVER', d: 'RAM, ROM, grafika, hang' },
+    { id: 'dev', n: 'FEJLESZTÉS', d: 'BASIC · Assembler · Memória · AI · Stúdió' },
+    { id: 'paint', n: 'PAINT', d: 'Rajzoló' },
+    { id: 'snd', n: 'HANG', d: 'Tracker, WAV-mentés, hangfájl' },
+    { id: 'log', n: 'NAPLÓ', d: 'Eseménynapló' }
   ];
 
   /* ---------------- gépenkénti konfiguráció ---------------- */
   const CFG = {
     zx81: { n: 'Sinclair ZX81' },
     zxs: { n: 'ZX Spectrum 48K' },
-    c64: { n: 'Commodore 64', fileAcc: '.prg,.p00,.t64', fileN: 'PRG / P00 / T64 programfájl', saveNote: 'C64: pillanatkép mentés/betöltés él (ikonosor, v9.3) — PRG-betöltés és begépelés szintén.' },
-    c16: { n: 'Commodore 16 / Plus/4', fileAcc: '.prg,.t64', fileN: 'PRG programfájl / T64 szalagkép', saveNote: 'C16: pillanatkép mentés/betöltés él (ikonosor, v9.3) — PRG-betöltés és begépelés szintén.' },
-    ht: { n: 'HT1080Z (TRS-80 Model I)', fileAcc: '.cmd,.cas,.bas,.txt', fileN: 'CMD (system) / CAS / BASIC forrás', saveNote: 'HT1080Z: pillanatkép mentés/betöltés él (ikonosor, v9.3) — CMD/BAS betöltés és begépelés szintén.' },
-    tvc: { n: 'Videoton TVC 64+', fileAcc: '.cas,.txt', fileN: 'CAS kazettafájl', saveNote: 'TVC: pillanatkép mentés/betöltés él (ikonosor, v9.3) — CAS-betöltés és begépelés szintén.' },
-    primo: { n: 'Primo B-64', fileAcc: '.pp,.ptp,.txt', fileN: 'PP quickload / PTP kazetta', saveNote: 'Primo: pillanatkép mentés/betöltés él (ikonosor, v9.3) — PP quickload és begépelés szintén.' },
-    ent: { n: 'Enterprise 64/128', fileAcc: '.tap,.txt', fileN: 'TAP kazettafájl', saveNote: 'Enterprise: pillanatkép mentés/betöltés él (ikonosor, v9.3) — begépelés szintén.' },
-    amiga: { n: 'Commodore Amiga 500 (SAE mag)', fileAcc: '.adf,.adz,.adf.gz,.hdf,.vhd,.hd0', fileN: 'ADF/ADZ lemez (DF0) vagy HDF merevlemez (IDE0)', saveNote: 'Amiga: a lemezműveletek élnek (ADF → DF0, HDF → IDE0/A1200), pillanatkép nem.' }
+    c64: { n: 'Commodore 64', fileAcc: '.prg,.p00,.t64', fileN: 'PRG / P00 / T64 programfájl', saveNote: 'Pillanatkép: VEZÉRLÉS csoport.' },
+    c16: { n: 'Commodore 16 / Plus/4', fileAcc: '.prg,.t64', fileN: 'PRG programfájl / T64 szalagkép', saveNote: 'Pillanatkép: VEZÉRLÉS csoport.' },
+    ht: { n: 'HT1080Z (TRS-80 Model I)', fileAcc: '.cmd,.cas,.bas,.txt', fileN: 'CMD (system) / CAS / BASIC forrás', saveNote: 'Pillanatkép: VEZÉRLÉS csoport.' },
+    tvc: { n: 'Videoton TVC 64+', fileAcc: '.cas,.txt', fileN: 'CAS kazettafájl', saveNote: 'Pillanatkép: VEZÉRLÉS csoport.' },
+    primo: { n: 'Primo B-64', fileAcc: '.pp,.ptp,.txt', fileN: 'PP quickload / PTP kazetta', saveNote: 'Pillanatkép: VEZÉRLÉS csoport.' },
+    ent: { n: 'Enterprise 64/128', fileAcc: '.tap,.txt', fileN: 'TAP kazettafájl', saveNote: 'Pillanatkép: VEZÉRLÉS csoport.' },
+    amiga: { n: 'Commodore Amiga 500 (SAE mag)', fileAcc: '.adf,.adz,.adf.gz,.hdf,.vhd,.hd0', fileN: 'ADF/ADZ lemez (DF0) vagy HDF merevlemez (IDE0)', saveNote: 'Amiga: pillanatkép nincs; ADF/HDF lemezműveletek élnek.' }
   };
 
   /* ---------------- eseménynapló ---------------- */
@@ -80276,15 +80276,10 @@ function ScriptedAmigaEmulator() {
       fr.append(ch);
       const w = el('div'); w.style.margin = '6px 0';
       (m.pal || []).forEach(k => { const s = el('span', 'sw'); s.style.background = k; w.append(s); });
-      fr.append(w, el('p', 'help', 'Színtábla: ' + (m.pal || []).length + ' megjelenített alapszín, ' + m.col + ' hardveres szín.'));
+      fr.append(w);
     }
     const roms = { c64: 'BASIC 8K + KERNAL 8K + CHAR 4K', c16: 'BASIC 16K + KERNAL 16K', ht: 'HT1.ROM 12K (TRS-80 Level II)', tvc: 'TVC 2.2 sys 16K + ext 8K', primo: 'B64 ROM 16K', ent: 'EXOS 32K + BASIC 16K', amiga: 'AROS Kickstart 512K + Ext', zx81: 'ZX81 ROM 8K', zxs: 'Spectrum ROM 16K' };
-    fr.append(el('p', 'help', 'Beágyazott ROM: ' + (roms[mid] || '—') + ' — letöltés nélkül fut.'));
-    const kb = KB[mid];
-    if (kb && kb.rows) {
-      let n = 0; kb.rows.forEach(r => n += r.length);
-      fr.append(el('p', 'help', 'Virtuális billentyűzet: ' + n + ' gomb (' + kb.rows.length + ' sor), a képernyő alatt mindig az aktuális gépé látszik.'));
-    }
+    fr.append(el('p', 'help', 'ROM: ' + (roms[mid] || '—')));
     /* v9.4.7: a megszűnt VEZÉRLÉS csoport átvett funkciói */
     const vez = el('div');
     vez.append(el('h3', null, 'Vezérlés'));
@@ -80305,9 +80300,8 @@ function ScriptedAmigaEmulator() {
     })));
     if (mid === 'amiga') vez.append(row(btn('⏏ Lemez kiadása (DF0)', () => log(RH.AMIGA.ejectDisk()))));
     if (window.RH_SNAP) RH_SNAP.ctrlPane(vez, mid, { el: el, btn: btn, row: row, note: note, help: help });
-    vez.append(help('A fájl megnyitása a képernyő alatti ikonsoron (📁 Fájl / kazetta) is elérhető; a begépelés a gép saját ROM-jába üti be a karaktereket.'));
     fr.append(vez);
-    if (!hasCore(mid)) fr.append(note('Ennél a gépnél nincs emulátor-mag: a hardver adatlap a fejlesztői funkciók (AI, tracker, rajzoló) mellett tájékoztató.'));
+    if (!hasCore(mid)) fr.append(note('Profil-gép: nincs emulátor-mag.'));
     return fr;
   }
 
@@ -80322,7 +80316,7 @@ function ScriptedAmigaEmulator() {
     const fr = document.createDocumentFragment();
     const ta = el('textarea'); ta.rows = 8; ta.spellcheck = false;
     ta.value = '10 PRINT "HELLO RETROHUB"\n20 GOTO 10\nRUN\n';
-    const out = el('div', 'help', 'A BASIC-sort a gép saját ROM-ja fogadja (valódi billentyűzet-emuláció).');
+    const out = el('div', 'help', '');
     fr.append(ta, row(btn('▶ Begépelés és futtatás', () => {
       const lines = ta.value.split('\n').filter(x => x.length);
       let ok = true;
@@ -80336,12 +80330,12 @@ function ScriptedAmigaEmulator() {
   function dAsm(mid) {
     const fr = document.createDocumentFragment();
     const z80m = ['ht', 'tvc', 'primo', 'ent', 'zxs', 'zx81'].indexOf(mid) >= 0;
-    if (!z80m) { fr.append(note('A 6502-magos gépekhez (C64, C16) az assembler ebben a verzióban még nem érhető el — a Z80-as gépeken teljes.')); return fr; }
+    if (!z80m) { fr.append(note('C64/C16 (6502): assembler nincs. Z80 gépeken elérhető.')); return fr; }
     const ORG = { ht: 0x7000, tvc: 0x8000, primo: 0x7000, ent: 0x4000, zxs: 0x8000, zx81: 0x4082 };
     const oi = el('input'); oi.type = 'text'; oi.value = (ORG[mid] || 0x8000).toString(16).toUpperCase(); oi.size = 6;
     const ta = el('textarea'); ta.rows = 10; ta.spellcheck = false;
     ta.value = '; RETROHUB Z80 demó\n        org $' + oi.value + '\nstart:  ld a,2\n        out ($fe),a   ; keret színe (Spectrum)\nloop:   inc a\n        jr loop\n';
-    const out = el('pre', 'help', ' Fordítás után betölthető a memóriába.');
+    const out = el('pre', 'help', '');
     fr.append(row(el('span', null, 'ORG: $'), oi), ta,
       row(btn('⚙ Fordítás', () => {
         try {
@@ -80384,7 +80378,7 @@ function ScriptedAmigaEmulator() {
       if (timer) { clearInterval(timer); timer = null; log('élő nézet: ki'); }
       else { timer = setInterval(render, 500); log('élő nézet: 500 ms'); }
     })));
-    fr.append(grid, help('A memória a mag bankszervezésével egyenesen olvasható. Írás: az Assembler „Betöltés” gombja vagy a BASIC POKE útján.'));
+    fr.append(grid, help('Írás: Assembler „Betöltés” vagy BASIC POKE.'));
     render();
     return fr;
   }
@@ -80404,7 +80398,7 @@ function ScriptedAmigaEmulator() {
       amiga: 'You write short AmigaBASIC programs. Reply ONLY with the listing, line numbers included.'
     };
     const ta = el('textarea'); ta.rows = 4; ta.placeholder = 'Kérés (pl.: írj egy pattogó labda demót!)';
-    const out = el('div', 'rh-ai-log', 'Válasz itt jelenik meg. Szolgáltató: a 🤖 AI gombnál állítható.');
+    const out = el('div', 'rh-ai-log', 'Szolgáltató: 🤖 AI gomb.');
     const res = el('textarea'); res.rows = 7; res.spellcheck = false; res.hidden = true;
     fr.append(ta, row(btn('🤖 Kérés az AI-hoz', async () => {
       if (!ta.value.trim()) return;
@@ -80412,7 +80406,7 @@ function ScriptedAmigaEmulator() {
       try {
         const r = await RHAI.chat(ta.value, SYS[mid] || 'You write short retro BASIC programs. Reply ONLY with the listing.', []);
         res.value = r; res.hidden = false;
-        out.textContent = 'Kész — a válasz begépelhető vagy szerkeszthető.';
+        out.textContent = 'Kész.';
         log('AI-válasz megérkezett (' + r.length + ' karakter).');
       } catch (e) {
         out.textContent = 'HIBA: ' + e.message;
@@ -80426,7 +80420,7 @@ function ScriptedAmigaEmulator() {
         lines.forEach(l => typeTo(mid, l + '\n'));
         log('AI-program begépelve (' + lines.length + ' sor).');
       })));
-    fr.append(help('A szolgáltató és a kulcs a fejlécben lévő 🤖 AI gombbal állítható. Éjszakai módban a hálózat nélküli hívások automatikusan tartalék-láncra váltanak.'));
+    fr.append(help('Éjszakai mód: hiba esetén tartalék-lánc.'));
     /* v9.4.18: ZX81 AI-generálási kör (RHZX81); 12 BASIC + 13 gépi kódú játékváz */
     if (mid === 'zx81' && window.RHZX81) fr.append(window.RHZX81.panel(el, row, btn, help, log));
     /* v9.4.18: Spectrum AI-generálási kör (RHZXSPEC), 60 BASIC + 18 gépi kódú játékváz */
@@ -80465,7 +80459,7 @@ function ScriptedAmigaEmulator() {
       }
       return lines.join('\n');
     }
-    fr.append(el('p', 'help', '8×8 sprite/UDG rajzoló — két bájtos sorokként DATA-listába exportálható, és begépelhető a gépre.'), g,
+    fr.append(el('p', 'help', '8×8 sprite/UDG → DATA-lista.'), g,
       row(btn('⬇ DATA-lista készítése', () => { out.value = toData(); }), btn('⌨ Begépelés a gépre', () => {
         if (!out.value) out.value = toData();
         typeTo(mid, out.value + '\n');
@@ -80597,7 +80591,7 @@ function ScriptedAmigaEmulator() {
     fr.append(el('h3', null, 'Hang — 4 csatornás tracker (WebAudio)'), ta,
       row(el('span', null, 'Tempó: '), tempo, wave, btn('▶ Lejátszás', play, 'primary'), btn('⏹ Stop', stopAll)),
       row(btn('💾 WAV mentés', wavSave), btn('🎵 Hangfájl lejátszása…', () => fi.click())),
-      au, help('A tracker minden gépen szól — WebAudio alapú, a gép hangchipjétől függetlenül. Mintaillesztés: C D E F G A B, #/b, oktáv 1-6.'));
+      au, help('Hangok: C D E F G A B, #/b, oktáv 1–6.'));
     return fr;
   }
 
@@ -80659,7 +80653,7 @@ function ScriptedAmigaEmulator() {
     p.append(grpBody(m.id, x.id));
     if (!window.RH || !RH.coreOf[m.id]) {
       const n = el('div', 'note');
-      n.textContent = '▒ Profil-gép: emulátor-mag nincs bekötve — a fejlesztői központ (AI, tracker, rajzoló, napló) ennek ellenére teljesen működik.';
+      n.textContent = '▒ Profil-gép: nincs emulátor-mag.';
       p.append(n);
     }
   }
@@ -81119,7 +81113,7 @@ function ScriptedAmigaEmulator() {
     const c = RH.coreOf[mid];
     if (c) { try { c.reset(); RHGEN.log('reset'); } catch (e) { RHGEN.log('reset hiba: ' + e.message); } }
   };
-  RH.doPause = function () { RHGEN.log('A futás megállítása/indítása a képernyő alatti ▶/⏸ gombokkal érhető el.'); };
+  RH.doPause = function () { RHGEN.log('Indítás/megállítás: ▶/⏸ a képernyő alatt.'); };
 
   const rhFile = document.createElement('input');
   rhFile.type = 'file'; rhFile.style.display = 'none';
@@ -81215,7 +81209,7 @@ function ScriptedAmigaEmulator() {
     });
     const urlIn = document.createElement('input'); urlIn.type = 'text'; urlIn.style.width = '100%'; urlIn.value = c.base || ''; urlIn.placeholder = 'API-cím (pl. https://api.openai.com/v1)';
     const keyIn = document.createElement('input'); keyIn.type = 'password'; keyIn.autocomplete = 'off';
-    keyIn.style.flex = '1'; keyIn.value = c.key || ''; keyIn.placeholder = 'API-kulcs (maszkolt; csak a böngésző localStorage-ában marad)';
+    keyIn.style.flex = '1'; keyIn.value = c.key || ''; keyIn.placeholder = 'API-kulcs';
     const keyEye = document.createElement('button'); keyEye.type = 'button'; keyEye.textContent = '👁';
     keyEye.title = 'Kulcs megjelenítése / elrejtése';
     keyEye.onclick = () => { keyIn.type = keyIn.type === 'password' ? 'text' : 'password'; };
@@ -81230,7 +81224,7 @@ function ScriptedAmigaEmulator() {
     const remember = document.createElement('input'); remember.type = 'checkbox'; remember.checked = true;
     const night = document.createElement('input'); night.type = 'checkbox'; night.checked = AI.night;
     const info = document.createElement('div'); info.className = 'help'; info.textContent = 'Aktív: ' + c.n;
-    const testOut = document.createElement('div'); testOut.className = 'rh-ai-log'; testOut.textContent = 'Modellteszt eredménye itt jelenik meg.';
+    const testOut = document.createElement('div'); testOut.className = 'rh-ai-log'; testOut.textContent = '';
 
     function fillModels() {
       const cat = catSel.value;
@@ -81322,8 +81316,8 @@ function ScriptedAmigaEmulator() {
     const r4b = document.createElement('div'); r4b.className = 'row'; r4b.append(modelSel);
     const r4c = document.createElement('div'); r4c.className = 'row'; r4c.append(modelIn);
     const r5 = document.createElement('div'); r5.className = 'row';
-    const lab1 = document.createElement('label'); lab1.append(remember, ' kulcs megjegyzése (localStorage, tartós)');
-    const lab2 = document.createElement('label'); lab2.append(night, ' 🌙 éjszakai mód (generálási tartalék-lánc; a teszt sosem vált)');
+    const lab1 = document.createElement('label'); lab1.append(remember, ' kulcs megjegyzése');
+    const lab2 = document.createElement('label'); lab2.append(night, ' 🌙 éjszakai mód (tartalék-lánc)');
     r5.append(lab1, lab2);
     const rT = document.createElement('div'); rT.className = 'btn-row';
     rT.append(testButton('szoveg'), testButton('kod'), testButton('kep'), testButton('latas'));
@@ -81334,11 +81328,9 @@ function ScriptedAmigaEmulator() {
     r6.append(saveBtn, closeBtn);
     box.append(r1, r2, r3, r4, r4b, r4c, r5, rT, testOut, r6, info,
       (() => { const p = document.createElement('p'); p.className = 'help';
-        p.textContent = 'Pollinations: kulccsal a gen.pollinations.ai/v1 az elsődleges; kulcs nélkül ismert aliasnál a régi Classic a tartalék. ' +
-          'Google képi modellek generateContent+IMAGE úton mennek, csak imagen-* :predict-re. ' +
-          'A kulcs maszkolt, csak ebben a böngészőben (localStorage) marad, a repóba sosem kerül. ' +
-          'Helyi szervereknél (Ollama: OLLAMA_ORIGINS=* ollama serve; LM Studio: CORS) a böngésző engedélyt kér. ' +
-          'Az élő lista hibája sosem blokkol és sosem néma: hibaüzenet + statikus tartaléklista, kézi modellnév továbbra is megy.';
+        p.textContent = 'Kulcs: maszkolt, csak ebben a böngészőben (localStorage). ' +
+          'Élő lista hibájánál: hibaüzenet + statikus tartalék, kézi modellnév megy. ' +
+          'Ollama: OLLAMA_ORIGINS=* ollama serve; LM Studio: CORS.';
         return p; })());
     modal = document.createElement('div'); modal.id = 'rh-ai-modal';
     modal.appendChild(box);
@@ -81347,9 +81339,6 @@ function ScriptedAmigaEmulator() {
   };
   Q('#rh-aibtn').addEventListener('click', () => RHAIopen());
 
-  /* ---------- v9 marker ---------- */
-  RHGEN.log('[RH9] Központosított menürendszer, gépenkénti billentyűzetek, beágyazott ROM-ok és modelllista-javítások aktívak — 23 gép, 9 emulátor-mag.');
-  console.log('[RH9] RETROHUB v9.4.0 aktív: egységes menük + billentyűzetek + RHMS AI + pillanatkép-mentés — mobil: géplista fiókban');
 })();
 
 </script>
@@ -81462,7 +81451,7 @@ function ScriptedAmigaEmulator() {
       for (var __i = 0; __i < __b.length; __i++) __u[__i] = __b.charCodeAt(__i);
       Z81.rom = __u;
       var __st = document.querySelector('#z81-romst'); if (__st) __st.textContent = '✓';
-      log('ZX81: beágyazott ROM betöltve (8 KB) — v9.3 sorrendjavítás');
+      log('ZX81 ROM betöltve (8 KB)');
     }
   } catch (e) {}
 
@@ -81814,7 +81803,7 @@ function ScriptedAmigaEmulator() {
         log('ZX81: pillanatkép visszatöltve (.z81)');
       } else if (env.kind === 'state') {
         putState(mid, env.state);
-        log((env.machineName || mid) + ': pillanatkép visszatöltve (CPU + memória + periféria-állapot)');
+        log((env.machineName || mid) + ': pillanatkép visszatöltve');
       } else {
         throw new Error('Ismeretlen pillanatkép-típus: ' + env.kind);
       }
@@ -81837,10 +81826,10 @@ function ScriptedAmigaEmulator() {
       if (!c) {
         if (mid === 'amiga') {
           fr.append(el('h3', null, 'Pillanatkép'));
-          fr.append(note('Amiga: pillanatkép nem elérhető — a SAE mag belső állapota nem sorosítható. A lemezműveletek (ADF behelyezés/kiadás) ennek ellenére élnek.'));
+          fr.append(note('Amiga: pillanatkép nincs (SAE). ADF lemezműveletek élnek.'));
         } else if (STATE_MACH[mid] || mid === 'zxs' || mid === 'zx81') {
           fr.append(el('h3', null, 'Pillanatkép'));
-          fr.append(note('A pillanatkép-eléréshez futó emulátor-mag kell: válaszd ki a gépet a listából és nyomd meg a ▶ gombot.'));
+          fr.append(note('Pillanatképhez futó mag kell (▶).'));
         }
         return;
       }
@@ -81851,7 +81840,7 @@ function ScriptedAmigaEmulator() {
         lst.textContent = '';
         var items = [];
         try { items = CAP.list(mid); } catch (e) {}
-        if (!items.length) { lst.append(el('div', 'help', 'Még nincs böngészőbe mentett pillanatkép ennél a gépnél.')); return; }
+        if (!items.length) { lst.append(el('div', 'help', 'Még nincs mentett pillanatkép.')); return; }
         items.forEach(function (it) {
           var r = el('div');
           r.style.margin = '2px 0';
@@ -81888,7 +81877,7 @@ function ScriptedAmigaEmulator() {
       ));
       renderLst();
       fr.append(lst, st);
-      fr.append(help('A fájl (.rhsnap) bármely RETROHUB-példányra visszatölthető; a böngészőbeli pillanatképek gépenként külön lista alatt állnak.'));
+      fr.append(help('.rhsnap: bármely RETROHUB-példányra visszatölthető.'));
       if (mid === 'zxs' && window.RH_AGDEX) { try { RH_AGDEX.pane(fr, ui, st); } catch (e) {} }
     },
 
@@ -83347,14 +83336,14 @@ function ScriptedAmigaEmulator() {
     /* a Pillanatkép-fül (ctrlPane) 'zxs' ágának bővítése */
     pane: function (fr, ui, st) {
       var h = ui.el('h3', null, 'Amiga .snapshot példák');
-      var note = ui.note('Beágyazott példaprogramok: az Amiga-féle Spectrum-emulátor .snapshot fájljai (szabvány 48K SNA tartalom). A gombok azonnal élesítik őket.');
+      var note = ui.note('Beágyazott példaprogramok (.snapshot, 48K SNA). Kattintásra indulnak.');
       var r = ui.row();
       Object.keys(B64).forEach(function (k) {
         var b = ui.btn('▶ ' + INFO[k].n, function () { window.RH_AGDEX.load(k, st); }, 'primary');
         b.title = INFO[k].t;
         r.appendChild(b);
       });
-      var hp = ui.help('Saját .snapshot fájl is betölthető a FÁJL / KAZETTA csatornán (új kiterjesztés: .snapshot). A visszaállítás a szabvány SNA szerint történik; ha a mentés megszakítás-tiltott (DI) állapotban készült, a betöltő engedélyezi őket.');
+      var hp = ui.help('Saját .snapshot: FÁJL / KAZETTA csatornán tölthető be.');
       fr.append(h, note, r, hp);
     },
 

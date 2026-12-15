@@ -30,7 +30,7 @@
       for (var __i = 0; __i < __b.length; __i++) __u[__i] = __b.charCodeAt(__i);
       Z81.rom = __u;
       var __st = document.querySelector('#z81-romst'); if (__st) __st.textContent = '✓';
-      log('ZX81: beágyazott ROM betöltve (8 KB) — v9.3 sorrendjavítás');
+      log('ZX81 ROM betöltve (8 KB)');
     }
   } catch (e) {}
 
@@ -382,7 +382,7 @@
         log('ZX81: pillanatkép visszatöltve (.z81)');
       } else if (env.kind === 'state') {
         putState(mid, env.state);
-        log((env.machineName || mid) + ': pillanatkép visszatöltve (CPU + memória + periféria-állapot)');
+        log((env.machineName || mid) + ': pillanatkép visszatöltve');
       } else {
         throw new Error('Ismeretlen pillanatkép-típus: ' + env.kind);
       }
@@ -405,10 +405,10 @@
       if (!c) {
         if (mid === 'amiga') {
           fr.append(el('h3', null, 'Pillanatkép'));
-          fr.append(note('Amiga: pillanatkép nem elérhető — a SAE mag belső állapota nem sorosítható. A lemezműveletek (ADF behelyezés/kiadás) ennek ellenére élnek.'));
+          fr.append(note('Amiga: pillanatkép nincs (SAE). ADF lemezműveletek élnek.'));
         } else if (STATE_MACH[mid] || mid === 'zxs' || mid === 'zx81') {
           fr.append(el('h3', null, 'Pillanatkép'));
-          fr.append(note('A pillanatkép-eléréshez futó emulátor-mag kell: válaszd ki a gépet a listából és nyomd meg a ▶ gombot.'));
+          fr.append(note('Pillanatképhez futó mag kell (▶).'));
         }
         return;
       }
@@ -419,7 +419,7 @@
         lst.textContent = '';
         var items = [];
         try { items = CAP.list(mid); } catch (e) {}
-        if (!items.length) { lst.append(el('div', 'help', 'Még nincs böngészőbe mentett pillanatkép ennél a gépnél.')); return; }
+        if (!items.length) { lst.append(el('div', 'help', 'Még nincs mentett pillanatkép.')); return; }
         items.forEach(function (it) {
           var r = el('div');
           r.style.margin = '2px 0';
@@ -456,7 +456,7 @@
       ));
       renderLst();
       fr.append(lst, st);
-      fr.append(help('A fájl (.rhsnap) bármely RETROHUB-példányra visszatölthető; a böngészőbeli pillanatképek gépenként külön lista alatt állnak.'));
+      fr.append(help('.rhsnap: bármely RETROHUB-példányra visszatölthető.'));
       if (mid === 'zxs' && window.RH_AGDEX) { try { RH_AGDEX.pane(fr, ui, st); } catch (e) {} }
     },
 

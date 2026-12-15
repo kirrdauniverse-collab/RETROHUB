@@ -105,7 +105,7 @@
     const c = RH.coreOf[mid];
     if (c) { try { c.reset(); RHGEN.log('reset'); } catch (e) { RHGEN.log('reset hiba: ' + e.message); } }
   };
-  RH.doPause = function () { RHGEN.log('A futás megállítása/indítása a képernyő alatti ▶/⏸ gombokkal érhető el.'); };
+  RH.doPause = function () { RHGEN.log('Indítás/megállítás: ▶/⏸ a képernyő alatt.'); };
 
   const rhFile = document.createElement('input');
   rhFile.type = 'file'; rhFile.style.display = 'none';
@@ -201,7 +201,7 @@
     });
     const urlIn = document.createElement('input'); urlIn.type = 'text'; urlIn.style.width = '100%'; urlIn.value = c.base || ''; urlIn.placeholder = 'API-cím (pl. https://api.openai.com/v1)';
     const keyIn = document.createElement('input'); keyIn.type = 'password'; keyIn.autocomplete = 'off';
-    keyIn.style.flex = '1'; keyIn.value = c.key || ''; keyIn.placeholder = 'API-kulcs (maszkolt; csak a böngésző localStorage-ában marad)';
+    keyIn.style.flex = '1'; keyIn.value = c.key || ''; keyIn.placeholder = 'API-kulcs';
     const keyEye = document.createElement('button'); keyEye.type = 'button'; keyEye.textContent = '👁';
     keyEye.title = 'Kulcs megjelenítése / elrejtése';
     keyEye.onclick = () => { keyIn.type = keyIn.type === 'password' ? 'text' : 'password'; };
@@ -216,7 +216,7 @@
     const remember = document.createElement('input'); remember.type = 'checkbox'; remember.checked = true;
     const night = document.createElement('input'); night.type = 'checkbox'; night.checked = AI.night;
     const info = document.createElement('div'); info.className = 'help'; info.textContent = 'Aktív: ' + c.n;
-    const testOut = document.createElement('div'); testOut.className = 'rh-ai-log'; testOut.textContent = 'Modellteszt eredménye itt jelenik meg.';
+    const testOut = document.createElement('div'); testOut.className = 'rh-ai-log'; testOut.textContent = '';
 
     function fillModels() {
       const cat = catSel.value;
@@ -308,8 +308,8 @@
     const r4b = document.createElement('div'); r4b.className = 'row'; r4b.append(modelSel);
     const r4c = document.createElement('div'); r4c.className = 'row'; r4c.append(modelIn);
     const r5 = document.createElement('div'); r5.className = 'row';
-    const lab1 = document.createElement('label'); lab1.append(remember, ' kulcs megjegyzése (localStorage, tartós)');
-    const lab2 = document.createElement('label'); lab2.append(night, ' 🌙 éjszakai mód (generálási tartalék-lánc; a teszt sosem vált)');
+    const lab1 = document.createElement('label'); lab1.append(remember, ' kulcs megjegyzése');
+    const lab2 = document.createElement('label'); lab2.append(night, ' 🌙 éjszakai mód (tartalék-lánc)');
     r5.append(lab1, lab2);
     const rT = document.createElement('div'); rT.className = 'btn-row';
     rT.append(testButton('szoveg'), testButton('kod'), testButton('kep'), testButton('latas'));
@@ -320,11 +320,9 @@
     r6.append(saveBtn, closeBtn);
     box.append(r1, r2, r3, r4, r4b, r4c, r5, rT, testOut, r6, info,
       (() => { const p = document.createElement('p'); p.className = 'help';
-        p.textContent = 'Pollinations: kulccsal a gen.pollinations.ai/v1 az elsődleges; kulcs nélkül ismert aliasnál a régi Classic a tartalék. ' +
-          'Google képi modellek generateContent+IMAGE úton mennek, csak imagen-* :predict-re. ' +
-          'A kulcs maszkolt, csak ebben a böngészőben (localStorage) marad, a repóba sosem kerül. ' +
-          'Helyi szervereknél (Ollama: OLLAMA_ORIGINS=* ollama serve; LM Studio: CORS) a böngésző engedélyt kér. ' +
-          'Az élő lista hibája sosem blokkol és sosem néma: hibaüzenet + statikus tartaléklista, kézi modellnév továbbra is megy.';
+        p.textContent = 'Kulcs: maszkolt, csak ebben a böngészőben (localStorage). ' +
+          'Élő lista hibájánál: hibaüzenet + statikus tartalék, kézi modellnév megy. ' +
+          'Ollama: OLLAMA_ORIGINS=* ollama serve; LM Studio: CORS.';
         return p; })());
     modal = document.createElement('div'); modal.id = 'rh-ai-modal';
     modal.appendChild(box);
@@ -333,8 +331,5 @@
   };
   Q('#rh-aibtn').addEventListener('click', () => RHAIopen());
 
-  /* ---------- v9 marker ---------- */
-  RHGEN.log('[RH9] Központosított menürendszer, gépenkénti billentyűzetek, beágyazott ROM-ok és modelllista-javítások aktívak — 23 gép, 9 emulátor-mag.');
-  console.log('[RH9] RETROHUB v9.3.5 aktív: egységes menük + billentyűzetek + RHMS AI + pillanatkép-mentés — mobil: géplista fiókban');
 })();
 
