@@ -1,0 +1,1 @@
+Készíts Amiga 500 űrhajós lövöldözős játékot két játékossal, érmegyűjtéssel, szinuszos idegen-mozgással, bónusz szinttel, betöltőképernyővel, csillagos háttérrel, beállításképernyővel és sprite-tal. A címe legyen URFLOTTA.

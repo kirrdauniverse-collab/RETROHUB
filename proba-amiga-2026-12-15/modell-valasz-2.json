@@ -1,0 +1,29 @@
+{
+  "status": 200,
+  "time": 23.5,
+  "content": "```amiga-template\n{\"template\":\"galaga\",\"title\":\"URFLOTTA\",\"time\":180,\"difficulty\":3,\"speed\":4,\"lives\":3,\"paper\":0,\"ink\":7,\"accent\":6,\"wall\":1,\"rows\":4,\"cols\":8,\"options\":{\"twoPlayer\":true,\"bonusLevel\":true,\"coins\":true,\"wavePattern\":\"sine\"},\"loadingScreen\":\"space\",\"background\":\"stars\",\"settings\":true,\"sprites\":true}\n```",
+  "model": "nvidia/nemotron-3.5-super-vl:free",
+  "usage": {
+    "prompt_tokens": 2061,
+    "completion_tokens": 951,
+    "total_tokens": 3012,
+    "cost": 0,
+    "is_byok": false,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 0,
+      "audio_tokens": 0,
+      "video_tokens": 0
+    },
+    "cost_details": {
+      "upstream_inference_cost": 0,
+      "upstream_inference_prompt_cost": 0,
+      "upstream_inference_completions_cost": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 842,
+      "image_tokens": 0,
+      "audio_tokens": 0
+    }
+  }
+}

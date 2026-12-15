@@ -1,8 +1,8 @@
-
 /* ================================================================
    RETROHUB v9 — RHGEN központi menümotor
    Minden gépen AZONOS menüszerkezet (a Spectrum-modell szerint):
-   VEZÉRLÉS · HARDVER · FEJLESZTÉS · PAINT · HANG · NAPLÓ
+   HARDVER · FEJLESZTÉS · PAINT · HANG · NAPLÓ
+   (v9.4.7: a VEZÉRLÉS csoport az ikonsoron és a HARDVER panelen él tovább)
    ================================================================ */
 (function () {
   'use strict';
@@ -16,7 +16,6 @@
 
   /* ---------------- egységes eszközcsoportok ---------------- */
   const TOOLS = [
-    { id: 'ctrl', n: 'VEZÉRLÉS', d: 'Fájl, begépelés, gamepad, reset' },
     { id: 'hw', n: 'HARDVER', d: 'RAM, ROM, grafika, hang' },
     { id: 'dev', n: 'FEJLESZTÉS', d: 'BASIC · Assembler · Memória · AI · Stúdió' },
     { id: 'paint', n: 'PAINT', d: 'Rajzoló' },
@@ -29,7 +28,7 @@
     zx81: { n: 'Sinclair ZX81' },
     zxs: { n: 'ZX Spectrum 48K' },
     c64: { n: 'Commodore 64', fileAcc: '.prg,.p00,.t64', fileN: 'PRG / P00 / T64 programfájl', saveNote: 'Pillanatkép: VEZÉRLÉS csoport.' },
-    c16: { n: 'Commodore 16 / Plus/4', fileAcc: '.prg', fileN: 'PRG programfájl', saveNote: 'Pillanatkép: VEZÉRLÉS csoport.' },
+    c16: { n: 'Commodore 16 / Plus/4', fileAcc: '.prg,.t64', fileN: 'PRG programfájl / T64 szalagkép', saveNote: 'Pillanatkép: VEZÉRLÉS csoport.' },
     ht: { n: 'HT1080Z (TRS-80 Model I)', fileAcc: '.cmd,.cas,.bas,.txt', fileN: 'CMD (system) / CAS / BASIC forrás', saveNote: 'Pillanatkép: VEZÉRLÉS csoport.' },
     tvc: { n: 'Videoton TVC 64+', fileAcc: '.cas,.txt', fileN: 'CAS kazettafájl', saveNote: 'Pillanatkép: VEZÉRLÉS csoport.' },
     primo: { n: 'Primo B-64', fileAcc: '.pp,.ptp,.txt', fileN: 'PP quickload / PTP kazetta', saveNote: 'Pillanatkép: VEZÉRLÉS csoport.' },
@@ -49,7 +48,7 @@
   }
 
   /* ================= csoport-tartalom ================= */
-  let curMid = null, curGroup = 'ctrl';
+  let curMid = null, curGroup = 'hw';   /* v9.4.7: a VEZÉRLÉS csoport megszűnt */
 
   function modOf(mid) { return (window.RetroShell && RetroShell.modules || []).find(x => x.id === mid); }
   function coreOf(mid) { return mid === 'amiga' ? null : (window.RH && RH.coreOf[mid]) || null; }
@@ -59,48 +58,6 @@
     const c = coreOf(mid);
     if (!c || !c.typeText) return false;
     c.typeText(txt); return true;
-  }
-
-  /* ---- VEZÉRLÉS ---- */
-  function pCtrl(mid) {
-    const c = CFG[mid] || {}, fr = document.createDocumentFragment();
-    const core = hasCore(mid);
-    fr.append(el('h3', null, 'Vezérlés — ' + c.n));
-    if (core) {
-      const fi = el('input'); fi.type = 'file'; fi.style.display = 'none';
-      if (c.fileAcc) fi.accept = c.fileAcc;
-      fi.onchange = () => {
-        const f = fi.files[0]; if (!f) return;
-        f.arrayBuffer().then(ab => {
-          if (mid === 'amiga') log('Amiga DF0: ' + RH.AMIGA.insertDisk(f.name, new Uint8Array(ab)));
-          else { const co = coreOf(mid); log(c.n + ': ' + (co ? co.loadFile(f.name, new Uint8Array(ab)) : 'mag nincs betöltve')); }
-        });
-      };
-      fr.append(fi);
-      fr.append(row(btn('📁 ' + (c.fileN || 'Fájl megnyitása…'), () => fi.click(), 'primary')));
-      if (mid === 'amiga') fr.append(row(btn('⏏ Lemez kiadása (DF0)', () => log(RH.AMIGA.ejectDisk()))));
-    }
-    /* begépelés */
-    const ti = el('input'); ti.type = 'text'; ti.placeholder = 'Begépelendő sor (pl. PRINT 2+2)';
-    ti.style.flex = '1';
-    const tbtn = btn('⌨ Begépelés', () => {
-      const v = ti.value; if (!v) return;
-      if (typeTo(mid, v + '\n')) log('Begépelve: ' + v);
-      else note('Begépeléshez futó emulátor-mag kell (▶ gomb).');
-      ti.value = '';
-    }, 'primary');
-    fr.append(row(ti, tbtn));
-    /* joystick / gamepad */
-    const jbtn = btn('🎮 Gamepad-teszt', () => {
-      const gps = navigator.getGamepads ? navigator.getGamepads() : [];
-      const g = [...gps].find(x => x);
-      log(g ? ('Gamepad: ' + g.id + ' — ' + g.buttons.length + ' gomb, ' + g.axes.length + ' tengely') : 'Nincs csatlakoztatott gamepad.');
-    });
-    fr.append(row(jbtn));
-    if (core) fr.append(row(btn('↻ Reset', () => { mid === 'amiga' ? RH.AMIGA.reset() : RH.doReset(mid); }, 'primary')));
-    /* v9.3 — pillanatkép: a futó mag állapotának mentése/betöltése (böngésző vagy .rhsnap fájl) */
-    if (window.RH_SNAP) RH_SNAP.ctrlPane(fr, mid, { el: el, btn: btn, row: row, note: note, help: help });
-    return fr;
   }
 
   /* ---- HARDVER ---- */
@@ -118,6 +75,27 @@
     }
     const roms = { c64: 'BASIC 8K + KERNAL 8K + CHAR 4K', c16: 'BASIC 16K + KERNAL 16K', ht: 'HT1.ROM 12K (TRS-80 Level II)', tvc: 'TVC 2.2 sys 16K + ext 8K', primo: 'B64 ROM 16K', ent: 'EXOS 32K + BASIC 16K', amiga: 'AROS Kickstart 512K + Ext', zx81: 'ZX81 ROM 8K', zxs: 'Spectrum ROM 16K' };
     fr.append(el('p', 'help', 'ROM: ' + (roms[mid] || '—')));
+    /* v9.4.7: a megszűnt VEZÉRLÉS csoport átvett funkciói */
+    const vez = el('div');
+    vez.append(el('h3', null, 'Vezérlés'));
+    const ti = el('input'); ti.type = 'text'; ti.placeholder = 'Begépelendő sor (pl. PRINT 2+2)';
+    ti.style.flex = '1';
+    const tbtn = btn('⌨ Begépelés', () => {
+      const v = ti.value; if (!v) return;
+      if (typeTo(mid, v + '\n')) log('Begépelve: ' + v);
+      else note('Begépeléshez futó emulátor-mag kell (▶ gomb).');
+      ti.value = '';
+    }, 'primary');
+    vez.append(row(ti, tbtn));
+    vez.append(row(btn('🕹 Joystick-pad ki/be', () => { const ibj = document.getElementById('ib-joy'); if (ibj) ibj.click(); })));
+    vez.append(row(btn('🎮 Gamepad-teszt', () => {
+      const gps = navigator.getGamepads ? navigator.getGamepads() : [];
+      const g = [...gps].find(x => x);
+      log(g ? ('Gamepad: ' + g.id + ' — ' + g.buttons.length + ' gomb, ' + g.axes.length + ' tengely') : 'Nincs csatlakoztatott gamepad.');
+    })));
+    if (mid === 'amiga') vez.append(row(btn('⏏ Lemez kiadása (DF0)', () => log(RH.AMIGA.ejectDisk()))));
+    if (window.RH_SNAP) RH_SNAP.ctrlPane(vez, mid, { el: el, btn: btn, row: row, note: note, help: help });
+    fr.append(vez);
     if (!hasCore(mid)) fr.append(note('Profil-gép: nincs emulátor-mag.'));
     return fr;
   }
@@ -203,6 +181,9 @@
   function dAi(mid) {
     const fr = document.createDocumentFragment();
     const SYS = {
+      /* v9.4.13: ZX81 tudásbázis (zx81-tudasbazis.json) az RHMS rendszerpromptban */
+      zx81: 'You write Sinclair ZX81 BASIC programs for a 16 KB machine. Reply ONLY with the listing, line numbers included, one statement per line, UPPERCASE, no accents (A-Z, 0-9 and . , - + * / = < > ( ) ? : ; " $ only). Screen 32x24 monochrome, PRINT AT row,col with rows 0-21 only (rows 22-23 scroll), PLOT/UNPLOT on a 64x44 grid with y=0 at the BOTTOM, block graphics and inverse characters for shading, no sound. Available: PRINT, LET, IF..THEN (no ELSE), FOR..NEXT, GOTO, GOSUB/RETURN, INPUT, PAUSE, CLS, RND, INT, PEEK, POKE, INKEY$, CHR$, CODE, LEN, STR$, VAL, DIM. String variables are single letter plus $. Movement keys 5/6/7/8 with INKEY$; erase the hero before redrawing. Keep lines short and the program small enough for 16 KB with the display file. Traps: invalid character codes in the display file freeze strict emulators; CDFLAG must stay 64 (SLOW) in saved .p files; keyboard must be read via LAST_K/INKEY$, never by polling IN A,(254) which restarts VSYNC; table indexes must be range-checked or the print loop runs forever.',
+      zxs: 'You write ZX Spectrum 48K BASIC programs. Reply ONLY with the listing, line numbers included. Screen 32x24, PRINT AT row,col rows 0-21 only (22-23 scroll), PLOT/DRAW/CIRCLE pixel coords y=0 at BOTTOM. Colours 0-7 (black blue red magenta green cyan yellow white): BORDER/PAPER/INK/BRIGHT/FLASH, one INK+PAPER per 8x8 attribute cell (attribute clash), set PAPER before CLS. Sound BEEP duration,pitch (semitones from middle C), short effects only, 48K beeper only. INKEY$ q/a/o/p movement, space fire, PAUSE n frames. UDG: POKE USR "a"+i,byte defines CHR$ 144. Array names and FOR variables are a SINGLE letter only; no MOD operator (use a-b*INT(a/b)); no accents in text. DATA/READ/RESTORE for maps, RESTORE before re-reading on restart. Machine code ORG 32768, screen bitmap 16384, attributes 22528, keyboard IN A,(254) active low or LAST_K 23560, beeper OUT (254) bit 4. For full games with templates, BASIC/.tap compilation and 3-round repair use the Spectrum AI panel below.',
       c64: 'You write Commodore 64 BASIC V2 programs. Reply ONLY with the BASIC listing, line numbers included, no explanation.',
       c16: 'You write Commodore 16 / Plus/4 BASIC 3.5 programs. Reply ONLY with the listing, line numbers included.',
       ht: 'You write TRS-80 Level II BASIC programs for a 64x16 text screen. Reply ONLY with the listing, line numbers included.',
@@ -235,6 +216,18 @@
         log('AI-program begépelve (' + lines.length + ' sor).');
       })));
     fr.append(help('Éjszakai mód: hiba esetén tartalék-lánc.'));
+    /* v9.4.18: ZX81 AI-generálási kör (RHZX81); 12 BASIC + 13 gépi kódú játékváz */
+    if (mid === 'zx81' && window.RHZX81) fr.append(window.RHZX81.panel(el, row, btn, help, log));
+    /* v9.4.18: Spectrum AI-generálási kör (RHZXSPEC), 60 BASIC + 18 gépi kódú játékváz */
+    if (mid === 'zxs' && window.RHZXSPEC) fr.append(window.RHZXSPEC.panel(el, row, btn, help, log));
+    /* v9.4.19: TVC AI-generálási kör (RHTVC), 18 gépi kódú játékváz, .cas/.wav */
+    if (mid === 'tvc' && window.RHTVC) fr.append(window.RHTVC.panel(el, row, btn, help, log));
+    /* v9.4.21: C16 AI-generálási kör (RHC16), 21 gépi kódú játékváz, .prg */
+    if (mid === 'c16' && window.RHC16) fr.append(window.RHC16.panel(el, row, btn, help, log));
+    /* v9.4.22: C64 AI-generálási kör (RHC64), 21 gépi kódú játékváz, VIC-II sprite + SID + joystick, .prg */
+    if (mid === 'c64' && window.RHC64) fr.append(window.RHC64.panel(el, row, btn, help, log));
+    /* v9.4.26: Amiga AI-generálási kör (RHAMIGAGEN), 9 gépi kódú 68000 játékváz, copper + Paula + joystick, bootblock .adf */
+    if (mid === 'amiga' && window.RHAMIGAGEN) fr.append(window.RHAMIGAGEN.panel(el, row, btn, help, log));
     return fr;
   }
 
@@ -418,7 +411,6 @@
 
   function grpBody(mid, gid) {
     switch (gid) {
-      case 'ctrl': return pCtrl(mid);
       case 'hw': return pHw(mid);
       case 'dev': return pDev(mid);
       case 'paint': return pPaint(mid);
@@ -809,4 +801,3 @@
     get logs() { return logs; }
   };
 })();
-

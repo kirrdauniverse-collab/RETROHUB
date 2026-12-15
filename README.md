@@ -1,8 +1,8 @@
-# RETROHUB v9.4.25
+# RETROHUB v9.4.26
 
 **Egyfájlos retro emulátor-platform** — 23 gép, 9 emulátormag, 14 profilgép, egységes menürendszer (RHGEN), gépenkénti virtuális billentyűzet, beépített AI. Minden egyetlen HTML-fájlban, teljesen offline.
 
-A kanonikus alap a `RETROHUB.html` (v9.4.12 aranyváltozatból továbbfejlesztve, jelenleg v9.4.25), részletek: [ARANYVALTOZAT.md](ARANYVALTOZAT.md).
+A kanonikus alap a `RETROHUB.html` (v9.4.12 aranyváltozatból továbbfejlesztve, jelenleg v9.4.26), részletek: [ARANYVALTOZAT.md](ARANYVALTOZAT.md).
 
 ## Gyorsindítás
 
@@ -19,7 +19,7 @@ A kanonikus alap a `RETROHUB.html` (v9.4.12 aranyváltozatból továbbfejlesztve
 - **Fájlcsatornák gépenként:** TAP/TZX/SNA/.snapshot (Spectrum), Z81 (ZX81), PRG/P00/T64 (C64), PRG (C16), CAS (TVC), PP/PTP (Primo), CMD/BAS (HT1080Z), ADF (Amiga).
 - **Pillanatkép-mentés** böngészőbe és `.rhsnap` fájlba a maggépeken.
 - **RHMS AI:** Pollinations (ingyenes alapértelmezés), OpenAI, OpenRouter, Ollama, LM Studio. Gépenkénti rendszerprompt, a válasz begépelhető az emulált gépbe. Kulcsok csak a böngésző localStorage-ában.
-- **AI játékkészítő generálási kör** ZX81-re (12 BASIC + 13 gépi kódú játékváz), ZX Spectrumra (60 BASIC + 18 gépi kódú játékváz színnel és beeper hanggal) Videoton TVC-re (21 gépi kódú játékváz 4 színű palettagrafikával és hanggenerátorral, .cas/.wav kimenettel) Commodore 16/Plus/4-re (21 gépi kódú 6502 játékváz TED 121 színnel és TED hanggal, .prg kimenettel) és Commodore 64-re (21 gépi kódú 6502 játékváz VIC-II színnel, hardver sprite-tal, SID hanggal és joystick támogatással, .prg kimenettel): a modell sablont (BASIC vagy gépi kód, `engine` választással), BASIC-et vagy Z80 assemblyt ír, beépített fordító készít .p/.tap fájlt és betölti az emulátorba, fordítási hibánál 3 körös javítás. Részletek: [fejlesztes/ZX81_GENERALAS.md](fejlesztes/ZX81_GENERALAS.md), [fejlesztes/ZX_GENERALAS.md](fejlesztes/ZX_GENERALAS.md), [fejlesztes/GEPI_KOD_VAZAK.md](fejlesztes/GEPI_KOD_VAZAK.md), [fejlesztes/TVC_GENERALAS.md](fejlesztes/TVC_GENERALAS.md), [fejlesztes/C16_GENERALAS.md](fejlesztes/C16_GENERALAS.md), [fejlesztes/C64_GENERALAS.md](fejlesztes/C64_GENERALAS.md).
+- **AI játékkészítő generálási kör** ZX81-re (12 BASIC + 13 gépi kódú játékváz), ZX Spectrumra (60 BASIC + 18 gépi kódú játékváz színnel és beeper hanggal) Videoton TVC-re (21 gépi kódú játékváz 4 színű palettagrafikával és hanggenerátorral, .cas/.wav kimenettel) Commodore 16/Plus/4-re (21 gépi kódú 6502 játékváz TED 121 színnel és TED hanggal, .prg kimenettel) Commodore 64-re (21 gépi kódú 6502 játékváz VIC-II színnel, hardver sprite-tal, SID hanggal és joystick támogatással, .prg kimenettel) és Amiga 500-ra (a 21 műfajból 9 bizonyított gépi kódú 68000 játékváz copper kijelzővel, Paula hanggal, billentyűzet+joystick támogatással, bootblock .adf kimenettel): a modell sablont (BASIC vagy gépi kód, `engine` választással), BASIC-et vagy Z80 assemblyt ír, beépített fordító készít .p/.tap fájlt és betölti az emulátorba, fordítási hibánál 3 körös javítás. Részletek: [fejlesztes/ZX81_GENERALAS.md](fejlesztes/ZX81_GENERALAS.md), [fejlesztes/ZX_GENERALAS.md](fejlesztes/ZX_GENERALAS.md), [fejlesztes/GEPI_KOD_VAZAK.md](fejlesztes/GEPI_KOD_VAZAK.md), [fejlesztes/TVC_GENERALAS.md](fejlesztes/TVC_GENERALAS.md), [fejlesztes/C16_GENERALAS.md](fejlesztes/C16_GENERALAS.md), [fejlesztes/C64_GENERALAS.md](fejlesztes/C64_GENERALAS.md), [fejlesztes/AMIGA_GENERALAS.md](fejlesztes/AMIGA_GENERALAS.md).
 
 ## Őszinte korlátok
 
