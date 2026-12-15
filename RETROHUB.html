@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>RETROHUB v9.4.24 — Retro emulátor platform AI támogatással</title>
+<title>RETROHUB v9.4.25 — Retro emulátor platform AI támogatással</title>
 <style>
 :root{--bg:#0b0f0b;--panel:#101810;--line:#2a5a2a;--fg:#5dff7a;--dim:#2f9a45;--hi:#d8ffe0;--warn:#ffb000;--glow:0 0 6px rgba(93,255,122,.55);--screen:#031003;
 box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -79799,6 +79799,8 @@ function ScriptedAmigaEmulator() {
    generateContent+IMAGE úton, csak imagen-* megy :predict-re.
    Puter kép: csupasz modellnév txt2img-nek.
    Kulcs soha nem kerül a repóba: csak a böngésző localStorage-ába.
+   v9.4.25: kedvenc modellek (★) szolgáltatónként, tartós
+   localStorage, kedvencek előre sorolva + „csak kedvencek” szűrő.
    ================================================================ */
 (function () {
   'use strict';
@@ -79873,7 +79875,8 @@ function ScriptedAmigaEmulator() {
     CLASSIC_ALIASES: CLASSIC_ALIASES,
     prov: 'pollinations',
     night: true,
-    _cfg: {}
+    _cfg: {},
+    _favs: {}
   };
 
   /* ---------- tárolás (tartós, csak localStorage) ---------- */
@@ -79883,11 +79886,12 @@ function ScriptedAmigaEmulator() {
       if (j.prov) RHAI.prov = j.prov;
       if (typeof j.night === 'boolean') RHAI.night = j.night;
       RHAI._cfg = j.cfg || {};
-    } catch (e) { RHAI._cfg = {}; }
+      RHAI._favs = (j.favs && typeof j.favs === 'object') ? j.favs : {};
+    } catch (e) { RHAI._cfg = {}; RHAI._favs = {}; }
   }
   function persist() {
     try {
-      localStorage.setItem(LS, JSON.stringify({ prov: RHAI.prov, night: RHAI.night, cfg: RHAI._cfg }));
+      localStorage.setItem(LS, JSON.stringify({ prov: RHAI.prov, night: RHAI.night, cfg: RHAI._cfg, favs: RHAI._favs }));
     } catch (e) {}
   }
   load();
@@ -79941,12 +79945,46 @@ function ScriptedAmigaEmulator() {
   RHAI.CAT_LABEL = { szoveg: 'Szöveg', kod: 'Kód', kep: 'Kép', latas: 'Látás',
                      hang: 'Hang', beagyazas: 'Beágyazás', egyeb: 'Egyéb' };
 
-  /* modellkereső: névrészlet + kategória szerinti szűrés (v9.4.23+) */
-  RHAI.filterModels = function (detailed, query, cat) {
+  /* ---------- kedvenc modellek (v9.4.25) ----------
+     Szolgáltatónként tárolva ugyanabban a localStorage-csomagban
+     (favs: {szolgáltatóId: [modellId, …]}), így a kedvenc nem
+     keveredik össze másik szolgáltató azonos nevű modelljével,
+     és kulcs törlése/reset sem viszi el. */
+  RHAI.favsOf = function (provId) {
+    const a = RHAI._favs[provId || RHAI.prov];
+    return Array.isArray(a) ? a.slice() : [];
+  };
+  RHAI.isFav = function (provId, model) {
+    return !!model && RHAI.favsOf(provId).indexOf(model) >= 0;
+  };
+  /* csillagozás ki/be; visszaadja az új állapotot (true = kedvenc).
+     Üres modellnév nem csillagozható. */
+  RHAI.toggleFav = function (provId, model) {
+    const m = String(model || '').trim();
+    if (!m) return false;
+    const pid = provId || RHAI.prov;
+    const a = Array.isArray(RHAI._favs[pid]) ? RHAI._favs[pid] : (RHAI._favs[pid] = []);
+    const i = a.indexOf(m);
+    if (i >= 0) { a.splice(i, 1); persist(); return false; }
+    a.push(m); persist(); return true;
+  };
+
+  /* modellkereső: névrészlet + kategória szerinti szűrés (v9.4.23+).
+     v9.4.25: opts = {prov, favOnly} — a kedvencek stabilan előre
+     sorolódnak (azonos csoporton belül az eredeti sorrend marad),
+     favOnly esetén csak a kedvencek látszanak. Régi 3-argumentumos
+     hívás változatlanul működik (kedvenc-információ nélkül). */
+  RHAI.filterModels = function (detailed, query, cat, opts) {
     const q = String(query || '').trim().toLowerCase();
-    return (detailed || []).filter(d =>
+    const favOnly = !!(opts && opts.favOnly);
+    const favs = opts ? RHAI.favsOf(opts.prov) : [];
+    const isF = d => favs.indexOf(d.id) >= 0 || d.fav === true;
+    const list = (detailed || []).filter(d =>
       (!cat || d.cats.indexOf(cat) >= 0) &&
-      (!q || d.id.toLowerCase().indexOf(q) >= 0));
+      (!q || d.id.toLowerCase().indexOf(q) >= 0) &&
+      (!favOnly || isF(d)));
+    if (!opts) return list;
+    return list.filter(isF).concat(list.filter(d => !isF(d)));
   };
 
   /* ---------- végpontválasztás (tesztelhető, tiszta függvény) ---------- */
@@ -81195,6 +81233,8 @@ function ScriptedAmigaEmulator() {
      v9.4.23: StoryAlive modellválasztó rutin — szolgáltatónkénti
      maszkolt kulcs (tartós localStorage), élő modellista őszinte
      statikus tartalékkal, kategóriaszűrő, kategóriánkénti teszt.
+     v9.4.25: kedvenc modellek (★ gomb, kedvencek előre,
+     „csak kedvencek” szűrő, tartós localStorage).
      Az ablak minden fölött nyílik (z-index a CSS-ben). */
   window.RHAIopen = function () {
     let modal = Q('#rh-ai-modal');
@@ -81221,21 +81261,31 @@ function ScriptedAmigaEmulator() {
     const modelSel = document.createElement('select'); modelSel.style.flex = '1'; modelSel.size = 6;
     const modelIn = document.createElement('input'); modelIn.type = 'text'; modelIn.value = c.model || '';
     modelIn.placeholder = 'modellnév (kézzel is beírható)'; modelIn.style.flex = '1';
+    const favBtn = document.createElement('button'); favBtn.type = 'button';
+    favBtn.title = 'Kedvencnek jelölés / jelölés levétele (szolgáltatónként mentve)';
+    const favOnly = document.createElement('input'); favOnly.type = 'checkbox';
     const remember = document.createElement('input'); remember.type = 'checkbox'; remember.checked = true;
     const night = document.createElement('input'); night.type = 'checkbox'; night.checked = AI.night;
     const info = document.createElement('div'); info.className = 'help'; info.textContent = 'Aktív: ' + c.n;
     const testOut = document.createElement('div'); testOut.className = 'rh-ai-log'; testOut.textContent = '';
 
+    function starRefresh() {
+      const f = AI.isFav(provSel.value, modelIn.value.trim());
+      favBtn.textContent = f ? '★ Kedvenc' : '☆ Kedvenc';
+    }
     function fillModels() {
       const cat = catSel.value;
-      const list = AI.filterModels(detailed, searchIn.value, cat);
+      const list = AI.filterModels(detailed, searchIn.value, cat,
+        { prov: provSel.value, favOnly: favOnly.checked });
       modelSel.innerHTML = '';
       list.forEach(d => {
         const o = document.createElement('option'); o.value = d.id;
-        o.textContent = d.id + '  [' + d.cats.map(x => AI.CAT_LABEL[x] || x).join(', ') + ']';
+        o.textContent = (AI.isFav(provSel.value, d.id) ? '★ ' : '') + d.id +
+          '  [' + d.cats.map(x => AI.CAT_LABEL[x] || x).join(', ') + ']';
         if (d.id === modelIn.value) o.selected = true;
         modelSel.append(o);
       });
+      starRefresh();
       return list.length;
     }
     fillModels();
@@ -81246,7 +81296,22 @@ function ScriptedAmigaEmulator() {
       info.textContent = 'Szűrt modellek: ' + fillModels() + ' db' +
         (catSel.value ? ' (' + AI.CAT_LABEL[catSel.value] + ')' : '');
     });
-    modelSel.addEventListener('change', () => { modelIn.value = modelSel.value; });
+    favOnly.addEventListener('change', () => {
+      const n = fillModels();
+      info.textContent = favOnly.checked
+        ? 'Csak kedvencek: ' + n + ' modell (' + AI.favsOf(provSel.value).length + ' csillagozott ennél a szolgáltatónál)'
+        : 'Minden modell: ' + n + ' db (kedvencek elöl)';
+    });
+    favBtn.onclick = () => {
+      const m = modelIn.value.trim();
+      if (!m) { info.textContent = 'Előbb válassz vagy írj be egy modellnevet a csillagozáshoz.'; return; }
+      const on = AI.toggleFav(provSel.value, m);
+      fillModels();
+      info.textContent = (on ? '★ Kedvencnek jelölve: ' : '☆ Kedvenc-jelölés levéve: ') + m +
+        ' (' + AI.favsOf(provSel.value).length + ' kedvenc ennél a szolgáltatónál)';
+    };
+    modelIn.addEventListener('input', starRefresh);
+    modelSel.addEventListener('change', () => { modelIn.value = modelSel.value; starRefresh(); });
 
     function applyProv() {
       const cc = AI.cfgOf(provSel.value);
@@ -81314,11 +81379,12 @@ function ScriptedAmigaEmulator() {
     const r3 = document.createElement('div'); r3.className = 'row'; r3.append(keyIn, keyEye);
     const r4 = document.createElement('div'); r4.className = 'row'; r4.append(catSel, searchIn, modBtn);
     const r4b = document.createElement('div'); r4b.className = 'row'; r4b.append(modelSel);
-    const r4c = document.createElement('div'); r4c.className = 'row'; r4c.append(modelIn);
+    const r4c = document.createElement('div'); r4c.className = 'row'; r4c.append(modelIn, favBtn);
     const r5 = document.createElement('div'); r5.className = 'row';
+    const lab0 = document.createElement('label'); lab0.append(favOnly, ' ★ csak kedvencek');
     const lab1 = document.createElement('label'); lab1.append(remember, ' kulcs megjegyzése');
     const lab2 = document.createElement('label'); lab2.append(night, ' 🌙 éjszakai mód (tartalék-lánc)');
-    r5.append(lab1, lab2);
+    r5.append(lab0, lab1, lab2);
     const rT = document.createElement('div'); rT.className = 'btn-row';
     rT.append(testButton('szoveg'), testButton('kod'), testButton('kep'), testButton('latas'));
     const r6 = document.createElement('div'); r6.className = 'btn-row';
@@ -81329,6 +81395,7 @@ function ScriptedAmigaEmulator() {
     box.append(r1, r2, r3, r4, r4b, r4c, r5, rT, testOut, r6, info,
       (() => { const p = document.createElement('p'); p.className = 'help';
         p.textContent = 'Kulcs: maszkolt, csak ebben a böngészőben (localStorage). ' +
+          '★ Kedvenc: szolgáltatónként mentve, a listában elöl. ' +
           'Élő lista hibájánál: hibaüzenet + statikus tartalék, kézi modellnév megy. ' +
           'Ollama: OLLAMA_ORIGINS=* ollama serve; LM Studio: CORS.';
         return p; })());

@@ -187,6 +187,8 @@
      v9.4.23: StoryAlive modellválasztó rutin — szolgáltatónkénti
      maszkolt kulcs (tartós localStorage), élő modellista őszinte
      statikus tartalékkal, kategóriaszűrő, kategóriánkénti teszt.
+     v9.4.25: kedvenc modellek (★ gomb, kedvencek előre,
+     „csak kedvencek” szűrő, tartós localStorage).
      Az ablak minden fölött nyílik (z-index a CSS-ben). */
   window.RHAIopen = function () {
     let modal = Q('#rh-ai-modal');
@@ -213,21 +215,31 @@
     const modelSel = document.createElement('select'); modelSel.style.flex = '1'; modelSel.size = 6;
     const modelIn = document.createElement('input'); modelIn.type = 'text'; modelIn.value = c.model || '';
     modelIn.placeholder = 'modellnév (kézzel is beírható)'; modelIn.style.flex = '1';
+    const favBtn = document.createElement('button'); favBtn.type = 'button';
+    favBtn.title = 'Kedvencnek jelölés / jelölés levétele (szolgáltatónként mentve)';
+    const favOnly = document.createElement('input'); favOnly.type = 'checkbox';
     const remember = document.createElement('input'); remember.type = 'checkbox'; remember.checked = true;
     const night = document.createElement('input'); night.type = 'checkbox'; night.checked = AI.night;
     const info = document.createElement('div'); info.className = 'help'; info.textContent = 'Aktív: ' + c.n;
     const testOut = document.createElement('div'); testOut.className = 'rh-ai-log'; testOut.textContent = '';
 
+    function starRefresh() {
+      const f = AI.isFav(provSel.value, modelIn.value.trim());
+      favBtn.textContent = f ? '★ Kedvenc' : '☆ Kedvenc';
+    }
     function fillModels() {
       const cat = catSel.value;
-      const list = AI.filterModels(detailed, searchIn.value, cat);
+      const list = AI.filterModels(detailed, searchIn.value, cat,
+        { prov: provSel.value, favOnly: favOnly.checked });
       modelSel.innerHTML = '';
       list.forEach(d => {
         const o = document.createElement('option'); o.value = d.id;
-        o.textContent = d.id + '  [' + d.cats.map(x => AI.CAT_LABEL[x] || x).join(', ') + ']';
+        o.textContent = (AI.isFav(provSel.value, d.id) ? '★ ' : '') + d.id +
+          '  [' + d.cats.map(x => AI.CAT_LABEL[x] || x).join(', ') + ']';
         if (d.id === modelIn.value) o.selected = true;
         modelSel.append(o);
       });
+      starRefresh();
       return list.length;
     }
     fillModels();
@@ -238,7 +250,22 @@
       info.textContent = 'Szűrt modellek: ' + fillModels() + ' db' +
         (catSel.value ? ' (' + AI.CAT_LABEL[catSel.value] + ')' : '');
     });
-    modelSel.addEventListener('change', () => { modelIn.value = modelSel.value; });
+    favOnly.addEventListener('change', () => {
+      const n = fillModels();
+      info.textContent = favOnly.checked
+        ? 'Csak kedvencek: ' + n + ' modell (' + AI.favsOf(provSel.value).length + ' csillagozott ennél a szolgáltatónál)'
+        : 'Minden modell: ' + n + ' db (kedvencek elöl)';
+    });
+    favBtn.onclick = () => {
+      const m = modelIn.value.trim();
+      if (!m) { info.textContent = 'Előbb válassz vagy írj be egy modellnevet a csillagozáshoz.'; return; }
+      const on = AI.toggleFav(provSel.value, m);
+      fillModels();
+      info.textContent = (on ? '★ Kedvencnek jelölve: ' : '☆ Kedvenc-jelölés levéve: ') + m +
+        ' (' + AI.favsOf(provSel.value).length + ' kedvenc ennél a szolgáltatónál)';
+    };
+    modelIn.addEventListener('input', starRefresh);
+    modelSel.addEventListener('change', () => { modelIn.value = modelSel.value; starRefresh(); });
 
     function applyProv() {
       const cc = AI.cfgOf(provSel.value);
@@ -306,11 +333,12 @@
     const r3 = document.createElement('div'); r3.className = 'row'; r3.append(keyIn, keyEye);
     const r4 = document.createElement('div'); r4.className = 'row'; r4.append(catSel, searchIn, modBtn);
     const r4b = document.createElement('div'); r4b.className = 'row'; r4b.append(modelSel);
-    const r4c = document.createElement('div'); r4c.className = 'row'; r4c.append(modelIn);
+    const r4c = document.createElement('div'); r4c.className = 'row'; r4c.append(modelIn, favBtn);
     const r5 = document.createElement('div'); r5.className = 'row';
+    const lab0 = document.createElement('label'); lab0.append(favOnly, ' ★ csak kedvencek');
     const lab1 = document.createElement('label'); lab1.append(remember, ' kulcs megjegyzése');
     const lab2 = document.createElement('label'); lab2.append(night, ' 🌙 éjszakai mód (tartalék-lánc)');
-    r5.append(lab1, lab2);
+    r5.append(lab0, lab1, lab2);
     const rT = document.createElement('div'); rT.className = 'btn-row';
     rT.append(testButton('szoveg'), testButton('kod'), testButton('kep'), testButton('latas'));
     const r6 = document.createElement('div'); r6.className = 'btn-row';
@@ -321,6 +349,7 @@
     box.append(r1, r2, r3, r4, r4b, r4c, r5, rT, testOut, r6, info,
       (() => { const p = document.createElement('p'); p.className = 'help';
         p.textContent = 'Kulcs: maszkolt, csak ebben a böngészőben (localStorage). ' +
+          '★ Kedvenc: szolgáltatónként mentve, a listában elöl. ' +
           'Élő lista hibájánál: hibaüzenet + statikus tartalék, kézi modellnév megy. ' +
           'Ollama: OLLAMA_ORIGINS=* ollama serve; LM Studio: CORS.';
         return p; })());

@@ -11,6 +11,8 @@
    generateContent+IMAGE úton, csak imagen-* megy :predict-re.
    Puter kép: csupasz modellnév txt2img-nek.
    Kulcs soha nem kerül a repóba: csak a böngésző localStorage-ába.
+   v9.4.25: kedvenc modellek (★) szolgáltatónként, tartós
+   localStorage, kedvencek előre sorolva + „csak kedvencek” szűrő.
    ================================================================ */
 (function () {
   'use strict';
@@ -85,7 +87,8 @@
     CLASSIC_ALIASES: CLASSIC_ALIASES,
     prov: 'pollinations',
     night: true,
-    _cfg: {}
+    _cfg: {},
+    _favs: {}
   };
 
   /* ---------- tárolás (tartós, csak localStorage) ---------- */
@@ -95,11 +98,12 @@
       if (j.prov) RHAI.prov = j.prov;
       if (typeof j.night === 'boolean') RHAI.night = j.night;
       RHAI._cfg = j.cfg || {};
-    } catch (e) { RHAI._cfg = {}; }
+      RHAI._favs = (j.favs && typeof j.favs === 'object') ? j.favs : {};
+    } catch (e) { RHAI._cfg = {}; RHAI._favs = {}; }
   }
   function persist() {
     try {
-      localStorage.setItem(LS, JSON.stringify({ prov: RHAI.prov, night: RHAI.night, cfg: RHAI._cfg }));
+      localStorage.setItem(LS, JSON.stringify({ prov: RHAI.prov, night: RHAI.night, cfg: RHAI._cfg, favs: RHAI._favs }));
     } catch (e) {}
   }
   load();
@@ -153,12 +157,46 @@
   RHAI.CAT_LABEL = { szoveg: 'Szöveg', kod: 'Kód', kep: 'Kép', latas: 'Látás',
                      hang: 'Hang', beagyazas: 'Beágyazás', egyeb: 'Egyéb' };
 
-  /* modellkereső: névrészlet + kategória szerinti szűrés (v9.4.23+) */
-  RHAI.filterModels = function (detailed, query, cat) {
+  /* ---------- kedvenc modellek (v9.4.25) ----------
+     Szolgáltatónként tárolva ugyanabban a localStorage-csomagban
+     (favs: {szolgáltatóId: [modellId, …]}), így a kedvenc nem
+     keveredik össze másik szolgáltató azonos nevű modelljével,
+     és kulcs törlése/reset sem viszi el. */
+  RHAI.favsOf = function (provId) {
+    const a = RHAI._favs[provId || RHAI.prov];
+    return Array.isArray(a) ? a.slice() : [];
+  };
+  RHAI.isFav = function (provId, model) {
+    return !!model && RHAI.favsOf(provId).indexOf(model) >= 0;
+  };
+  /* csillagozás ki/be; visszaadja az új állapotot (true = kedvenc).
+     Üres modellnév nem csillagozható. */
+  RHAI.toggleFav = function (provId, model) {
+    const m = String(model || '').trim();
+    if (!m) return false;
+    const pid = provId || RHAI.prov;
+    const a = Array.isArray(RHAI._favs[pid]) ? RHAI._favs[pid] : (RHAI._favs[pid] = []);
+    const i = a.indexOf(m);
+    if (i >= 0) { a.splice(i, 1); persist(); return false; }
+    a.push(m); persist(); return true;
+  };
+
+  /* modellkereső: névrészlet + kategória szerinti szűrés (v9.4.23+).
+     v9.4.25: opts = {prov, favOnly} — a kedvencek stabilan előre
+     sorolódnak (azonos csoporton belül az eredeti sorrend marad),
+     favOnly esetén csak a kedvencek látszanak. Régi 3-argumentumos
+     hívás változatlanul működik (kedvenc-információ nélkül). */
+  RHAI.filterModels = function (detailed, query, cat, opts) {
     const q = String(query || '').trim().toLowerCase();
-    return (detailed || []).filter(d =>
+    const favOnly = !!(opts && opts.favOnly);
+    const favs = opts ? RHAI.favsOf(opts.prov) : [];
+    const isF = d => favs.indexOf(d.id) >= 0 || d.fav === true;
+    const list = (detailed || []).filter(d =>
       (!cat || d.cats.indexOf(cat) >= 0) &&
-      (!q || d.id.toLowerCase().indexOf(q) >= 0));
+      (!q || d.id.toLowerCase().indexOf(q) >= 0) &&
+      (!favOnly || isF(d)));
+    if (!opts) return list;
+    return list.filter(isF).concat(list.filter(d => !isF(d)));
   };
 
   /* ---------- végpontválasztás (tesztelhető, tiszta függvény) ---------- */

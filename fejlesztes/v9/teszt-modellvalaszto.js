@@ -150,5 +150,39 @@ function eq(a, b, msg) { assert.strictEqual(a, b, msg); n++; }
   eq(AI.filterModels(det, 'gpt', 'kep').length, 0, 'kereső kombinált szűrő');
   eq(AI.filterModels(det, '', '').length, 3, 'kereső üres szűrő = minden');
 
+  /* --- kedvencek (v9.4.25): csillagozás, sorrend, szűrő, tartós tárolás --- */
+  eq(AI.toggleFav('openrouter', 'qwen/qwen2.5-coder'), true, 'kedvenc bekapcsol');
+  eq(AI.isFav('openrouter', 'qwen/qwen2.5-coder'), true, 'isFav igaz');
+  eq(AI.isFav('mistral', 'qwen/qwen2.5-coder'), false, 'kedvenc szolgáltatónként külön');
+  eq(AI.toggleFav('openrouter', '  '), false, 'üres modell nem csillagozható');
+  eq(AI.favsOf('openrouter').join(','), 'qwen/qwen2.5-coder', 'favsOf lista');
+  /* kedvencek előre, csoporton belül stabil sorrend */
+  let fl = AI.filterModels(det, '', '', { prov: 'openrouter' });
+  eq(fl.map(d => d.id).join(','), 'qwen/qwen2.5-coder,openai/gpt-4o-mini,flux',
+     'kedvenc előre sorolva');
+  fl = AI.filterModels(det, '', '', { prov: 'openrouter', favOnly: true });
+  eq(fl.length, 1, 'csak kedvencek szűrő darabszám');
+  eq(fl[0].id, 'qwen/qwen2.5-coder', 'csak kedvencek szűrő tartalom');
+  fl = AI.filterModels(det, '', 'kep', { prov: 'openrouter', favOnly: true });
+  eq(fl.length, 0, 'kedvenc+ kategória kombinált szűrő');
+  fl = AI.filterModels(det, '', '', { prov: 'mistral', favOnly: true });
+  eq(fl.length, 0, 'másik szolgáltatónál nincs kedvenc');
+  /* régi 3-argumentumos hívás: sorrend változatlan */
+  eq(AI.filterModels(det, '', '').map(d => d.id).join(','),
+     'openai/gpt-4o-mini,qwen/qwen2.5-coder,flux', 'régi hívás sorrendje változatlan');
+  /* tartós tárolás: favs a localStorage-csomagban, kulcs mellett */
+  const saved2 = JSON.parse(store['rh-ai-v1']);
+  eq(saved2.favs.openrouter[0], 'qwen/qwen2.5-coder', 'kedvenc tartósan mentve');
+  ok(saved2.cfg.mistral.key === 'alkulcs2', 'kulcs megmaradt a kedvenc-mentés mellett');
+  /* csillagozás levétele */
+  eq(AI.toggleFav('openrouter', 'qwen/qwen2.5-coder'), false, 'kedvenc kikapcsol');
+  eq(AI.isFav('openrouter', 'qwen/qwen2.5-coder'), false, 'isFav levétel után hamis');
+  eq(AI.filterModels(det, '', '', { prov: 'openrouter', favOnly: true }).length, 0,
+     'levétel után üres kedvenc-szűrő');
+  /* resetCfg a kedvenceket nem viszi el */
+  AI.toggleFav('google', 'gemini-2.5-flash');
+  AI.resetCfg();
+  eq(AI.isFav('google', 'gemini-2.5-flash'), true, 'resetCfg kedvencet nem töröl');
+
   console.log('MODELLVALASZTO TESZT OK — ' + n + ' ellenőrzés');
 })().catch(e => { console.error('TESZT HIBA:', e.message); process.exit(1); });
