@@ -1,8 +1,8 @@
-# Amiga AI-generálási kör (RHAMIGAGEN) — v9.4.27
+# Amiga AI-generálási kör (RHAMIGAGEN) — v9.4.28
 
 A ZX81 → Spectrum → TVC → C16 → C64 felfelé portolás elve szerint az
 Amiga (A500) a következő platform. A v9.4.26-os 9 vázas részhalmaz
-után a v9.4.27 **mind a 21 RETROHUB-műfajt** tartalmazza gépi kódú
+után a v9.4.28 **mind a 21 RETROHUB-műfajt** tartalmazza gépi kódú
 (68000) vázként, és a motor az Amiga hardverét használja ki, nem
 csak karakterrácsot rajzol.
 
@@ -51,7 +51,7 @@ csak karakterrácsot rajzol.
 Korábbi 9: labirintus, galaga, pacman, snake, breakout, autos,
 sokoban, platform, szamologep.
 
-v9.4.27-ben portolt 12 (felfelé, a Spectrum/C64 műfajkészletből):
+v9.4.28-ben portolt 12 (felfelé, a Spectrum/C64 műfajkészletből):
 
 - **fps**: belső nézetes folyosó, blitter perspektíva, idegenek
   útvonalkereséssel, sprite célkereszt, minimap; opciók aliens,
@@ -110,13 +110,14 @@ Globális opciók minden vázra: `loadingScreen`, `background`
 - A vázak paraméterezett motorok, nem szabad kódgenerálás és nem
   megértés; az asm út létezik, de modell által írt szabad asm
   emulátorban nem bizonyított.
-- Karaktergrafika 40×32 rács, ékezetek nem jelennek meg; az FPS
-  és thirdperson grafikája blitter-téglalapokból áll, nem
-  textúrázott 3D. A célkereszt/kurzor a motor űrhajó-sprite-ja.
+- A szöveges vázak karaktergrafikája 40×32 rács, ékezetek nem
+  jelennek meg; az FPS/thirdperson/autos/settlers váz v9.4.28 óta
+  pixel primitívekkel rajzol (lásd lent), de továbbra sem
+  textúrázott valódi 3D.
 - A finom scroll az egész játékteret tolja (nincs külön
   réteg-scroll/dual playfield); a repulos/thirdperson jelenet
   újrarajzolása valós gépen 50 fps-re nincs mérve.
-- Valódi Amiga hardveren a v9.4.27 nem tesztelt; Paula hang
+- Valódi Amiga hardveren a v9.4.28 nem tesztelt; Paula hang
   füllel nem ellenőrzött; valódi joystickkal nem próbált (a
   dekódolás a SAE forrásból levezetett, billentyűzet bizonyított).
 - A RETROHUB beépített SAE magjában böngészős futtatás nem
@@ -125,3 +126,42 @@ Globális opciók minden vázra: `loadingScreen`, `background`
 - OpenTTD vonatai csak vízszintesen követik a sínt; settlersben
   az út-kapcsoltság építéskor dől el; naptár jelölései egy évre
   élnek; szerkesztőben nincs mentés.
+
+## v9.4.28 — pixel primitívek, részletes autós/FPS/Settlers
+
+Sanyi kritikája alapján (az autós játék kockás volt, az Amigát
+jobban ki kell használni, felfelé fejlesztés): a motor új pixel
+primitíveket kapott 68000 gépi kódban — `plot_px`, bájt-maszkos
+`hline_px`, `rect_px`, sakktábla `dither`, Bresenham `line_px`,
+`trap_px`/`trap_dith` trapéz és háromszög, `disc_px` korong.
+A copper-gradiens 8 soros sávokkal simább, a paletta gazdagabb,
+a Paula zene 64 lépéses, pulzus/fűrész hullámokkal és
+hangerő-burkológörbével szól mind a 4 csatornán.
+
+- **thirdperson**: OutRun-szerű jelenet — színátmenetes ég,
+  nap, felhők, hósapkás hegyek parallaxis-szal, mozgó fűsávok,
+  sima élű út piros-fehér rumble szegéllyel és méreteződő
+  sávjelzőkkel, út menti fenyők/táblák, részletes forgalmi autók
+  és hős autó (spoiler, lámpák, rendszámtábla, kipufogó).
+- **autos**: textúrázott aszfalt, padka, fák/bokrok, bóják/
+  barikád/olajfolt, részletes felülnézetes autó, műszerfal-sáv.
+- **fps**: textúrázott sci-fi folyosó (gerendák, lámpasor,
+  csempepadló, panel/tégla oldalfalak dither árnyékolással,
+  ajtós hátsó fal), részletes idegen (szarvak, karmok, fogak,
+  seb), három részletes fegyver nézetmodell torkolattűzzel,
+  HUD sávok, keretes radar, rajzolt célkereszt.
+- **settlers**: rajzolt 8×8 csempék betűk helyett (háromféle fa,
+  hósapkás hegy, hullámos folyó, homokút, ház kéménnyel,
+  favágó rönkökkel, kőbánya daruval, farm terménysorokkal).
+
+Bizonyítás: `teszt-amiga.js` 160 ellenőrzés zöld, mind a 21 váz
+cím- és játékképernyője `screenshots/amiga-v928/` alatt
+(ami-sim szimulátor), ADF-ek `proba-amiga-v928/` alatt. Külső
+modell: OpenRouter free modell első körben érvényes thirdperson
+sablont adott (SZAGULDAS 928, traffic 8, laser, distance 4000),
+az ADF szimulátorban fut. Őszinte korlát: a pixelrajzolás CPU
+költsége nagy, valódi A500-on az autós/FPS vázak 50 fps-e nem
+bizonyított (inkább 5–10 fps reális), az FPS gépi kódja a
+kifejtett panelek miatt 81 692 bájt, a Settlers térkép
+kirajzolása induláskor lassú; valódi hardver és SAE böngészős
+próba továbbra is hátravan.

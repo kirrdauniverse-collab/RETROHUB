@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>RETROHUB v9.4.27 — Retro emulátor platform AI támogatással</title>
+<title>RETROHUB v9.4.28 — Retro emulátor platform AI támogatással</title>
 <style>
 :root{--bg:#0b0f0b;--panel:#101810;--line:#2a5a2a;--fg:#5dff7a;--dim:#2f9a45;--hi:#d8ffe0;--warn:#ffb000;--glow:0 0 6px rgba(93,255,122,.55);--screen:#031003;
 box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -80469,7 +80469,7 @@ function ScriptedAmigaEmulator() {
     if (mid === 'c16' && window.RHC16) fr.append(window.RHC16.panel(el, row, btn, help, log));
     /* v9.4.22: C64 AI-generálási kör (RHC64), 21 gépi kódú játékváz, VIC-II sprite + SID + joystick, .prg */
     if (mid === 'c64' && window.RHC64) fr.append(window.RHC64.panel(el, row, btn, help, log));
-    /* v9.4.27: Amiga AI-generálási kör (RHAMIGAGEN), 21 gépi kódú 68000 játékváz, 4 bitplane/16 szín, copper gradiens+scroll, blitter BOB, sprite, 4 csatornás Paula zene, joystick, bootblock .adf */
+    /* v9.4.28: Amiga AI-generálási kör (RHAMIGAGEN), 21 gépi kódú 68000 játékváz, 4 bitplane/16 szín, copper gradiens+scroll, blitter BOB, pixel primitívek (plot/hline/rect/dither/line/trapéz/korong), sprite, 4 csatornás Paula zene 64 lépéssel, joystick, bootblock .adf */
     if (mid === 'amiga' && window.RHAMIGAGEN) fr.append(window.RHAMIGAGEN.panel(el, row, btn, help, log));
     return fr;
   }
@@ -125385,7 +125385,7 @@ dbLines(buf, 20));
 </script>
 <script>
 /* ================================================================
-   RETROHUB v9.4.27 — RHAMIGAGEN: Commodore Amiga 500 AI-generálási kör
+   RETROHUB v9.4.28 — RHAMIGAGEN: Commodore Amiga 500 AI-generálási kör
    Felfelé portolás ZX81/Spectrum/TVC/C16/C64 után (Sanyi szabálya):
    a 21 műfajból bizonyított részhalmaz gépi kódú (68000) vázként,
    az Amiga erősségeivel:
@@ -125396,8 +125396,13 @@ dbLines(buf, 20));
      saját 8x8 fonttal, bitplane chip RAM-ban ($50000..$57800)
    - Blitter: téglalap-kitöltés és cookie-cut BOB (16 px széles,
      4 sík) — repulos/fps/donkey vázak használják
+   - Pixel primitívek (v9.4.28): plot/hline (bájt-maszkos)/
+     rect/dither/line (Bresenham)/trapéz/korong — az autós, FPS
+     és Settlers váz részletes, nem kockás rajzolásához; finomabb
+     copper-gradiens (8 soros sávok) és gazdagabb paletta
    - Paula: 4 csatorna — effektek (0), zene dallam+basszus+arp
-     (1-3, music opció, alapból be), győzelmi dallam
+     (1-3, music opció, alapból be, 64 lépés, pulzus/fűrész
+     hullám, hangerő-burkológörbe), győzelmi dallam
    - CIA-A billentyűzet (nyers kódok, QAOP+SPACE+nyilak) és
      joystick port 2 (JOY1DAT + tűz $BFE001 bit7)
    - Kimenet: bootblock .adf (880 KB, DOS\0, trackdisk betöltés
@@ -125428,7 +125433,7 @@ dbLines(buf, 20));
   }
   function col(v, def) { return clampInt(v, def, 0, 7); }
   /* 0-7 szín -> Amiga RGB444 (fekete,kék,piros,bíbor,zöld,cián,sárga,fehér) */
-  var AMICOL = [0x000, 0x05F, 0xF33, 0xF0F, 0x0C4, 0x0DD, 0xFD0, 0xFFF];
+  var AMICOL = [0x000, 0x26C, 0xF33, 0xF0F, 0x2A4, 0x0CC, 0xFD0, 0xFFF];
   function amiCol(c) { return AMICOL[c & 7]; }
   function hex(v, n) {
     var s = (v >>> 0).toString(16).toUpperCase();
@@ -126125,8 +126130,8 @@ dbLines(buf, 20));
     }
     /* 16 szinu paletta: 0 paper 1 ink 2 accent 3 wall, 4-15 fix */
     var pal = [amiCol(P.paper), amiCol(P.ink), amiCol(P.accent),
-      amiCol(P.wall), 0xF33, 0x0C4, 0x05F, 0xFD0, 0xF80, 0xF0F,
-      0x0DD, 0xF9C, 0x8F0, 0xA63, 0xFFF, 0x222];
+      amiCol(P.wall), 0xE33, 0x2A4, 0x26C, 0xFD0, 0xF80, 0xC3C,
+      0x3CC, 0xF9C, 0x8D3, 0x963, 0xFFF, 0x334];
     pal.forEach(function (c, i) { w(0x0180 + i * 2, c); });
     w(0x01A2, amiCol(P.accent)); w(0x01A4, amiCol(P.ink)); w(0x01A6, amiCol(P.wall));
     if (loading) {
@@ -126141,15 +126146,17 @@ dbLines(buf, 20));
       w(0x3C01, 0xFFFE);
       L.push('        dc.w $0102');
       L.push('copper_scroll_val: dc.w $0000');
-      /* hatter-gradiens a paper szinbol teljes magassagban (copper) */
-      var bands = [0x44, 0x64, 0x84, 0xA4, 0xC4, 0xE4];
-      bands.forEach(function (vp, g) {
+      /* hatter-gradiens a paper szinbol, 8 soronkent (copper):
+         sotet fent -> vilagos lent, sima eg/hatter atmenet */
+      for (var g = 0; g < 26; g++) {
+        var vp = 0x44 + g * 8;
+        if (vp > 0xFF) {
+          if (g === 24) { w(0xFF01, 0xFFFE); }
+          vp = vp - 0x100;
+        }
         w((vp << 8) | 1, 0xFFFE);
-        w(0x0180, shade(amiCol(P.paper), g + 1, 10));
-      });
-      w(0xFF01, 0xFFFE);                    /* VP korbefordul */
-      w(0x0C01, 0xFFFE);
-      w(0x0180, shade(amiCol(P.paper), 7, 10));
+        w(0x0180, shade(amiCol(P.paper), 3 + g, 34));
+      }
       w(0x1C01, 0xFFFE);                    /* also status-sav (y=240) */
       w(0x0102, 0x0000);                    /* scroll ki */
       w(0x0180, shade(amiCol(P.wall), 1, 3));
@@ -126550,7 +126557,7 @@ dbLines(buf, 20));
     a('        move.l a0,$DFF0B0');   /* AUD1 ptr */
     a('        move.w #16,$DFF0B4');
     a('        move.w #32,$DFF0B8');
-    a('        lea tri_data,a0');
+    a('        lea saw_data,a0');
     a('        move.l a0,$DFF0C0');   /* AUD2 basszus */
     a('        move.w #16,$DFF0C4');
     a('        move.w #44,$DFF0C8');
@@ -126568,12 +126575,29 @@ dbLines(buf, 20));
     a('        beq mt_d');
     a('        addq.w #1,music_cnt');
     a('        cmpi.w #8,music_cnt');
-    a('        blt mt_d');
+    a('        blt mt_env');
+    a('        bra mt_step');
+    a('mt_env:'); /* burkológörbe: hangerő lecsengés lépések között */
+    a('        move.w music_vol,d0');
+    a('        cmpi.w #10,d0');
+    a('        ble mt_d');
+    a('        subq.w #3,d0');
+    a('        move.w d0,music_vol');
+    a('        move.w d0,$DFF0B8');
+    a('        move.w d0,d1');
+    a('        addi.w #12,d1');
+    a('        move.w d1,$DFF0C8');
+    a('        move.w d0,d1');
+    a('        lsr.w #1,d1');
+    a('        move.w d1,$DFF0D8');
+    a('        bra mt_d');
+    a('mt_step:');
     a('        move.w #0,music_cnt');
     a('        move.w music_step,d0');
     a('        addq.w #1,d0');
-    a('        andi.w #31,d0');
+    a('        andi.w #63,d0');
     a('        move.w d0,music_step');
+    a('        move.w #34,music_vol');
     a('        lsl.w #1,d0');
     a('        lea mel_table,a0');
     a('        move.w (a0,d0.w),d1');
@@ -126721,6 +126745,319 @@ dbLines(buf, 20));
     a('        blt bb_l');
     a('        jsr blit_wait');
     a('        rts');
+
+
+    /* --- pixel primitívek (v9.4.28): plot/hline/rect/dither/line/
+       trapéz/háromszög/korong — a karakterrács és a szó-igazított
+       blitter-téglalapok kockássága ellen. A hline bájt-szinten
+       maszkol (első/utolsó bájt részmaszk), így a trapéz-út,
+       hegy, autó és idegen sima éllel rajzolható. --- */
+    a('plot_px:'); /* d0 x, d1 y, d2 szín (0-15) */
+    a('        tst.w d0');
+    a('        bmi pp_d');
+    a('        cmpi.w #320,d0');
+    a('        bge pp_d');
+    a('        tst.w d1');
+    a('        bmi pp_d');
+    a('        cmpi.w #256,d1');
+    a('        bge pp_d');
+    a('        move.w d0,pp_x');
+    a('        move.w d1,pp_y');
+    a('        move.w d2,pp_col');
+    a('        move.w d0,d3');
+    a('        andi.w #7,d3');
+    a('        moveq #7,d4');
+    a('        sub.w d3,d4');
+    a('        moveq #1,d5');
+    a('        lsl.w d4,d5');
+    a('        move.w d5,pp_mask');
+    a('        move.w pp_y,d3');
+    a('        mulu #40,d3');
+    a('        move.w pp_x,d4');
+    a('        lsr.w #3,d4');
+    a('        add.w d4,d3');
+    a('        move.w d3,pp_off');
+    a('        move.w #0,pp_pl');
+    a('pp_l:   lea $50000,a0');
+    a('        move.w pp_pl,d3');
+    a('        mulu #$2800,d3');
+    a('        adda.w d3,a0');
+    a('        move.w pp_off,d3');
+    a('        adda.w d3,a0');
+    a('        move.w pp_col,d3');
+    a('        move.w pp_pl,d4');
+    a('        btst d4,d3');
+    a('        beq pp_clr');
+    a('        move.w pp_mask,d3');
+    a('        or.b d3,(a0)');
+    a('        bra pp_n');
+    a('pp_clr: move.w pp_mask,d3');
+    a('        not.b d3');
+    a('        and.b d3,(a0)');
+    a('pp_n:   addq.w #1,pp_pl');
+    a('        cmpi.w #4,pp_pl');
+    a('        blt pp_l');
+    a('pp_d:   rts');
+    a('hline_px:'); /* px_x/px_y/px_w/px_col, px_mode 0=tömör 1=dither(px_col2) */
+    a('        tst.w px_w');
+    a('        ble hl_d');
+    a('        tst.w px_y');
+    a('        bmi hl_d');
+    a('        cmpi.w #256,px_y');
+    a('        bge hl_d');
+    a('        tst.w px_x');
+    a('        bge hl_c1');
+    a('        move.w px_x,d0');
+    a('        add.w d0,px_w');
+    a('        move.w #0,px_x');
+    a('        tst.w px_w');
+    a('        ble hl_d');
+    a('hl_c1:  move.w px_x,d0');
+    a('        add.w px_w,d0');
+    a('        cmpi.w #320,d0');
+    a('        ble hl_c2');
+    a('        move.w #320,d0');
+    a('        sub.w px_x,d0');
+    a('        move.w d0,px_w');
+    a('hl_c2:  move.w px_x,d0');
+    a('        lsr.w #3,d0');
+    a('        move.w d0,hl_bx');
+    a('        move.w px_x,d0');
+    a('        add.w px_w,d0');
+    a('        subq.w #1,d0');
+    a('        move.w d0,hl_ex');
+    a('        lsr.w #3,d0');
+    a('        sub.w hl_bx,d0');
+    a('        addq.w #1,d0');
+    a('        move.w d0,hl_cnt');
+    a('        move.w px_x,d0');
+    a('        andi.w #7,d0');
+    a('        move.w #$FF,d1');
+    a('        lsr.w d0,d1');
+    a('        move.w d1,hl_fm');
+    a('        move.w hl_ex,d0');
+    a('        andi.w #7,d0');
+    a('        moveq #7,d1');
+    a('        sub.w d0,d1');
+    a('        move.w #$FF,d0');
+    a('        lsl.w d1,d0');
+    a('        move.w d0,hl_lm');
+    a('        move.w #0,pp_pl');
+    a('hl_pl:  lea $50000,a0');
+    a('        move.w pp_pl,d3');
+    a('        mulu #$2800,d3');
+    a('        adda.w d3,a0');
+    a('        move.w px_y,d3');
+    a('        mulu #40,d3');
+    a('        add.w hl_bx,d3');
+    a('        adda.w d3,a0');
+    /* dither minta induló fázisa globális sakktábla szerint */
+    a('        move.w #$AA,hl_pat');
+    a('        move.w hl_bx,d0');
+    a('        add.w px_y,d0');
+    a('        andi.w #1,d0');
+    a('        beq hl_pat1');
+    a('        move.w #$55,hl_pat');
+    a('hl_pat1: move.w #0,hl_i');
+    a('hl_bl:  move.w #$FF,hl_mask');
+    a('        tst.w hl_i');
+    a('        bne hl_m1');
+    a('        move.w hl_fm,d0');
+    a('        and.w d0,hl_mask');
+    a('hl_m1:  move.w hl_i,d0');
+    a('        addq.w #1,d0');
+    a('        cmp.w hl_cnt,d0');
+    a('        bne hl_m2');
+    a('        move.w hl_lm,d0');
+    a('        and.w d0,hl_mask');
+    a('hl_m2:  tst.w px_mode');
+    a('        bne hl_dith');
+    a('        move.w px_col,d3');
+    a('        move.w pp_pl,d4');
+    a('        btst d4,d3');
+    a('        beq hl_zero');
+    a('        move.w hl_mask,d3');
+    a('        or.b d3,(a0)');
+    a('        bra hl_next');
+    a('hl_zero: move.w hl_mask,d3');
+    a('        not.b d3');
+    a('        and.b d3,(a0)');
+    a('        bra hl_next');
+    a('hl_dith: moveq #0,d5');
+    a('        move.w px_col,d3');
+    a('        move.w pp_pl,d4');
+    a('        btst d4,d3');
+    a('        beq hl_dt1');
+    a('        move.w hl_pat,d5');
+    a('hl_dt1: move.w px_col2,d3');
+    a('        btst d4,d3');
+    a('        beq hl_dt2');
+    a('        move.w hl_pat,d3');
+    a('        not.b d3');
+    a('        andi.w #$FF,d3');
+    a('        or.w d3,d5');
+    a('hl_dt2: move.w hl_mask,d3');
+    a('        not.b d3');
+    a('        and.b d3,(a0)');
+    a('        move.w hl_mask,d3');
+    a('        and.w d3,d5');
+    a('        or.b d5,(a0)');
+    a('hl_next: lea 1(a0),a0');
+    a('        move.w hl_pat,d0');
+    a('        eori.w #$FF,d0');
+    a('        move.w d0,hl_pat');
+    a('        addq.w #1,hl_i');
+    a('        move.w hl_i,d0');
+    a('        cmp.w hl_cnt,d0');
+    a('        blt hl_bl');
+    a('        addq.w #1,pp_pl');
+    a('        cmpi.w #4,pp_pl');
+    a('        blt hl_pl');
+    a('hl_d:   rts');
+    a('rect_px:'); /* px_x/px_y/px_w/px_h/px_col (px_mode dither is) */
+    a('        move.w px_y,rp_y0');
+    a('        move.w px_h,rp_h0');
+    a('        move.w #0,rp_i');
+    a('rp_l:   move.w rp_i,d0');
+    a('        cmp.w rp_h0,d0');
+    a('        bge rp_d');
+    a('        move.w rp_y0,d0');
+    a('        add.w rp_i,d0');
+    a('        move.w d0,px_y');
+    a('        jsr hline_px');
+    a('        addq.w #1,rp_i');
+    a('        bra rp_l');
+    a('rp_d:   move.w rp_y0,px_y');
+    a('        rts');
+    a('trap_px:'); /* tr_cx középpont, tr_y, tr_h, tr_wt felső, tr_wb alsó szélesség, tr_col; px_mode ditherhez px_col2 */
+    a('        move.w #0,px_mode');
+    a('        bra trap_go');
+    a('trap_dith: move.w #1,px_mode');
+    a('trap_go: move.w #0,tr_i');
+    a('tr_l:   move.w tr_i,d0');
+    a('        cmp.w tr_h,d0');
+    a('        bge tr_d');
+    a('        move.w tr_wb,d0');
+    a('        sub.w tr_wt,d0');
+    a('        muls tr_i,d0');
+    a('        move.w tr_h,d1');
+    a('        subq.w #1,d1');
+    a('        tst.w d1');
+    a('        bgt tr_div');
+    a('        moveq #1,d1');
+    a('tr_div: divs d1,d0');
+    a('        add.w tr_wt,d0');
+    a('        tst.w d0');
+    a('        bgt tr_w1');
+    a('        moveq #1,d0');
+    a('tr_w1:  move.w d0,px_w');
+    a('        lsr.w #1,d0');
+    a('        move.w tr_cx,d1');
+    a('        sub.w d0,d1');
+    a('        move.w d1,px_x');
+    a('        move.w tr_y,d0');
+    a('        add.w tr_i,d0');
+    a('        move.w d0,px_y');
+    a('        move.w tr_col,px_col');
+    a('        jsr hline_px');
+    a('        addq.w #1,tr_i');
+    a('        bra tr_l');
+    a('tr_d:   move.w #0,px_mode');
+    a('        rts');
+    a('line_px:'); /* ln_x0/ln_y0 -> ln_x1/ln_y1, ln_col (Bresenham) */
+    a('        move.w ln_x1,d0');
+    a('        sub.w ln_x0,d0');
+    a('        move.w d0,ln_dx');
+    a('        move.w #1,ln_sx');
+    a('        tst.w d0');
+    a('        bge ln_a1');
+    a('        neg.w ln_dx');
+    a('        move.w #-1,ln_sx');
+    a('ln_a1:  move.w ln_y1,d0');
+    a('        sub.w ln_y0,d0');
+    a('        move.w d0,ln_dy');
+    a('        move.w #1,ln_sy');
+    a('        tst.w d0');
+    a('        bge ln_a2');
+    a('        neg.w ln_dy');
+    a('        move.w #-1,ln_sy');
+    a('ln_a2:  move.w ln_x0,ln_x');
+    a('        move.w ln_y0,ln_y');
+    a('        move.w ln_dx,d0');
+    a('        sub.w ln_dy,d0');
+    a('        move.w d0,ln_err');
+    a('ln_l:   move.w ln_x,d0');
+    a('        move.w ln_y,d1');
+    a('        move.w ln_col,d2');
+    a('        jsr plot_px');
+    a('        move.w ln_x,d0');
+    a('        cmp.w ln_x1,d0');
+    a('        bne ln_step');
+    a('        move.w ln_y,d0');
+    a('        cmp.w ln_y1,d0');
+    a('        beq ln_d');
+    a('ln_step: move.w ln_err,d0');
+    a('        lsl.w #1,d0');
+    a('        move.w d0,ln_e2');
+    a('        move.w ln_dy,d1');
+    a('        neg.w d1');
+    a('        cmp.w d1,d0');
+    a('        ble ln_s1');
+    a('        move.w ln_dy,d0');
+    a('        sub.w d0,ln_err');
+    a('        move.w ln_sx,d0');
+    a('        add.w d0,ln_x');
+    a('ln_s1:  move.w ln_e2,d0');
+    a('        cmp.w ln_dx,d0');
+    a('        bge ln_l');
+    a('        move.w ln_dx,d0');
+    a('        add.w d0,ln_err');
+    a('        move.w ln_sy,d0');
+    a('        add.w d0,ln_y');
+    a('        bra ln_l');
+    a('ln_d:   rts');
+    a('disc_px:'); /* px_x/px_y középpont, px_w sugár, px_col */
+    a('        move.w px_x,dc_cx');
+    a('        move.w px_y,dc_cy');
+    a('        move.w px_w,dc_r');
+    a('        move.w px_col,dc_col');
+    a('        move.w dc_r,d0');
+    a('        neg.w d0');
+    a('        move.w d0,dc_dy');
+    a('dc_l:   move.w dc_dy,d0');
+    a('        cmp.w dc_r,d0');
+    a('        bgt dc_d');
+    a('        move.w dc_r,d0');
+    a('        muls dc_r,d0');
+    a('        move.w dc_dy,d1');
+    a('        muls dc_dy,d1');
+    a('        sub.w d1,d0');
+    a('        move.w d0,dc_rem');
+    a('        move.w #0,dc_hw');
+    a('dc_sq:  move.w dc_hw,d0');
+    a('        addq.w #1,d0');
+    a('        move.w d0,d1');
+    a('        muls d0,d1');
+    a('        cmp.w dc_rem,d1');
+    a('        bgt dc_row');
+    a('        move.w d0,dc_hw');
+    a('        bra dc_sq');
+    a('dc_row: move.w dc_cx,d0');
+    a('        sub.w dc_hw,d0');
+    a('        move.w d0,px_x');
+    a('        move.w dc_cy,d0');
+    a('        add.w dc_dy,d0');
+    a('        move.w d0,px_y');
+    a('        move.w dc_hw,d0');
+    a('        lsl.w #1,d0');
+    a('        addq.w #1,d0');
+    a('        move.w d0,px_w');
+    a('        move.w dc_col,px_col');
+    a('        move.w #0,px_mode');
+    a('        jsr hline_px');
+    a('        addq.w #1,dc_dy');
+    a('        bra dc_l');
+    a('dc_d:   rts');
 
     /* --- bemenet --- */
     a('poll_kbd:');
@@ -127229,8 +127566,10 @@ dbLines(buf, 20));
     for (var i = 0; i < sw.length; i += 8)
       a('        dc.w ' + sw.slice(i, i + 8).map(function (v) { return hex(v); }).join(','));
     a('null_sprite: dc.w 0,0');
-    a('sample_data:');
-    a('        dc.b ' + Array(16).fill(127).concat(Array(16).fill(129)).join(','));
+    a('sample_data:'); /* 25% pulzus hullám (dallam/arp) */
+    a('        dc.b ' + Array(8).fill(110).concat(Array(24).fill(146)).join(','));
+    a('saw_data:'); /* fűrész hullám (basszus) */
+    a('        dc.b ' + Array.from({length:32},function(_,i){return (i*8)%256;}).join(','));
     a('tri_data:');
     a('        dc.b 0,16,32,48,64,80,96,112,127,112,96,80,64,48,32,16');
     a('        dc.b 0,240,224,208,192,176,160,144,129,144,160,176,192,208,224,240');
@@ -127239,14 +127578,33 @@ dbLines(buf, 20));
     a('        dc.b 170,30,220,90,140,250,70,180,20,200,120,60,240,100,160,40');
     /* Paula periodus = 3546895 / (Hz*32), 32 bajtos minta */
     function per(hz) { return hz ? Math.round(3546895 / (hz * 32)) : 0; }
-    var MEL = [440,0,523,659, 880,0,784,659, 587,0,523,587, 659,0,0,0,
-               440,0,523,659, 880,0,1046,880, 784,659,587,523, 587,0,0,0];
-    var BASS = [110,0,110,0, 87,0,87,0, 98,0,98,0, 110,0,110,0,
-                110,0,110,0, 87,0,87,0, 98,0,123,0, 110,0,0,0];
-    var ARP = [880,1046,1318,1046, 880,1046,1318,1046,
-               784,988,1175,988, 880,1046,1318,1046,
-               880,1046,1318,1046, 698,880,1046,880,
-               784,988,1175,988, 880,0,880,0];
+    var MEL = [
+               440, 0, 523, 659, 880, 0, 784, 659,
+               587, 0, 523, 587, 659, 0, 0, 0,
+               440, 0, 523, 659, 880, 0, 1046, 880,
+               784, 659, 587, 523, 587, 0, 0, 0,
+               698, 0, 880, 698, 659, 0, 587, 659,
+               523, 0, 587, 659, 440, 0, 0, 0,
+               523, 587, 659, 784, 880, 0, 784, 659,
+               587, 523, 440, 392, 440, 0, 0, 0];
+    var BASS = [
+               110, 0, 220, 0, 87, 0, 174, 0,
+               98, 0, 196, 0, 110, 0, 220, 0,
+               110, 0, 220, 0, 87, 0, 174, 0,
+               98, 0, 196, 0, 110, 0, 220, 0,
+               87, 0, 174, 0, 98, 0, 196, 0,
+               110, 0, 220, 0, 82, 0, 164, 0,
+               98, 0, 196, 0, 110, 0, 220, 0,
+               87, 0, 174, 0, 110, 0, 220, 0];
+    var ARP = [
+               880, 1046, 1318, 1046, 698, 880, 1046, 880,
+               784, 988, 1175, 988, 880, 1046, 1318, 1046,
+               880, 1046, 1318, 1046, 698, 880, 1046, 880,
+               784, 988, 1175, 988, 880, 1046, 1318, 1046,
+               880, 1046, 1318, 1046, 698, 880, 1046, 880,
+               784, 988, 1175, 988, 880, 1046, 1318, 1046,
+               880, 1046, 1318, 1046, 698, 880, 1046, 880,
+               784, 988, 1175, 988, 880, 1046, 1318, 1046];
     a('        even');
     a('mel_table: dc.w ' + MEL.map(per).join(','));
     a('bass_table: dc.w ' + BASS.map(per).join(','));
@@ -127267,6 +127625,7 @@ dbLines(buf, 20));
     a('music_on: dc.w ' + (gfx.music ? 1 : 0) + '');
     a('music_step: dc.w 0');
     a('music_cnt: dc.w 0');
+    a('music_vol: dc.w 34');
     a('bl_x: dc.w 0');
     a('bl_y: dc.w 0');
     a('bl_w: dc.w 1');
@@ -127315,6 +127674,15 @@ dbLines(buf, 20));
     a('set_sel: dc.w 0');
     a('set_in: dc.w 0');
     a('set_delta: dc.w 0');
+    ['pp_x','pp_y','pp_col','pp_mask','pp_off','pp_pl',
+     'px_x','px_y','px_w','px_h','px_col','px_col2','px_mode',
+     'hl_bx','hl_ex','hl_cnt','hl_fm','hl_lm','hl_pat','hl_i','hl_mask',
+     'rp_y0','rp_h0','rp_i',
+     'tr_cx','tr_y','tr_h','tr_wt','tr_wb','tr_col','tr_i',
+     'ln_x0','ln_y0','ln_x1','ln_y1','ln_col','ln_dx','ln_dy',
+     'ln_sx','ln_sy','ln_x','ln_y','ln_err','ln_e2',
+     'dc_cx','dc_cy','dc_r','dc_col','dc_dy','dc_rem','dc_hw']
+      .forEach(function (v) { a(v + ': dc.w 0'); });
     a('num_buf: ds.b 12');
     a('keystate: ds.b 128');
     a('mapbuf: ds.b 1280');
@@ -128626,6 +128994,33 @@ dbLines(buf, 20));
     var goal = clampInt(p && p.distance, 300, 50, 5000);
     var L = [];
     function a(s) { L.push(s); }
+    /* --- v9.4.28 render-segedek: pixel primitiv hivasok --- */
+    function setv(v, val) { a('        move.w #' + val + ',' + v); }
+    function mov(dst, src) {
+      if (typeof src === 'number') a('        move.w #' + src + ',' + dst);
+      else a('        move.w ' + src + ',' + dst);
+    }
+    function movAdd(dst, src, delta) {
+      if (!delta) { mov(dst, src); return; }
+      mov('d0', src);
+      a('        ' + (delta > 0 ? 'addi' : 'subi') + '.w #' +
+        Math.abs(delta) + ',d0');
+      a('        move.w d0,' + dst);
+    }
+    function movMulDiv(dst, src, m, d) {
+      mov('d0', src);
+      a('        mulu #' + m + ',d0');
+      if (d > 1) a('        divu #' + d + ',d0');
+      a('        move.w d0,' + dst);
+    }
+    function rectC(x, y, w, h, c) {
+      a('        move.w #' + x + ',bl_x');
+      a('        move.w #' + y + ',bl_y');
+      a('        move.w #' + w + ',bl_w');
+      a('        move.w #' + h + ',bl_h');
+      a('        move.w #' + c + ',bl_col');
+      a('        jsr blit_rect');
+    }
     a('game_start:');
     a('        jsr au_setup');
     a('au_loop: jsr wait_vbl');
@@ -128739,6 +129134,8 @@ dbLines(buf, 20));
     a('au_quit: moveq #2,d0');
     a('        rts');
     a('au_setup:');
+    a('        move.w #0,au_cxcur');
+    a('        move.w #0,au_cycur');
     a('        jsr cls');
     a('        move.w #0,au_dist');
     a('        move.w #20,au_cx');
@@ -128756,70 +129153,528 @@ dbLines(buf, 20));
     a('        blt au_init');
     a('        jsr au_render');
     a('        rts');
+    /* ---------- rajzolas (v9.4.28: felulnezetes, pixel reszletek) ----------
+       Ut/fu savok blitterrel, aszfalt-textura pontokkal, fak/bokrok
+       korongokkal, auto trapéz/rect darabokbol. A vilag au_t alapjan
+       pixel-finoman gorog (au_soff), az auto is siman mozog. */
+    function vAdd(dst, src, src2) {
+      mov('d0', src);
+      if (typeof src2 === 'number') {
+        if (src2) a('        ' + (src2 > 0 ? 'addi' : 'subi') + '.w #' +
+          Math.abs(src2) + ',d0');
+      } else a('        add.w ' + src2 + ',d0');
+      mov(dst, 'd0');
+    }
+    function vSub(dst, src, src2) {
+      mov('d0', src);
+      if (typeof src2 === 'number') {
+        if (src2) a('        ' + (src2 > 0 ? 'subi' : 'addi') + '.w #' +
+          Math.abs(src2) + ',d0');
+      } else a('        sub.w ' + src2 + ',d0');
+      mov(dst, 'd0');
+    }
     a('au_render:');
+    /* gorgetesi eltolas 0..7 px */
+    a('        move.w au_t,d0');
+    a('        lsl.w #3,d0');
+    a('        andi.l #$FFFF,d0');
+    a('        divu au_pace,d0');
+    a('        andi.w #$FF,d0');
+    a('        move.w d0,au_soff');
     a('        move.w #0,au_i');
-    a('au_rl:  move.w au_i,d0');
+    a('au_rl: move.w au_i,d0');
+    a('        lsl.w #1,d0');
+    a('        lea au_off,a0');
+    a('        move.w (a0,d0.w),au_roff');
+    a('        move.w au_i,d0');
+    a('        lsl.w #3,d0');
+    a('        addi.w #16,d0');
+    a('        add.w au_soff,d0');
+    a('        move.w d0,au_ry');
+    vSub('au_world', 'au_dist', 'au_i');
+    a('        move.w au_i,d0');
+    a('        sub.w au_dist,d0');
+    a('        andi.w #1,d0');
+    a('        move.w d0,au_phase');
+    a('        jsr au_rowbands');
+    a('        tst.w au_i');
+    a('        bne au_q1');
+    movAdd('au_ry', 'au_ry', -8);      /* felso kiterjesztes */
+    a('        jsr au_rowbands');
+    movAdd('au_ry', 'au_ry', 8);
+    a('au_q1: cmpi.w #26,au_i');
+    a('        bne au_q2');
+    movAdd('au_ry', 'au_ry', 8);       /* also kiterjesztes */
+    a('        jsr au_rowbands');
+    movAdd('au_ry', 'au_ry', -8);
+    /* kozepvonali csik minden masodik vilag-sorban */
+    a('au_q2: move.w au_world,d0');
+    a('        andi.w #1,d0');
+    a('        bne au_q3');
+    a('        move.w au_roff,d0');
+    a('        lsl.w #3,d0');
+    a('        addi.w #46,d0');
+    a('        move.w d0,au_gx');
+    movAdd('au_gy', 'au_ry', 1);
+    setv('au_gw', 4); setv('au_gh', 6); setv('au_gc', 7);
+    a('        jsr au_rect');
+    /* aszfalt-textura: determinisztikus pontok */
+    a('au_q3: move.w au_world,d0');
+    a('        mulu #37,d0');
+    a('        addi.w #13,d0');
+    a('        andi.w #63,d0');
+    a('        move.w d0,au_hash');
+    a('        move.w au_roff,d0');
+    a('        lsl.w #3,d0');
+    a('        addi.w #12,d0');
+    a('        add.w au_hash,d0');
+    a('        move.w d0,au_gx');
+    a('        move.w au_hash,d0');
+    a('        lsr.w #3,d0');
+    a('        andi.w #7,d0');
+    a('        add.w au_ry,d0');
+    a('        move.w d0,au_gy');
+    setv('au_gc', 6);
+    a('        jsr au_plot');
+    /* fu-textura / virag az ut szelen */
+    a('        move.w au_world,d0');
+    a('        mulu #29,d0');
+    a('        addi.w #3,d0');
+    a('        andi.w #31,d0');
+    a('        move.w d0,au_hash');
+    a('        move.w au_world,d0');
+    a('        andi.w #1,d0');
+    a('        bne au_q4');
+    movAdd('au_gx', 'au_hash', 8);
+    a('        bra au_q5');
+    a('au_q4:');
+    movAdd('au_gx', 'au_hash', 272);
+    a('au_q5: move.w au_hash,d0');
+    a('        lsr.w #2,d0');
+    a('        andi.w #7,d0');
+    a('        add.w au_ry,d0');
+    a('        move.w d0,au_gy');
+    setv('au_gc', 12);
+    a('        tst.w au_hash');
+    a('        bne au_q6');
+    setv('au_gc', 11);                 /* virag */
+    a('au_q6: jsr au_plot');
+    a('        addq.w #1,au_i');
+    a('        cmpi.w #27,au_i');
+    a('        blt au_rl');
+    /* masodik menet: fak, bokrok, akadalyok */
+    a('        move.w #0,au_i');
+    a('au_ol: move.w au_i,d0');
     a('        lsl.w #1,d0');
     a('        lea au_off,a0');
     a('        move.w (a0,d0.w),au_roff');
     a('        lea au_obs,a0');
     a('        move.w (a0,d0.w),au_robs');
-    a('        move.w #0,au_j');
-    a('au_cl:  move.b #32,d0');
-    a('        moveq #0,d3');
-    a('        move.w au_j,d1');
-    a('        cmp.w au_roff,d1');
-    a('        beq au_edge');
-    a('        move.w au_roff,d2');
-    a('        addi.w #11,d2');
-    a('        cmp.w d2,d1');
-    a('        beq au_edge');
-    a('        cmp.w au_robs,d1');
-    a('        beq au_obst');
-    a('        move.w au_roff,d2');
-    a('        addi.w #5,d2');
-    a('        cmp.w d2,d1');
-    a('        bne au_put');
-    a('        move.w au_i,d2');
-    a('        andi.w #1,d2');
-    a('        bne au_put');
-    a('        move.b #58,d0');
-    a('        moveq #2,d3');
-    a('        bra au_put');
-    a('au_edge: move.b #35,d0');
-    a('        moveq #3,d3');
-    a('        bra au_put');
-    a('au_obst: move.b #88,d0');
-    a('        moveq #2,d3');
-    a('au_put: move.w au_j,d1');
-    a('        move.w au_i,d2');
-    a('        addq.w #2,d2');
-    a('        moveq #0,d4');
-    a('        jsr put_char');
-    a('        addq.w #1,au_j');
-    a('        cmpi.w #40,au_j');
-    a('        blt au_cl');
-    a('        addq.w #1,au_i');
+    a('        move.w au_i,d0');
+    a('        lsl.w #3,d0');
+    a('        addi.w #20,d0');
+    a('        add.w au_soff,d0');
+    a('        move.w d0,au_ocy');
+    vSub('au_world', 'au_dist', 'au_i');
+    a('        move.w au_world,d0');
+    a('        andi.w #31,d0');
+    a('        move.w d0,au_hash');
+    a('        tst.w au_hash');
+    a('        bne au_w1');
+    setv('au_ocx', 30);
+    a('        jsr au_tree');
+    a('        bra au_w5');
+    a('au_w1: cmpi.w #16,au_hash');
+    a('        bne au_w2');
+    setv('au_ocx', 290);
+    a('        jsr au_tree');
+    a('        bra au_w5');
+    a('au_w2: cmpi.w #8,au_hash');
+    a('        bne au_w3');
+    setv('au_ocx', 54);
+    a('        jsr au_bush');
+    a('        bra au_w5');
+    a('au_w3: cmpi.w #24,au_hash');
+    a('        bne au_w5');
+    setv('au_ocx', 266);
+    a('        jsr au_bush');
+    a('au_w5: tst.w au_robs');
+    a('        bmi au_w6');
+    a('        jsr au_obst');
+    a('au_w6: addq.w #1,au_i');
     a('        cmpi.w #27,au_i');
-    a('        blt au_rl');
-    a('        move.b #94,d0');
-    a('        move.w au_cx,d1');
-    a('        move.w au_cy,d2');
-    a('        moveq #1,d3');
-    a('        moveq #0,d4');
-    a('        bra put_char');
+    a('        blt au_ol');
+    /* also muszerfal: haladasjelzo */
+    rectC(0, 240, 20, 16, 15);
+    rectC(0, 240, 20, 3, 4);
+    setv('au_gx', 16); setv('au_gy', 247);
+    setv('au_gw', 288); setv('au_gh', 5); setv('au_gc', 6);
+    a('        jsr au_rect');
+    movMulDiv('au_tmp', 'au_dist', 288, goal);
+    a('        cmpi.w #288,au_tmp');
+    a('        ble au_p1');
+    setv('au_tmp', 288);
+    a('au_p1: tst.w au_tmp');
+    a('        beq au_p2');
+    setv('au_gx', 16); setv('au_gy', 247);
+    mov('au_gw', 'au_tmp'); setv('au_gh', 5); setv('au_gc', 12);
+    a('        jsr au_blit');
+    a('au_p2: jsr au_car');
+    /* HUD ujrarajzolas (a gorgo sav felulirhatta) */
+    rectC(0, 8, 20, 8, 0);
+    a('        lea s_dist,a0');
+    a('        move.w #1,d1');
+    a('        move.w #1,d2');
+    a('        moveq #2,d3');
+    a('        jsr print_at');
+    a('        move.w au_dist,d0');
+    a('        andi.l #$FFFF,d0');
+    a('        jsr print_num');
+    a('        rts');
+    /* egy utsáv: fu oldalak, padka, szelvonal, aszfalt (blitter) */
+    a('au_rowbands:');
+    function bandPiece(cellDelta, dy, gw, h, c) {
+      if (cellDelta === null) setv('au_gx', 0);
+      else {
+        a('        move.w au_roff,d0');
+        if (cellDelta) a('        ' + (cellDelta > 0 ? 'addi' : 'subi') +
+          '.w #' + Math.abs(cellDelta) + ',d0');
+        a('        lsl.w #3,d0');
+        a('        move.w d0,au_gx');
+      }
+      movAdd('au_gy', 'au_ry', dy);
+      if (gw === 'grassL') {
+        a('        move.w au_roff,d0');
+        a('        addq.w #2,d0');
+        a('        lsl.w #3,d0');
+        a('        move.w d0,au_gw');
+      } else if (gw === 'grassR') {
+        a('        move.w #320,d0');
+        a('        sub.w au_gx,d0');
+        a('        move.w d0,au_gw');
+      } else setv('au_gw', gw);
+      setv('au_gh', h);
+      if (typeof c === 'number') setv('au_gc', c); else mov('au_gc', c);
+      a('        jsr au_blit');
+    }
+    bandPiece(null, 0, 'grassL', 8, 5);        /* bal fu */
+    bandPiece(11, 0, 'grassR', 8, 5);         /* jobb fu */
+    a('        tst.w au_phase');
+    a('        beq au_rb1');
+    bandPiece(null, 5, 'grassL', 3, 12);       /* vilagos fucsik */
+    bandPiece(11, 5, 'grassR', 3, 12);
+    a('au_rb1:');
+    setv('au_tmp', 4);                         /* padka piros */
+    a('        tst.w au_phase');
+    a('        beq au_rb2');
+    setv('au_tmp', 14);                        /* padka feher */
+    a('au_rb2:');
+    bandPiece(-1, 0, 16, 8, 'au_tmp');         /* bal padka */
+    bandPiece(11, 0, 16, 8, 'au_tmp');         /* jobb padka */
+    bandPiece(0, 0, 16, 8, 14);                /* bal szelvonal */
+    bandPiece(10, 0, 16, 8, 14);               /* jobb szelvonal */
+    bandPiece(1, 0, 80, 8, 15);                /* aszfalt */
+    a('        rts');
+    /* --- altalanos darab-rajzolok au_g* valtozokbol --- */
+    a('au_rect: move.w au_gx,px_x');
+    a('        move.w au_gy,px_y');
+    a('        move.w au_gw,px_w');
+    a('        move.w au_gh,px_h');
+    a('        move.w au_gc,px_col');
+    a('        move.w #0,px_mode');
+    a('        bra rect_px');
+    a('au_drect: move.w au_gx,px_x');
+    a('        move.w au_gy,px_y');
+    a('        move.w au_gw,px_w');
+    a('        move.w au_gh,px_h');
+    a('        move.w au_gc,px_col');
+    a('        move.w au_gc2,px_col2');
+    a('        move.w #1,px_mode');
+    a('        jsr rect_px');
+    a('        move.w #0,px_mode');
+    a('        rts');
+    a('au_trap: move.w au_gx,tr_cx');
+    a('        move.w au_gy,tr_y');
+    a('        move.w au_gh,tr_h');
+    a('        move.w au_gw,tr_wt');
+    a('        move.w au_gw2,tr_wb');
+    a('        move.w au_gc,tr_col');
+    a('        bra trap_px');
+    a('au_disc: move.w au_gx,px_x');
+    a('        move.w au_gy,px_y');
+    a('        move.w au_gw,px_w');
+    a('        move.w au_gc,px_col');
+    a('        bra disc_px');
+    a('au_line: move.w au_gx,ln_x0');
+    a('        move.w au_gy,ln_y0');
+    a('        move.w au_gx2,ln_x1');
+    a('        move.w au_gy2,ln_y1');
+    a('        move.w au_gc,ln_col');
+    a('        bra line_px');
+    a('au_plot: move.w au_gx,d0');
+    a('        move.w au_gy,d1');
+    a('        move.w au_gc,d2');
+    a('        bra plot_px');
+    a('au_blit: tst.w au_gx');
+    a('        bge au_bq1');
+    a('        move.w #0,au_gx');
+    a('au_bq1: tst.w au_gy');
+    a('        bge au_bq2');
+    a('        move.w #0,au_gy');
+    a('au_bq2: cmpi.w #1,au_gw');
+    a('        bge au_bq3');
+    a('        move.w #1,au_gw');
+    a('au_bq3: cmpi.w #1,au_gh');
+    a('        bge au_bq4');
+    a('        move.w #1,au_gh');
+    a('au_bq4: move.w au_gx,d0');
+    a('        lsr.w #3,d0');
+    a('        cmpi.w #39,d0');
+    a('        ble au_bq5');
+    a('        move.w #39,d0');
+    a('au_bq5: move.w d0,bl_x');
+    a('        move.w au_gy,bl_y');
+    a('        move.w au_gw,d0');
+    a('        addi.w #15,d0');
+    a('        lsr.w #4,d0');
+    a('        move.w d0,bl_w');
+    a('        move.w bl_x,d0');
+    a('        add.w bl_w,d0');
+    a('        cmpi.w #40,d0');
+    a('        ble au_bq6');
+    a('        move.w #40,d0');
+    a('        sub.w bl_x,d0');
+    a('        move.w d0,bl_w');
+    a('au_bq6: move.w au_gh,bl_h');
+    a('        move.w au_gc,bl_col');
+    a('        bra blit_rect');
+    /* fa felulnezetbol: arnyek + lombkorona korongok + torzs */
+    a('au_tree:');
+    function discRel(dx, dy, r, c) {
+      movAdd('au_gx', 'au_ocx', dx);
+      movAdd('au_gy', 'au_ocy', dy);
+      setv('au_gw', r); setv('au_gc', c);
+      a('        jsr au_disc');
+    }
+    discRel(4, 4, 10, 0);
+    discRel(0, 0, 10, 5);
+    discRel(-3, -3, 6, 12);
+    discRel(0, 0, 2, 13);
+    function plotRel(dx, dy, c) {
+      movAdd('au_gx', 'au_ocx', dx);
+      movAdd('au_gy', 'au_ocy', dy);
+      setv('au_gc', c);
+      a('        jsr au_plot');
+    }
+    plotRel(-6, 2, 4);
+    plotRel(5, -5, 4);
+    plotRel(2, 7, 4);
+    a('        rts');
+    a('au_bush:');
+    discRel(3, 3, 5, 0);
+    discRel(0, 0, 5, 12);
+    plotRel(3, 1, 11);
+    plotRel(-4, 3, 11);
+    a('        rts');
+    /* akadaly: bojya / barikad / olajfolt (au_robs cella) */
+    a('au_obst: move.w au_robs,d0');
+    a('        lsl.w #3,d0');
+    a('        addq.w #4,d0');
+    a('        move.w d0,au_ocx');
+    movAdd('au_ocy', 'au_ry', 8);      /* talp az utsáv aljan */
+    a('        move.w au_world,d0');
+    a('        andi.w #3,d0');
+    a('        cmpi.w #2,d0');
+    a('        beq au_obbar');
+    a('        cmpi.w #3,d0');
+    a('        beq au_oboil');
+    /* forgalmi bojya */
+    movAdd('au_gx', 'au_ocx', -8);
+    movAdd('au_gy', 'au_ocy', -3);
+    setv('au_gw', 16); setv('au_gh', 3); setv('au_gc', 0);
+    a('        jsr au_rect');          /* arnyek/talp */
+    movAdd('au_gx', 'au_ocx', -8);
+    movAdd('au_gy', 'au_ocy', -3);
+    setv('au_gw', 16); setv('au_gh', 3); setv('au_gc', 4);
+    a('        jsr au_rect');
+    mov('au_gx', 'au_ocx');
+    movAdd('au_gy', 'au_ocy', -15);
+    setv('au_gw', 2); setv('au_gh', 13); setv('au_gw2', 14);
+    setv('au_gc', 8);
+    a('        jsr au_trap');          /* kup */
+    movAdd('au_gx', 'au_ocx', -4);
+    movAdd('au_gy', 'au_ocy', -9);
+    setv('au_gw', 8); setv('au_gh', 3); setv('au_gc', 14);
+    a('        jsr au_rect');          /* feher csik */
+    mov('au_gx', 'au_ocx');
+    movAdd('au_gy', 'au_ocy', -15);
+    setv('au_gw', 2); setv('au_gc', 7);
+    a('        jsr au_disc');          /* csucs */
+    a('        rts');
+    /* barikad csikos tablaval */
+    a('au_obbar:');
+    movAdd('au_gx', 'au_ocx', -11);
+    movAdd('au_gy', 'au_ocy', -8);
+    setv('au_gw', 3); setv('au_gh', 8); setv('au_gc', 15);
+    a('        jsr au_rect');
+    movAdd('au_gx', 'au_ocx', 8);
+    movAdd('au_gy', 'au_ocy', -8);
+    setv('au_gw', 3); setv('au_gh', 8); setv('au_gc', 15);
+    a('        jsr au_rect');
+    movAdd('au_gx', 'au_ocx', -13);
+    movAdd('au_gy', 'au_ocy', -17);
+    setv('au_gw', 26); setv('au_gh', 10); setv('au_gc', 14);
+    a('        jsr au_rect');          /* tabla */
+    for (var bi2 = 0; bi2 < 3; bi2++) {
+      movAdd('au_gx', 'au_ocx', -11 + bi2 * 8);
+      movAdd('au_gy', 'au_ocy', -9);
+      movAdd('au_gx2', 'au_ocx', -7 + bi2 * 8);
+      movAdd('au_gy2', 'au_ocy', -15);
+      setv('au_gc', 4);
+      a('        jsr au_line');        /* piros csik */
+    }
+    mov('au_gx', 'au_ocx');
+    movAdd('au_gy', 'au_ocy', -20);
+    setv('au_gw', 3); setv('au_gc', 8);
+    a('        move.w au_t,d0');
+    a('        andi.w #2,d0');
+    a('        beq au_obb1');
+    setv('au_gc', 4);
+    a('au_obb1: jsr au_disc');         /* villogo lampa */
+    a('        rts');
+    /* olajfolt csillanassal */
+    a('au_oboil:');
+    mov('au_gx', 'au_ocx');
+    movAdd('au_gy', 'au_ocy', -4);
+    setv('au_gw', 8); setv('au_gc', 0);
+    a('        jsr au_disc');
+    movAdd('au_gx', 'au_ocx', -2);
+    movAdd('au_gy', 'au_ocy', -6);
+    setv('au_gw', 5); setv('au_gc', 6);
+    a('        jsr au_disc');
+    movAdd('au_gx', 'au_ocx', -5);
+    movAdd('au_gy', 'au_ocy', -7);
+    movAdd('au_gx2', 'au_ocx', 3);
+    movAdd('au_gy2', 'au_ocy', -3);
+    setv('au_gc', 10);
+    a('        jsr au_line');
+    a('        rts');
+    /* jatekos auto felulnezetbol, reszletesen, sima mozgas */
+    a('au_car:');
+    a('        move.w au_cx,d0');
+    a('        lsl.w #3,d0');
+    a('        addq.w #4,d0');
+    a('        move.w d0,au_tmp');    /* cel x */
+    a('        tst.w au_cxcur');
+    a('        bne au_csm1');
+    a('        move.w au_tmp,au_cxcur');
+    a('au_csm1: move.w au_cxcur,d0');
+    a('        cmp.w au_tmp,d0');
+    a('        beq au_csm4');
+    a('        blt au_csm2');
+    a('        subi.w #4,au_cxcur');
+    a('        move.w au_cxcur,d0');
+    a('        cmp.w au_tmp,d0');
+    a('        bge au_csm4');
+    a('        move.w au_tmp,au_cxcur');
+    a('        bra au_csm4');
+    a('au_csm2: addi.w #4,au_cxcur');
+    a('        move.w au_cxcur,d0');
+    a('        cmp.w au_tmp,d0');
+    a('        ble au_csm4');
+    a('        move.w au_tmp,au_cxcur');
+    a('au_csm4: move.w au_cy,d0');
+    a('        lsl.w #3,d0');
+    a('        addq.w #4,d0');
+    a('        move.w d0,au_tmp');    /* cel y */
+    a('        tst.w au_cycur');
+    a('        bne au_csm5');
+    a('        move.w au_tmp,au_cycur');
+    a('au_csm5: move.w au_cycur,d0');
+    a('        cmp.w au_tmp,d0');
+    a('        beq au_csm8');
+    a('        blt au_csm6');
+    a('        subi.w #4,au_cycur');
+    a('        move.w au_cycur,d0');
+    a('        cmp.w au_tmp,d0');
+    a('        bge au_csm8');
+    a('        move.w au_tmp,au_cycur');
+    a('        bra au_csm8');
+    a('au_csm6: addi.w #4,au_cycur');
+    a('        move.w au_cycur,d0');
+    a('        cmp.w au_tmp,d0');
+    a('        ble au_csm8');
+    a('        move.w au_tmp,au_cycur');
+    a('au_csm8: move.w au_cxcur,au_ocx');
+    a('        move.w au_cycur,au_ocy');
+    a('        move.w #0,au_tmp');    /* kormany-doles */
+    a('        move.w au_in,d0');
+    a('        andi.w #4,d0');
+    a('        beq au_ct1');
+    a('        move.w #-2,au_tmp');
+    a('au_ct1: move.w au_in,d0');
+    a('        andi.w #8,d0');
+    a('        beq au_ct2');
+    a('        move.w #2,au_tmp');
+    a('au_ct2:');
+    function carRect(dx, dy, w, h, c, tilt) {
+      if (tilt) {
+        mov('d0', 'au_ocx');
+        a('        add.w au_tmp,d0');
+        if (dx) a('        ' + (dx > 0 ? 'addi' : 'subi') + '.w #' +
+          Math.abs(dx) + ',d0');
+        mov('au_gx', 'd0');
+      } else movAdd('au_gx', 'au_ocx', dx);
+      movAdd('au_gy', 'au_ocy', dy);
+      setv('au_gw', w); setv('au_gh', h); setv('au_gc', c);
+      a('        jsr au_rect');
+    }
+    function carTrap(dx, dy, h, wt, wb, c) {
+      movAdd('au_gx', 'au_ocx', dx);
+      movAdd('au_gy', 'au_ocy', dy);
+      setv('au_gh', h); setv('au_gw', wt); setv('au_gw2', wb);
+      setv('au_gc', c);
+      a('        jsr au_trap');
+    }
+    /* arnyek */
+    movAdd('au_gx', 'au_ocx', -9);
+    movAdd('au_gy', 'au_ocy', -15);
+    setv('au_gw', 24); setv('au_gh', 34);
+    setv('au_gc', 0);
+    a('        jsr au_blit');
+    /* kerekek */
+    carRect(-14, -13, 5, 9, 15);
+    carRect(9, -13, 5, 9, 15);
+    carRect(-14, 8, 5, 9, 15);
+    carRect(9, 8, 5, 9, 15);
+    /* karosszeria: orr-trapéz, torzs, hat-trapéz */
+    carTrap(0, -18, 8, 12, 24, 4);
+    carRect(-12, -11, 24, 26, 4);
+    carTrap(0, 14, 6, 24, 16, 4);
+    carRect(8, -11, 4, 26, 8);        /* oldalso feny */
+    carRect(-3, -17, 6, 35, 14);      /* verseny csik */
+    /* szelvedo, teto, hatso ablak (kormany-dolessel) */
+    carRect(-9, -9, 18, 7, 10, true);
+    carRect(-9, -2, 18, 12, 4, true);
+    carRect(-3, -2, 6, 12, 14, true);
+    carRect(-8, 10, 16, 5, 10, true);
+    carRect(-14, -8, 4, 3, 15, true); /* tukrok */
+    carRect(10, -8, 4, 3, 15, true);
+    /* spoiler + lampak + kipufogo */
+    carRect(-13, 16, 26, 4, 15);
+    carRect(-10, -17, 5, 3, 7);
+    carRect(5, -17, 5, 3, 7);
+    carRect(-10, 18, 5, 2, 11);
+    carRect(5, 18, 5, 2, 11);
+    carRect(6, 19, 4, 2, 14);
+    a('        rts');
     a('s_dist: dc.b "TAV ",0');
     a('        even');
-    a('au_cx: dc.w 20');
-    a('au_cy: dc.w 26');
-    a('au_in: dc.w 0');
-    a('au_t: dc.w 0');
     a('au_pace: dc.w ' + Math.max(1, pace(P.speed, 9)));
-    a('au_dist: dc.w 0');
-    a('au_i: dc.w 0');
-    a('au_j: dc.w 0');
-    a('au_roff: dc.w 14');
-    a('au_robs: dc.w -1');
+    ['cx','cy','in','t','dist','i','j','roff','robs','soff','ry','world',
+     'hash','gx','gy','gw','gh','gc','gc2','gw2','gx2','gy2','cxcur',
+     'cycur','ocx','ocy','phase','tmp','tmp2']
+      .forEach(function (v) { a('au_' + v + ': dc.w 0'); });
     a('au_off: ds.w 27');
     a('au_obs: ds.w 27');
     return buildGame(P, 'Autos szimulator gorgo uttal',
@@ -129613,6 +130468,7 @@ dbLines(buf, 20));
     else if (/SHOT|SORET/.test(wname)) wmode = 1;
     var dmg = [1, 2, 3][wmode];
     var range = [5, 3, 6][wmode];
+    var wtxt = ['PISZTOLY', 'SORETES', 'LEZER'][wmode];
     /* cel: szam = ennyi idegen legyozese; "exit" = kijarat;
        alapertelmezes: minden idegen */
     var goalExit = typeof o.goal === 'string' && /EXIT|KIJARAT/.test(cleanText(o.goal, '', 12));
@@ -129657,6 +130513,100 @@ dbLines(buf, 20));
       a('        moveq #' + c + ',d3');
       a('        jsr print_at');
     }
+    /* --- pixel segedek (v9.4.28): konstans vagy valtozo operandus --- */
+    var uid = 0;
+    function op(v) { return typeof v === 'number' ? '#' + v : v; }
+    function mov(dst, src) { a('        move.w ' + op(src) + ',' + dst); }
+    function rectPx(x, y, w, h, c, mode, c2) {
+      mov('fp_frx', x); mov('fp_fry', y); mov('fp_frw', w); mov('fp_frh', h);
+      mov('fp_frcol', c);
+      if (mode) { mov('fp_frcol2', c2); mov('fp_frmode', 1); } else mov('fp_frmode', 0);
+      a('        jsr fp_frect');
+    }
+    function hlinePx(x, y, w, c, mode, c2) {
+      mov('fp_frx', x); mov('fp_fry', y); mov('fp_frw', w); mov('fp_frh', 1);
+      mov('fp_frcol', c);
+      if (mode) { mov('fp_frcol2', c2); mov('fp_frmode', 1); } else mov('fp_frmode', 0);
+      a('        jsr fp_frect');
+    }
+    function linePx(x0, y0, x1, y1, c) {
+      mov('ln_x0', x0); mov('ln_y0', y0); mov('ln_x1', x1); mov('ln_y1', y1);
+      mov('ln_col', c);
+      a('        jsr line_px');
+    }
+    function trapPx(cx, y, h, wt, wb, c, mode, c2) {
+      mov('tr_cx', cx); mov('tr_y', y); mov('tr_h', h);
+      mov('tr_wt', wt); mov('tr_wb', wb); mov('tr_col', c);
+      if (mode) { mov('px_col2', c2); a('        jsr fp_ftrapd'); }
+      else a('        jsr fp_ftrap');
+    }
+    function discPx(cx, cy, r, c) {
+      mov('fp_frx', cx); mov('fp_fry', cy); mov('fp_frw', r); mov('fp_frcol', c);
+      a('        jsr fp_fdisc');
+    }
+    function plotPx(x, y, c) {
+      a('        move.w ' + op(x) + ',d0');
+      a('        move.w ' + op(y) + ',d1');
+      a('        move.w ' + op(c) + ',d2');
+      a('        jsr plot_px');
+    }
+    function vlinePx(x, y, h, c) {
+      mov('fp_vlx', x); mov('fp_vly', y); mov('fp_vlh', h); mov('fp_vlcol', c);
+      a('        jsr fp_vline');
+    }
+    /* blitter teglalap pixelben (x 8-ra, w 16-ra igazitott konstans) */
+    function blitPx(x, y, w, h, c) {
+      mov('bl_x', x / 8); mov('bl_y', y); mov('bl_w', w / 16);
+      mov('bl_h', h); mov('bl_col', c);
+      a('        jsr blit_rect');
+    }
+    /* enyhe lejto vonal lepcsos hline-okkal (olcsobb, mint plotonkent) */
+    function steppedLine(x0, y0, x1, y1, c, seg) {
+      seg = seg || 4;
+      if (x0 > x1) { var tx = x0; x0 = x1; x1 = tx; var ty = y0; y0 = y1; y1 = ty; }
+      for (var s = 0; s < seg; s++) {
+        var xs = Math.round(x0 + (x1 - x0) * s / seg);
+        var xe = Math.round(x0 + (x1 - x0) * (s + 1) / seg);
+        var ys = Math.round(y0 + (y1 - y0) * (s + 0.5) / seg);
+        hlinePx(xs, ys, Math.max(1, xe - xs + 1), c);
+      }
+    }
+    function setV(dst, src, add) {
+      a('        move.w ' + op(src) + ',d0');
+      if (add > 0) a('        addi.w #' + add + ',d0');
+      if (add < 0) a('        subi.w #' + (-add) + ',d0');
+      a('        move.w d0,' + dst);
+    }
+    /* dst = base + (src*num>>shift) + add, sub=true eseten kivonva */
+    function fracV(dst, src, num, shift, base, add, sub) {
+      a('        move.w ' + src + ',d0');
+      if (num !== 1) a('        muls #' + num + ',d0');
+      if (shift) a('        asr.w #' + shift + ',d0');
+      if (sub) a('        neg.w d0');
+      if (base) a('        add.w ' + base + ',d0');
+      if (add > 0) a('        addi.w #' + add + ',d0');
+      if (add < 0) a('        subi.w #' + (-add) + ',d0');
+      a('        move.w d0,' + dst);
+    }
+    /* dst = center - width/2 */
+    function centerX(dst, center, widthVar) {
+      a('        move.w ' + center + ',d0');
+      a('        move.w ' + widthVar + ',d1');
+      a('        lsr.w #1,d1');
+      a('        sub.w d1,d0');
+      a('        move.w d0,' + dst);
+    }
+    /* haromszog fel panel: dir 0 = bal elhez, 1 = jobb elhez igazitva */
+    function triPx(xEdge, y, h, w0, w1, c, dir, mode, c2) {
+      mov('fp_tx0', xEdge); mov('fp_ty0', y); mov('fp_th', h);
+      mov('fp_tw0', w0); mov('fp_tw1', w1); mov('fp_tcol', c);
+      mov('fp_tdir', dir); mov('fp_tmode', mode ? 1 : 0);
+      if (mode) mov('fp_tcol2', c2);
+      a('        jsr fp_tri');
+    }
+    /* folyoso-keretek pixelben: x,y,w,h (kozeppont 160,128) */
+    var FR = [[0, 16, 320, 224], [32, 40, 256, 176], [64, 64, 192, 128],
+              [96, 80, 128, 96], [112, 92, 96, 72], [128, 100, 64, 56]];
     a('game_start:');
     a('        move.w #1,timer_on');
     a('        jsr fp_setup');
@@ -130125,32 +131075,678 @@ dbLines(buf, 20));
     a('        rts');
     a('fp_amno: moveq #0,d0');
     a('        rts');
-    /* ---------- rajzolas ---------- */
+    /* ---------- rajzolas (v9.4.28: texturazott folyoso) ---------- */
+    function drawCeiling() {
+      blitPx(0, 16, 320, 112, 15);
+      /* hossziranyu gerendak a vanising point fele */
+      steppedLine(24, 16, 132, 100, 6, 3);
+      steppedLine(296, 16, 188, 100, 6, 3);
+      steppedLine(88, 16, 148, 100, 10, 3);
+      steppedLine(232, 16, 172, 100, 10, 3);
+      vlinePx(159, 16, 84, 6);
+      vlinePx(161, 16, 84, 6);
+      /* keresztgerendak a kereteknel */
+      for (var i = 1; i < 6; i++) {
+        blitPx(FR[i][0], FR[i][1] - 1, FR[i][2], 2, 6);
+        if (i <= 2) blitPx(FR[i][0], FR[i][1] + 1, FR[i][2], 1, 10);
+      }
+      /* lampasor: haz + feny + mag, melyseggel zsugorodva (blitter) */
+      var lampW = [144, 112, 96, 64, 48];
+      for (var j = 0; j < 5; j++) {
+        var sy = FR[j][1], sh = FR[j + 1][1] - FR[j][1];
+        var hh = Math.max(4, sh - 10), hy = sy + 5, hw = lampW[j];
+        blitPx(160 - hw / 2, hy, hw, hh, 6);
+        if (hh > 5) blitPx(160 - (hw - 32) / 2, hy + 2, hw - 32, hh - 4, 7);
+        if (hh > 8) blitPx(160 - (hw - 64) / 2, hy + 4, hw - 64, hh - 8, 14);
+        if (j === 0) rectPx(160 - hw / 2 + 8, hy + hh, hw - 16, 2, 7, 1, 15);
+      }
+      /* szellozoracsok ketoldalt elol */
+      [44, 244].forEach(function (vx) {
+        hlinePx(vx, 22, 32, 6); hlinePx(vx, 26, 32, 10);
+        hlinePx(vx, 30, 32, 6);
+      });
+      /* kabel a lampatol a falhoz */
+      steppedLine(72, 24, 8, 34, 10, 3);
+      steppedLine(248, 24, 312, 34, 10, 3);
+    }
+    function drawFloor() {
+      blitPx(0, 128, 320, 112, 13);
+      var walkW = [192, 160, 128, 96, 64];
+      var sideW = [96, 80, 64, 48, 32];
+      for (var i = 0; i < 5; i++) {
+        var yTop = FR[i + 1][1] + FR[i + 1][3];
+        var yBot = FR[i][1] + FR[i][3];
+        var sh = yBot - yTop;
+        /* oldalso csempek valtakozva */
+        if (i % 2 === 0 && i > 0) {
+          blitPx(0, yTop, sideW[i], sh, 8);
+          blitPx(320 - sideW[i], yTop, sideW[i], sh, 8);
+        }
+        /* kozponti jarda savonkent (lepcsos perspektiva) */
+        blitPx(160 - walkW[i] / 2, yTop, walkW[i], sh, 15);
+        /* veszelyjelzes a jarda szelein */
+        if (i % 2 === 0) {
+          blitPx(160 - walkW[i] / 2 - 16, yBot - Math.min(8, sh), 16, Math.min(8, sh), 7);
+          blitPx(160 + walkW[i] / 2, yBot - Math.min(8, sh), 16, Math.min(8, sh), 7);
+        }
+      }
+      /* csempe fugak: kereszt es hosszirany */
+      for (var j = 1; j < 6; j++) {
+        blitPx(FR[j][0], FR[j][1] + FR[j][3] - 1, FR[j][2], 2, 15);
+        if (j <= 2) blitPx(FR[j][0], FR[j][1] + FR[j][3] + 1, FR[j][2], 1, 8);
+      }
+      vlinePx(159, 156, 84, 6);
+      vlinePx(161, 156, 84, 6);
+      steppedLine(24, 240, 132, 156, 15, 3);
+      steppedLine(296, 240, 188, 156, 15, 3);
+      steppedLine(88, 240, 148, 156, 8, 3);
+      steppedLine(232, 240, 172, 156, 8, 3);
+      /* padlofenyek es lampafeny tukrozodes */
+      rectPx(54, 212, 4, 3, 10); rectPx(262, 212, 4, 3, 10);
+      rectPx(86, 188, 4, 3, 10); rectPx(230, 188, 4, 3, 10);
+      rectPx(120, 218, 80, 4, 7, 1, 13);
+      /* lefolyo racs elol kozepen */
+      rectPx(144, 228, 32, 7, 15);
+      [148, 156, 164, 172].forEach(function (gx) { rectPx(gx, 228, 2, 7, 10); });
+    }
+    function drawPanel(i, side) {
+      var f = FR[i], n = FR[i + 1];
+      var x0 = side ? 320 - n[0] : f[0];
+      var x1 = side ? 320 - f[0] : n[0];
+      var w = x1 - x0;
+      var yTO = f[1], yTI = n[1], yBI = n[1] + n[3], yBO = f[1] + f[3];
+      var ih = n[3];
+      var openVar = side ? 'fp_ropen' : 'fp_lopen';
+      var base = side ? 15 : 6;
+      var hi = side ? 6 : 10;
+      var seam = side ? 6 : 15;
+      var accent = side ? 8 : 10;
+      var id = uid++;
+      a('        tst.w ' + openVar);
+      a('        bne fp_popen' + id);
+      /* --- tomor oldalfal: paneltextura --- */
+      blitPx(x0, yTI, w, ih, base);
+      var bandH = Math.max(4, ih >> 3);
+      blitPx(x0, yTI, w, Math.max(3, ih >> 4), hi);
+      blitPx(x0, yBI - bandH, w, bandH, side ? 13 : 15);
+      triPx(side ? x1 : x0, yTO, yTI - yTO, 1, w, base, side);
+      triPx(side ? x1 : x0, yBI, yBO - yBI, w, 1, side ? 13 : 15, side);
+      if (i <= 1) {
+        rectPx(x0, yTI + Math.max(3, ih >> 4), w, 3, base, 1, hi);
+        rectPx(x0, yBI - bandH - 3, w, 3, base, 1, 15);
+      }
+      /* vizszintes fugak perspektiva lejtoessel */
+      [0.33, 0.66].forEach(function (fr) {
+        var yO = Math.round(f[1] + fr * f[3]);
+        var yI = Math.round(n[1] + fr * n[3]);
+        if (side) steppedLine(x0, yI, x1, yO, seam, 2);
+        else steppedLine(x0, yO, x1, yI, seam, 2);
+        if (i === 0) {
+          if (side) steppedLine(x0, yI + 1, x1, yO + 1, hi, 2);
+          else steppedLine(x0, yO + 1, x1, yI + 1, hi, 2);
+        }
+      });
+      /* fuggoleges fuga kozepen + belso el keret */
+      if (i <= 2) {
+        var xm = Math.round((x0 + x1) / 2);
+        vlinePx(xm, Math.round((yTO + yTI) / 2),
+          Math.round((yBO + yBI) / 2) - Math.round((yTO + yTI) / 2), seam);
+      }
+      vlinePx(side ? x0 + 1 : x1 - 2, yTI, ih, accent);
+      /* cso a fal tetejen */
+      if (i <= 2) {
+        if (side) steppedLine(x0, yTI + 7, x1, yTO + 7, 10, 2);
+        else steppedLine(x0, yTO + 7, x1, yTI + 7, 10, 2);
+      }
+      /* szellozo betet */
+      if (i <= 3) {
+        var vx = x0 + (w >= 32 ? 6 : 3), vw = w - (w >= 32 ? 12 : 6);
+        var vy = Math.round(yTI + ih * 0.34), vh = Math.round(ih * 0.16);
+        hlinePx(vx, vy, vw, seam); hlinePx(vx, vy + vh, vw, seam);
+        for (var s = 1; s <= 2; s++)
+          hlinePx(vx + 2, vy + Math.round(vh * s / 3), vw - 4, side ? 10 : 15);
+      }
+      /* fali lampa minden masodik melysegben */
+      if (i % 2 === 0) {
+        var cxm = Math.round((x0 + x1) / 2), ly = Math.round(yTI + ih * 0.15);
+        discPx(cxm, ly, i < 2 ? 4 : 3, 8);
+        plotPx(cxm, ly, 7);
+        plotPx(cxm - 1, ly - 1, 14);
+        hlinePx(cxm - 4, ly - (i < 2 ? 7 : 5), 9, 15);
+      }
+      /* veszelycsik es szegecsek alul / belso elen */
+      for (var k = 0; k < 3; k++)
+        rectPx(x0 + 3 + Math.round(k * w / 3), yBI - 8 - k * 2, 6, 3, 7);
+      for (var r = 1; r <= 4; r++)
+        plotPx(side ? x0 + 4 : x1 - 5, Math.round(yTI + ih * r / 5), 14);
+      a('        bra fp_pdone' + id);
+      /* --- nyilas: sotet melyseg belso alaguttal --- */
+      a('fp_popen' + id + ':');
+      blitPx(x0, yTI, w, ih, 15);
+      triPx(side ? x1 : x0, yTO, yTI - yTO, 1, w, 15, side);
+      triPx(side ? x1 : x0, yBI, yBO - yBI, w, 1, 13, side);
+      var inset = w >= 32 ? 8 : 4;
+      var ix = x0 + inset, iw = w - 2 * inset;
+      var iy = Math.round(yTI + ih * 0.12), ihh = Math.round(ih * 0.76);
+      if (iw >= 16) blitPx(ix, iy, iw, ihh, 6);
+      else rectPx(ix, iy, iw, ihh, 6);
+      rectPx(ix + Math.round(iw / 4), iy + Math.round(ihh * 0.16),
+        Math.max(2, Math.round(iw / 2)), Math.round(ihh * 0.62), 15);
+      rectPx(ix + Math.round(iw / 4), iy + Math.round(ihh * 0.16),
+        Math.max(2, Math.round(iw / 2)), 4, 15, 1, 6);
+      /* tavoli feny es padlosav a nyilasban */
+      discPx(Math.round((x0 + x1) / 2), iy + Math.round(ihh * 0.34),
+        i < 2 ? 6 : 4, 10);
+      discPx(Math.round((x0 + x1) / 2), iy + Math.round(ihh * 0.34),
+        i < 2 ? 3 : 2, 14);
+      rectPx(ix, iy + ihh - 6, iw, 6, 13);
+      rectPx(ix, iy + ihh - 10, iw, 4, 7, 1, 15);
+      /* befelé vezeto elek */
+      steppedLine(x0, yTI, ix, iy, 10, 2);
+      steppedLine(x1, yTI, ix + iw, iy, 10, 2);
+      steppedLine(x0, yBI, ix, iy + ihh, 8, 2);
+      steppedLine(x1, yBI, ix + iw, iy + ihh, 8, 2);
+      vlinePx(x0 + 1, yTI, ih, 8);
+      vlinePx(x1 - 2, yTI, ih, 8);
+      hlinePx(x0, yTI, w, 8);
+      rectPx(Math.round((x0 + x1) / 2) - 4, yTI + 4, 8, 3, 7);
+      a('fp_pdone' + id + ':');
+    }
+    function drawBackwall(d) {
+      var f = FR[d], x = f[0], y = f[1], w = f[2], h = f[3];
+      var id = uid++;
+      if (d === 5) {
+        /* tavoli sotet alagutvege, ha a fal meg messzebb van */
+        a('        cmpi.w #6,fp_dist');
+        a('        blt fp_bwnorm' + id);
+        blitPx(x, y, w, h, 15);
+        rectPx(x + 10, y + 8, w - 20, h - 16, 6, 1, 15);
+        discPx(160, y + Math.round(h * 0.42), 5, 10);
+        discPx(160, y + Math.round(h * 0.42), 2, 14);
+        hlinePx(x, y, w, 10); hlinePx(x, y + h - 1, w, 8);
+        vlinePx(x, y, h, 10); vlinePx(x + w - 1, y, h, 10);
+        a('        bra fp_bwdone' + id);
+        a('fp_bwnorm' + id + ':');
+      }
+      blitPx(x, y, w, h, d >= 4 ? 15 : 6);
+      var topH = Math.max(4, h >> 3), botH = Math.max(4, Math.round(h / 10));
+      blitPx(x, y, w, topH, 15);
+      blitPx(x, y + h - botH, w, botH, 13);
+      if (d <= 3) rectPx(x, y + topH, w, 4, 6, 1, 15);
+      /* panelracs */
+      vlinePx(x + Math.round(w / 8), y + topH, h - topH - botH, 15);
+      vlinePx(x + Math.round(7 * w / 8), y + topH, h - topH - botH, 15);
+      blitPx(x, y + Math.round(h / 4), w, 2, 15);
+      blitPx(x, y + Math.round(3 * h / 4), w, 2, 15);
+      /* csovek a szeleken */
+      vlinePx(x + 3, y, h, 10);
+      vlinePx(x + w - 4, y, h, 10);
+      /* szellozok az ajto ket oldalan */
+      if (d <= 4) {
+        [x + Math.round(w / 16), x + w - Math.round(w / 16) - Math.round(w / 8)]
+          .forEach(function (vx) {
+            var vw = Math.round(w / 8), vy = y + Math.round(h * 0.32);
+            var vh = Math.round(h * 0.26);
+            rectPx(vx, vy, vw, vh, 15);
+            for (var s = 1; s <= 4; s++)
+              hlinePx(vx + 2, vy + Math.round(vh * s / 5), vw - 4, 10);
+            hlinePx(vx, vy, vw, 8);
+          });
+      }
+      /* ajto kozepen */
+      var dw = w / 2, dh = Math.round(h * 0.75);
+      var dx = 160 - dw / 2, dy = y + h - dh;
+      rectPx(dx - 3, dy - 4, dw + 6, 4, 8);
+      vlinePx(dx - 3, dy - 4, dh + 4, 8);
+      vlinePx(dx + dw + 2, dy - 4, dh + 4, 8);
+      a('        tst.w fp_exitflag');
+      a('        bne fp_bwexit' + id);
+      blitPx(dx, dy, dw, dh, 15);
+      a('        bra fp_bwdoor' + id);
+      a('fp_bwexit' + id + ':');
+      blitPx(dx, dy, dw, dh, 5);
+      a('fp_bwdoor' + id + ':');
+      /* ajtolapok, ablakres, kilincsek */
+      vlinePx(160, dy, dh, 14);
+      vlinePx(dx + Math.round(dw / 4), dy, dh, 6);
+      vlinePx(dx + Math.round(3 * dw / 4), dy, dh, 6);
+      blitPx(dx, dy + Math.round(dh / 3), dw, 2, 6);
+      blitPx(dx, dy + Math.round(2 * dh / 3), dw, 2, 6);
+      rectPx(160 - Math.round(dw / 4), dy + Math.round(dh * 0.12),
+        Math.round(dw / 2), Math.max(3, Math.round(dh / 14)), 10);
+      rectPx(160 - Math.round(dw / 6), dy + Math.round(dh * 0.12) + 1,
+        Math.round(dw / 3), Math.max(1, Math.round(dh / 14) - 2), 14);
+      discPx(160 - Math.max(4, Math.round(dw / 10)), dy + Math.round(dh * 0.52),
+        Math.max(2, Math.round(dw / 28)), 7);
+      discPx(160 + Math.max(4, Math.round(dw / 10)), dy + Math.round(dh * 0.52),
+        Math.max(2, Math.round(dw / 28)), 7);
+      for (var k = 0; k < 6; k += 2)
+        rectPx(dx + 4 + Math.round(k * dw / 6), dy + dh - 8,
+          Math.max(3, Math.round(dw / 12)), 5, 7);
+      plotPx(dx + 3, dy + 3, 14); plotPx(dx + dw - 4, dy + 3, 14);
+      plotPx(dx + 3, dy + dh - 4, 14); plotPx(dx + dw - 4, dy + dh - 4, 14);
+      /* jelzolampa / tabla az ajto folott */
+      a('        tst.w fp_exitflag');
+      a('        bne fp_bwsign' + id);
+      rectPx(160 - Math.round(dw / 4), y + topH + 4, Math.round(dw / 2),
+        Math.max(4, Math.round(h / 16)), 8);
+      a('        bra fp_bwsign2' + id);
+      a('fp_bwsign' + id + ':');
+      rectPx(160 - Math.round(dw / 4), y + topH + 4, Math.round(dw / 2),
+        Math.max(4, Math.round(h / 16)), 5);
+      txt('fp_s_exit', 17, Math.round(y / 8) + 2, 14);
+      a('fp_bwsign2' + id + ':');
+      discPx(160, y + topH + 4 + Math.round(h / 32), Math.max(2, Math.round(h / 40)), 4);
+      /* vezerlopanel jobb oldalt */
+      if (d <= 3) {
+        var px2 = x + w - Math.round(w / 8) - Math.round(w / 16);
+        var py2 = y + Math.round(h * 0.64), pw2 = Math.round(w / 8);
+        var ph2 = Math.round(h * 0.2);
+        rectPx(px2, py2, pw2, ph2, 15);
+        hlinePx(px2, py2, pw2, 10);
+        discPx(px2 + Math.round(pw2 / 4), py2 + Math.round(ph2 / 3), 2, 4);
+        discPx(px2 + Math.round(pw2 / 2), py2 + Math.round(ph2 / 3), 2, 5);
+        discPx(px2 + Math.round(3 * pw2 / 4), py2 + Math.round(ph2 / 3), 2, 7);
+        for (var b = 0; b < 4; b++)
+          plotPx(px2 + 4 + b * Math.round(pw2 / 5), py2 + Math.round(2 * ph2 / 3), 14);
+      }
+      if (d === 5) a('fp_bwdone' + id + ':');
+    }
+    /* idegen pont segedek: x = acx +- awd*num>>shift, y = atop + aht*num>>shift */
+    function alienPt(xVar, yVar, xNum, xShift, xSub, yNum, yShift) {
+      fracV(xVar, 'fp_awd', xNum, xShift, 'fp_acx', 0, xSub);
+      fracV(yVar, 'fp_aht', yNum, yShift, 'fp_atop', 0, false);
+    }
+    function alienLine(x1n, x1s, x1sub, y1n, y1s, x2n, x2s, x2sub, y2n, y2s, c, thick) {
+      var offs = thick ? [-2, 0, 2] : [0];
+      offs.forEach(function (off) {
+        alienPt('fp_gx', 'fp_gy', x1n, x1s, x1sub, y1n, y1s);
+        if (off) setV('fp_gy', 'fp_gy', off);
+        alienPt('fp_gx2', 'fp_gy2', x2n, x2s, x2sub, y2n, y2s);
+        if (off) setV('fp_gy2', 'fp_gy2', off);
+        linePx('fp_gx', 'fp_gy', 'fp_gx2', 'fp_gy2', c);
+      });
+    }
+    function drawAlienBody() {
+      /* arnyek a padlon */
+      fracV('fp_gw', 'fp_awd', 5, 2, null, 0, false);
+      fracV('fp_gh', 'fp_aht', 1, 4, null, 4, false);
+      setV('fp_gy', 'fp_afeet', -4);
+      trapPx('fp_acx', 'fp_gy', 'fp_gh', 'fp_awd', 'fp_gw', 15, 1, 13);
+      /* farok balra */
+      alienLine(1, 1, true, 10, 4, 7, 3, true, 12, 4, 3, false);
+      alienLine(7, 3, true, 12, 4, 3, 2, true, 15, 4, 3, false);
+      alienLine(7, 3, true, 12, 4, 3, 2, true, 14, 4, 12, false);
+      /* labak */
+      [-1, 1].forEach(function (sgn) {
+        fracV('fp_gx', 'fp_awd', 1, 2, 'fp_acx', 0, sgn < 0);
+        fracV('fp_gy', 'fp_aht', 11, 4, 'fp_atop', 0, false);
+        fracV('fp_gh', 'fp_aht', 5, 4, null, 0, false);
+        fracV('fp_gw', 'fp_awd', 1, 2, null, 0, false);
+        fracV('fp_gw2', 'fp_awd', 1, 3, null, 2, false);
+        trapPx('fp_gx', 'fp_gy', 'fp_gh', 'fp_gw', 'fp_gw2', 5);
+        /* karmok */
+        for (var k = -1; k <= 1; k++) {
+          fracV('fp_gx2', 'fp_awd', 1, 2, 'fp_acx', k * 3, sgn < 0);
+          setV('fp_gy', 'fp_afeet', -2);
+          setV('fp_gy2', 'fp_afeet', 2);
+          fracV('fp_gx', 'fp_awd', 1, 2, 'fp_acx', 0, sgn < 0);
+          linePx('fp_gx', 'fp_gy', 'fp_gx2', 'fp_gy2', 14);
+        }
+      });
+      /* karok karmokkal (test mogott indulnak) */
+      [-1, 1].forEach(function (sgn) {
+        var sub = sgn < 0;
+        alienLine(3, 3, sub, 6, 4, 3, 2, sub, 9, 4, 5, true);
+        alienLine(3, 2, sub, 9, 4, 5, 3, sub, 12, 4, 5, true);
+        alienLine(3, 2, sub, 9, 4, 5, 3, sub, 11, 4, 12, false);
+        for (var k = -1; k <= 1; k++) {
+          alienPt('fp_gx', 'fp_gy', 5, 3, sub, 12, 4);
+          alienPt('fp_gx2', 'fp_gy2', 5, 3, sub, 14, 4);
+          setV('fp_gx2', 'fp_gx2', sgn * k * 4);
+          linePx('fp_gx', 'fp_gy', 'fp_gx2', 'fp_gy2', 14);
+        }
+      });
+      /* test trapezzal, feny es arnyek savokkal */
+      fracV('fp_gy', 'fp_aht', 1, 2, 'fp_atop', 0, false);
+      setV('fp_gy', 'fp_gy', 0);
+      fracV('fp_gy', 'fp_aht', 7, 5, 'fp_atop', 0, false);
+      fracV('fp_gh', 'fp_aht', 17, 5, null, 0, false);
+      fracV('fp_gw', 'fp_awd', 5, 3, null, 0, false);
+      fracV('fp_gw2', 'fp_awd', 15, 4, null, 0, false);
+      trapPx('fp_acx', 'fp_gy', 'fp_gh', 'fp_gw', 'fp_gw2', 5);
+      alienLine(1, 3, true, 8, 4, 3, 3, true, 12, 4, 12, true);
+      alienLine(1, 2, false, 8, 4, 7, 4, false, 12, 4, 15, true);
+      /* has */
+      fracV('fp_gy', 'fp_aht', 3, 3, 'fp_atop', 0, false);
+      fracV('fp_gh', 'fp_aht', 5, 4, null, 0, false);
+      fracV('fp_gw', 'fp_awd', 1, 3, null, 0, false);
+      fracV('fp_gw2', 'fp_awd', 1, 1, null, 0, false);
+      trapPx('fp_acx', 'fp_gy', 'fp_gh', 'fp_gw', 'fp_gw2', 12, 1, 5);
+      /* has szelvenyek es bordak */
+      [10, 12, 14].forEach(function (yn) {
+        fracV('fp_gy', 'fp_aht', yn, 4, 'fp_atop', 0, false);
+        fracV('fp_gw', 'fp_awd', yn, 5, null, 0, false);
+        centerX('fp_gx', 'fp_acx', 'fp_gw');
+        hlinePx('fp_gx', 'fp_gy', 'fp_gw', 3);
+      });
+      alienLine(0, 0, false, 8, 4, 3, 3, true, 10, 4, 3, false);
+      alienLine(0, 0, false, 8, 4, 3, 3, false, 10, 4, 3, false);
+      /* test korvonal */
+      alienLine(5, 4, true, 7, 5, 15, 5, true, 12, 4, 15, false);
+      alienLine(5, 4, false, 7, 5, 15, 5, false, 12, 4, 15, false);
+      /* hat tuskeek */
+      [-1, 0, 1].forEach(function (k) {
+        fracV('fp_gx', 'fp_awd', Math.abs(k), 2, 'fp_acx', 0, k < 0);
+        fracV('fp_gy', 'fp_aht', 3, 4, 'fp_atop', 0, false);
+        fracV('fp_gh', 'fp_aht', 1, 3, null, 0, false);
+        fracV('fp_gw', 'fp_awd', 1, 3, null, 2, false);
+        trapPx('fp_gx', 'fp_gy', 'fp_gh', 1, 'fp_gw', 12);
+      });
+      /* fej: koponya + allkapocs */
+      fracV('fp_gh', 'fp_aht', 1, 2, null, 0, false);
+      fracV('fp_gw', 'fp_awd', 1, 1, null, 0, false);
+      fracV('fp_gw2', 'fp_awd', 11, 4, null, 0, false);
+      trapPx('fp_acx', 'fp_atop', 'fp_gh', 'fp_gw', 'fp_gw2', 12);
+      alienLine(1, 3, true, 1, 4, 1, 2, true, 3, 4, 5, true);
+      fracV('fp_gy', 'fp_aht', 3, 4, 'fp_atop', 0, false);
+      fracV('fp_gh', 'fp_aht', 1, 3, null, 0, false);
+      fracV('fp_gw', 'fp_awd', 11, 4, null, 0, false);
+      fracV('fp_gw2', 'fp_awd', 1, 1, null, 0, false);
+      trapPx('fp_acx', 'fp_gy', 'fp_gh', 'fp_gw', 'fp_gw2', 5);
+      /* fej tuske es szarvak */
+      fracV('fp_gy', 'fp_aht', 1, 4, 'fp_atop', 0, true);
+      fracV('fp_gh', 'fp_aht', 1, 3, null, 2, false);
+      fracV('fp_gw', 'fp_awd', 1, 3, null, 2, false);
+      trapPx('fp_acx', 'fp_gy', 'fp_gh', 1, 'fp_gw', 14);
+      alienLine(1, 2, true, 2, 4, 3, 2, true, 0, 4, 14, false);
+      alienLine(1, 2, false, 2, 4, 3, 2, false, 0, 4, 14, false);
+      /* szemoldok, izzo szemek */
+      alienLine(1, 3, true, 2, 4, 0, 0, false, 3, 4, 15, false);
+      alienLine(1, 3, false, 2, 4, 0, 0, false, 3, 4, 15, false);
+      [-1, 1].forEach(function (sgn) {
+        alienPt('fp_gx', 'fp_gy', 1, 3, sgn < 0, 3, 4);
+        fracV('fp_gr', 'fp_awd', 1, 4, null, 2, false);
+        discPx('fp_gx', 'fp_gy', 'fp_gr', 8);
+        fracV('fp_gr', 'fp_awd', 1, 4, null, 0, false);
+        discPx('fp_gx', 'fp_gy', 'fp_gr', 4);
+        plotPx('fp_gx', 'fp_gy', 7);
+        setV('fp_gx', 'fp_gx', -1);
+        setV('fp_gy', 'fp_gy', -1);
+        plotPx('fp_gx', 'fp_gy', 14);
+      });
+      /* orrlyukak, szaj, fogak */
+      alienPt('fp_gx', 'fp_gy', 1, 4, true, 7, 5);
+      plotPx('fp_gx', 'fp_gy', 15);
+      alienPt('fp_gx', 'fp_gy', 1, 4, false, 7, 5);
+      plotPx('fp_gx', 'fp_gy', 15);
+      fracV('fp_gy', 'fp_aht', 4, 4, 'fp_atop', 0, false);
+      fracV('fp_gw', 'fp_awd', 1, 1, null, 0, false);
+      centerX('fp_gx', 'fp_acx', 'fp_gw');
+      fracV('fp_gh', 'fp_aht', 1, 4, null, 0, false);
+      rectPx('fp_gx', 'fp_gy', 'fp_gw', 'fp_gh', 15);
+      a('        cmpi.w #5,fp_fwd');
+      a('        bge fp_alien_wound');
+      for (var k = -2; k <= 2; k++) {
+        fracV('fp_gx', 'fp_awd', Math.abs(k), 3, 'fp_acx', 0, k < 0);
+        fracV('fp_gy', 'fp_aht', 4, 4, 'fp_atop', 0, false);
+        setV('fp_gx2', 'fp_gx', k);
+        fracV('fp_gy2', 'fp_aht', 5, 4, 'fp_atop', 0, false);
+        linePx('fp_gx', 'fp_gy', 'fp_gx2', 'fp_gy2', 14);
+        if (k < 2) {
+          fracV('fp_gx', 'fp_awd', Math.abs(2 * k + 1), 4, 'fp_acx', 0, k < 0);
+          fracV('fp_gy', 'fp_aht', 5, 4, 'fp_atop', 0, false);
+          setV('fp_gx2', 'fp_gx', 0);
+          fracV('fp_gy2', 'fp_aht', 9, 5, 'fp_atop', 0, false);
+          linePx('fp_gx', 'fp_gy', 'fp_gx2', 'fp_gy2', 14);
+        }
+      }
+      /* seb, ha mar csak 1 eletereje van */
+      a('fp_alien_wound: cmpi.w #1,fp_ahpc');
+      a('        bgt fp_alien_done');
+      alienLine(1, 4, true, 8, 4, 1, 4, false, 11, 4, 4, false);
+      alienLine(1, 4, false, 8, 4, 1, 3, true, 11, 4, 4, false);
+      discPx('fp_acx', 'fp_gy', 3, 4);
+      a('fp_alien_done:');
+    }
+    function drawPickupBody() {
+      /* arnyek */
+      fracV('fp_gw', 'fp_pwd', 5, 2, null, 0, false);
+      setV('fp_gy', 'fp_pfeet', -3);
+      trapPx(160, 'fp_gy', 6, 'fp_pwd', 'fp_gw', 15, 1, 13);
+      a('        cmpi.w #43,fp_ch');
+      a('        beq fp_pk_heal');
+      /* --- loszerdoboz --- */
+      fracV('fp_gx', 'fp_pwd', 1, 1, null, 0, false);
+      a('        move.w #160,d0');
+      a('        sub.w fp_gx,d0');
+      a('        move.w d0,fp_gx');
+      fracV('fp_gy', 'fp_pht', 1, 2, 'fp_ptop', 0, false);
+      fracV('fp_gh', 'fp_pht', 3, 2, null, 0, false);
+      rectPx('fp_gx', 'fp_gy', 'fp_pwd', 'fp_gh', 13);
+      fracV('fp_gw', 'fp_pwd', 3, 2, null, 0, false);
+      fracV('fp_gh', 'fp_pht', 1, 2, null, 0, false);
+      trapPx(160, 'fp_ptop', 'fp_gh', 'fp_gw', 'fp_pwd', 8);
+      /* elolap, csik, fogantyu */
+      fracV('fp_gx', 'fp_pwd', 3, 3, null, 0, false);
+      a('        move.w #160,d0');
+      a('        sub.w fp_gx,d0');
+      a('        move.w d0,fp_gx');
+      fracV('fp_gy', 'fp_pht', 5, 3, 'fp_ptop', 0, false);
+      fracV('fp_gw', 'fp_pwd', 3, 2, null, 0, false);
+      fracV('fp_gh', 'fp_pht', 1, 2, null, 0, false);
+      rectPx('fp_gx', 'fp_gy', 'fp_gw', 'fp_gh', 15);
+      fracV('fp_gy', 'fp_pht', 1, 1, 'fp_ptop', 0, false);
+      hlinePx('fp_gx', 'fp_gy', 'fp_gw', 7);
+      /* toltenyek a dobozban */
+      [-1, 0, 1].forEach(function (k) {
+        fracV('fp_gx', 'fp_pwd', Math.abs(k), 2, null, 160, k < 0);
+        setV('fp_gx', 'fp_gx', -2);
+        fracV('fp_gy', 'fp_pht', 1, 2, 'fp_ptop', 0, false);
+        fracV('fp_gh', 'fp_pht', 1, 2, null, 0, false);
+        rectPx('fp_gx', 'fp_gy', 4, 'fp_gh', 7);
+        setV('fp_gx', 'fp_gx', 2);
+        fracV('fp_gy2', 'fp_pht', 1, 2, 'fp_ptop', 0, false);
+        fracV('fp_gy', 'fp_pht', 1, 3, 'fp_ptop', 0, false);
+        linePx('fp_gx', 'fp_gy', 'fp_gx', 'fp_gy2', 8);
+      });
+      a('        bra fp_pk_done');
+      /* --- gyogycsomag --- */
+      a('fp_pk_heal:');
+      fracV('fp_gw', 'fp_pwd', 5, 2, null, 0, false);
+      setV('fp_gy', 'fp_ptop', -2);
+      fracV('fp_gh', 'fp_pht', 1, 1, null, 4, false);
+      trapPx(160, 'fp_gy', 'fp_gh', 'fp_pwd', 'fp_gw', 5, 1, 13);
+      fracV('fp_gx', 'fp_pwd', 1, 1, null, 0, false);
+      a('        move.w #160,d0');
+      a('        sub.w fp_gx,d0');
+      a('        move.w d0,fp_gx');
+      fracV('fp_gy', 'fp_pht', 1, 2, 'fp_ptop', 0, false);
+      fracV('fp_gh', 'fp_pht', 3, 2, null, 0, false);
+      rectPx('fp_gx', 'fp_gy', 'fp_pwd', 'fp_gh', 14);
+      fracV('fp_gw', 'fp_pwd', 3, 2, null, 0, false);
+      fracV('fp_gh', 'fp_pht', 1, 2, null, 0, false);
+      trapPx(160, 'fp_ptop', 'fp_gh', 'fp_gw', 'fp_pwd', 11);
+      /* piros kereszt */
+      fracV('fp_gw', 'fp_pwd', 1, 3, null, 2, false);
+      centerX('fp_gx', 'fp_pcx', 'fp_gw');
+      fracV('fp_gy', 'fp_pht', 3, 3, 'fp_ptop', 0, false);
+      fracV('fp_gh', 'fp_pht', 1, 1, null, 0, false);
+      rectPx('fp_gx', 'fp_gy', 'fp_gw', 'fp_gh', 4);
+      fracV('fp_gw', 'fp_pwd', 1, 1, null, 0, false);
+      centerX('fp_gx', 'fp_pcx', 'fp_gw');
+      fracV('fp_gy', 'fp_pht', 9, 4, 'fp_ptop', 0, false);
+      fracV('fp_gh', 'fp_pht', 1, 3, null, 2, false);
+      rectPx('fp_gx', 'fp_gy', 'fp_gw', 'fp_gh', 4);
+      plotPx(150, 'fp_ptop', 14);
+      a('fp_pk_done:');
+    }
+    function drawWeapon(off) {
+      var y = function (v) { return v + off; };
+      /* karok / ujjak alul ketoldalt */
+      trapPx(108, y(222), 18, 34, 56, 6);
+      trapPx(212, y(222), 18, 34, 56, 6);
+      trapPx(134, y(226), 14, 18, 26, 11);
+      trapPx(186, y(226), 14, 18, 26, 11);
+      hlinePx(124, y(230), 20, 8);
+      hlinePx(176, y(230), 20, 8);
+      if (wmode === 1) {
+        /* soretes: dupla cso, pumpa markolat */
+        rectPx(144, y(168), 14, 36, 6);
+        rectPx(162, y(168), 14, 36, 6);
+        rectPx(146, y(162), 10, 8, 15);
+        rectPx(164, y(162), 10, 8, 15);
+        rectPx(148, y(164), 6, 4, 10);
+        rectPx(166, y(164), 6, 4, 10);
+        vlinePx(160, y(168), 36, 10);
+        trapPx(160, y(198), 20, 44, 34, 13);
+        [202, 207, 212].forEach(function (ry) {
+          hlinePx(140, y(ry), 40, 15);
+        });
+        trapPx(160, y(218), 22, 34, 46, 15);
+        rectPx(190, y(206), 9, 18, 4);
+        rectPx(190, y(206), 9, 6, 7);
+        rectPx(158, y(152), 4, 10, 15);
+        plotPx(160, y(150), 7);
+      } else if (wmode === 2) {
+        /* lezer: karcsu test, izzo mag, tekercsek, szarnyak */
+        trapPx(160, y(182), 42, 16, 36, 15);
+        trapPx(160, y(182), 42, 8, 18, 10);
+        rectPx(156, y(166), 8, 20, 6);
+        discPx(160, y(164), 6, 10);
+        discPx(160, y(164), 3, 14);
+        [190, 198, 206].forEach(function (ry) {
+          hlinePx(146, y(ry), 28, 10);
+          hlinePx(146, y(ry) + 2, 28, 6);
+        });
+        triPx(144, y(192), 22, 1, 16, 6, 1);
+        triPx(176, y(192), 22, 1, 16, 6, 0);
+        trapPx(160, y(224), 16, 32, 42, 6);
+        rectPx(158, y(154), 4, 8, 15);
+        plotPx(160, y(152), 10);
+      } else {
+        /* pisztoly: szan, cso, iranyzek, markolat */
+        rectPx(152, y(160), 16, 26, 6);
+        rectPx(155, y(154), 10, 8, 15);
+        rectPx(157, y(156), 6, 4, 10);
+        vlinePx(152, y(160), 26, 10);
+        vlinePx(167, y(160), 26, 10);
+        rectPx(158, y(144), 4, 12, 15);
+        plotPx(160, y(142), 7);
+        rectPx(138, y(184), 44, 14, 6);
+        hlinePx(138, y(184), 44, 10);
+        hlinePx(138, y(197), 44, 8);
+        [142, 146, 150, 170, 174, 178].forEach(function (sx) {
+          vlinePx(sx, y(186), 10, 15);
+        });
+        rectPx(142, y(176), 6, 9, 15);
+        rectPx(172, y(176), 6, 9, 15);
+        trapPx(160, y(198), 18, 36, 28, 15);
+        vlinePx(160, y(200), 12, 10);
+        steppedLine(148, y(214), 160, y(226), 15, 2);
+        steppedLine(172, y(214), 160, y(226), 15, 2);
+        trapPx(160, y(224), 16, 40, 50, 13);
+        [228, 233].forEach(function (ry) { hlinePx(142, y(ry), 36, 15); });
+      }
+      /* ujjak a markolaton */
+      [144, 153, 162, 171].forEach(function (fx) {
+        rectPx(fx, y(232), 7, 8, 11);
+        hlinePx(fx, y(232), 7, 8);
+      });
+    }
+    function drawMuzzleFlash() {
+      var my = wmode === 2 ? 164 : (wmode === 1 ? 166 : 158);
+      my += 5;
+      discPx(160, my, 17, 8);
+      var rays = [[0, -36], [24, -26], [36, 0], [24, 22], [0, 30],
+                  [-24, 22], [-36, 0], [-24, -26]];
+      rays.forEach(function (r, idx) {
+        linePx(160, my, 160 + r[0], my + r[1], idx % 2 ? 8 : 7);
+        linePx(161, my, 161 + r[0], my + r[1], 14);
+      });
+      discPx(160, my, 12, 7);
+      discPx(160, my, 6, 14);
+    }
+    function drawMinimap() {
+      /* radar panel jobb fent, 4px/cella */
+      blitPx(248, 16, 64, 62, 15);
+      blitPx(248, 16, 64, 1, 10); blitPx(248, 77, 64, 1, 10);
+      vlinePx(248, 16, 62, 10); vlinePx(311, 16, 62, 10);
+      rectPx(248, 16, 8, 3, 8); rectPx(304, 16, 8, 3, 8);
+      rectPx(248, 75, 8, 3, 8); rectPx(304, 75, 8, 3, 8);
+      txt('fp_s_map', 34, 2, 10);
+      var mx0 = 248, my0 = 28;
+      for (var ry = 0; ry < rows.length; ry++) {
+        for (var rx = 0; rx < rows[ry].length; rx++) {
+          var ch = rows[ry][rx];
+          var cx = mx0 + rx * 4 + 1, cy = my0 + ry * 4 + 1;
+          if (ch === '#') {
+            plotPx(cx, cy, 10); plotPx(cx + 1, cy + 1, 6);
+          } else if (ch === 'E') {
+            rectPx(cx, cy, 2, 2, 5);
+          } else if (ch === 'A' || ch === '+') {
+            /* csak ha meg nem vette fel */
+            var id = uid++;
+            mov('fp_tx', rx); mov('fp_ty', ry);
+            a('        jsr fp_get');
+            a('        cmpi.b #' + ch.charCodeAt(0) + ',d0');
+            a('        bne fp_mm_skip' + id);
+            rectPx(cx, cy, 2, 2, ch === 'A' ? 7 : 11);
+            a('fp_mm_skip' + id + ':');
+          }
+        }
+      }
+      /* idegenek piros pontkent */
+      a('        move.w #0,fp_i');
+      a('fp_mm_al: move.w fp_i,d0');
+      a('        lsl.w #1,d0');
+      a('        lea fp_ahp,a0');
+      a('        tst.w (a0,d0.w)');
+      a('        beq fp_mm_anext');
+      a('        lea fp_ax,a0');
+      a('        move.w fp_i,d1');
+      a('        lsl.w #1,d1');
+      a('        move.w (a0,d1.w),d0');
+      a('        lsl.w #2,d0');
+      a('        addi.w #250,d0');
+      a('        move.w d0,fp_gx');
+      a('        lea fp_ay,a0');
+      a('        move.w fp_i,d1');
+      a('        lsl.w #1,d1');
+      a('        move.w (a0,d1.w),d0');
+      a('        lsl.w #2,d0');
+      a('        addi.w #30,d0');
+      a('        move.w d0,fp_gy');
+      discPx('fp_gx', 'fp_gy', 2, 4);
+      a('fp_mm_anext: addq.w #1,fp_i');
+      a('        cmpi.w #' + aliens + ',fp_i');
+      a('        blt fp_mm_al');
+      /* jatekos feher pont + iranyjel */
+      a('        move.w fp_px,d0');
+      a('        lsl.w #2,d0');
+      a('        addi.w #250,d0');
+      a('        move.w d0,fp_gx');
+      a('        move.w fp_py,d0');
+      a('        lsl.w #2,d0');
+      a('        addi.w #30,d0');
+      a('        move.w d0,fp_gy');
+      a('        jsr fp_dirvec');
+      a('        move.w fp_gx,d0');
+      a('        move.w fp_vx,d1');
+      a('        lsl.w #2,d1');
+      a('        add.w d1,d0');
+      a('        move.w d0,fp_gx2');
+      a('        move.w fp_gy,d0');
+      a('        move.w fp_vy,d1');
+      a('        lsl.w #2,d1');
+      a('        add.w d1,d0');
+      a('        move.w d0,fp_gy2');
+      linePx('fp_gx', 'fp_gy', 'fp_gx2', 'fp_gy2', 7);
+      discPx('fp_gx', 'fp_gy', 2, 14);
+    }
     a('fp_draw: jsr fp_walldist');
-    /* mennyezet / padlo */
-    rectC(0, 16, 20, 112, 15);
-    rectC(0, 128, 20, 112, 13);
-    /* folyozo-keretek a fal tavolsagaig */
-    a('        move.w #0,fp_i');
-    a('fp_frl: move.w fp_dist,d0');
-    a('        subq.w #1,d0');
-    a('        cmp.w fp_i,d0');
-    a('        ble fp_backwall');
-    a('        cmpi.w #5,fp_i');
-    a('        bge fp_backwall');
-    a('        jsr fp_frame');
-    a('        addq.w #1,fp_i');
-    a('        bra fp_frl');
-    /* hatsó fal */
-    a('fp_backwall: move.w fp_dist,d0');
-    a('        subq.w #1,d0');
-    a('        cmpi.w #5,d0');
-    a('        ble fp_bw1');
-    a('        moveq #5,d0');
-    a('fp_bw1: move.w d0,fp_i');
-    a('        jsr fp_frametab');        /* fp_fx/fy/fw/fh */
-    a('        move.w #3,fp_col');
-    /* kijarat elottunk? zold ajto */
+    /* kijarat elottunk? */
+    a('        move.w #0,fp_exitflag');
     a('        jsr fp_dirvec');
     a('        move.w fp_px,d0');
     a('        add.w fp_vx,d0');
@@ -130160,19 +131756,35 @@ dbLines(buf, 20));
     a('        move.w d0,fp_ty');
     a('        jsr fp_get');
     a('        cmpi.b #69,d0');
-    a('        bne fp_bw2');
-    a('        move.w #5,fp_col');
-    a('fp_bw2: move.w fp_fx,bl_x');
-    a('        move.w fp_fy,bl_y');
-    a('        move.w fp_fw,bl_w');
-    a('        move.w fp_fh,bl_h');
-    a('        move.w fp_col,bl_col');
-    a('        jsr blit_rect');
-    a('        cmpi.w #5,fp_col');
-    a('        bne fp_pickdraw');
-    txt('fp_s_exit', 17, 15, 14);
+    a('        bne fp_dr_ceil');
+    a('        move.w #1,fp_exitflag');
+    a('fp_dr_ceil:');
+    drawCeiling();
+    drawFloor();
+    /* hatsó fal a tavolsag szerint */
+    for (var bd = 0; bd < 5; bd++) {
+      a('        cmpi.w #' + (bd + 1) + ',fp_dist');
+      a('        ble fp_bw_' + bd);
+    }
+    a('        bra fp_bw_5');
+    for (var bd2 = 0; bd2 < 6; bd2++) {
+      a('fp_bw_' + bd2 + ':');
+      drawBackwall(bd2);
+      a('        bra fp_bw_done');
+    }
+    a('fp_bw_done:');
+    /* oldalfal panelek elolrol hatra */
+    for (var pi = 0; pi < 5; pi++) {
+      a('        cmpi.w #' + pi + ',fp_dist');
+      a('        ble fp_panels_done');
+      mov('fp_i', pi);
+      a('        jsr fp_sidewall');
+      drawPanel(pi, 0);
+      drawPanel(pi, 1);
+    }
+    a('fp_panels_done:');
     /* felveheto targy elottunk latszik */
-    a('fp_pickdraw: move.w #1,fp_i');
+    a('        move.w #1,fp_i');
     a('fp_pdl: move.w fp_i,d0');
     a('        cmp.w fp_dist,d0');
     a('        bge fp_aliendraw');
@@ -130195,28 +131807,7 @@ dbLines(buf, 20));
     a('        cmpi.b #43,d0');
     a('        bne fp_pdnext');
     a('fp_pd1: move.w d0,fp_ch');
-    a('        move.w fp_i,d0');
-    a('        subq.w #1,d0');
-    a('        lsl.w #1,d0');
-    a('        lea fp_asize,a0');
-    a('        move.w (a0,d0.w),d1');     /* szelesseg szavakban */
-    a('        move.w #20,d2');
-    a('        sub.w d1,d2');
-    a('        andi.w #$FFFE,d2');
-    a('        move.w d2,bl_x');
-    a('        lea fp_ahgt,a0');
-    a('        move.w (a0,d0.w),d1');
-    a('        move.w #128,d2');
-    a('        add.w d1,d2');
-    a('        subi.w #24,d2');
-    a('        move.w d2,bl_y');
-    a('        move.w #1,bl_w');
-    a('        move.w #16,bl_h');
-    a('        move.w #7,bl_col');
-    a('        cmpi.w #43,fp_ch');
-    a('        bne fp_pd2');
-    a('        move.w #4,bl_col');
-    a('fp_pd2: jsr blit_rect');
+    a('        jsr fp_pickup_draw');
     a('fp_pdnext: addq.w #1,fp_i');
     a('        bra fp_pdl');
     /* idegenek tavolrol kozelre */
@@ -130244,138 +131835,321 @@ dbLines(buf, 20));
     a('        subq.w #1,fp_f');
     a('        tst.w fp_f');
     a('        bgt fp_adl');
-    /* fegyver nezetmodell + torkolattuz */
-    rectC(18, 208, 2, 32, 15);
-    rectC(18, 196, 1, 14, 3);
+    /* fegyver nezetmodell + torkolattuz (visszarugas) */
     a('        tst.w fp_flash');
-    a('        beq fp_hurtframe');
-    rectC(16, 176, 4, 20, 7);
-    rectC(18, 160, 2, 18, 8);
+    a('        beq fp_noflash');
+    drawWeapon(5);
+    drawMuzzleFlash();
+    a('        bra fp_hurtframe');
+    a('fp_noflash:');
+    drawWeapon(0);
     /* serules: piros keret */
     a('fp_hurtframe: tst.w fp_hurt');
     a('        beq fp_cross');
-    rectC(0, 16, 20, 6, 4);
-    rectC(0, 234, 20, 6, 4);
-    rectC(0, 16, 1, 224, 4);
-    rectC(38, 16, 1, 224, 4);
+    blitPx(0, 16, 320, 5, 4);
+    blitPx(0, 235, 320, 5, 4);
+    rectPx(0, 21, 320, 3, 4, 1, 15);
+    vlinePx(1, 16, 224, 4);
+    vlinePx(318, 16, 224, 4);
+    rectPx(0, 16, 18, 5, 7);
+    rectPx(302, 16, 18, 5, 7);
     /* celkereszt sprite kozepen */
-    a('fp_cross: move.w #152,d0');
-    a('        move.w #120,d1');
-    a('        jsr sprite_set');
-    if (minimap) {
-      rectC(24, 160, 8, 96, 15);
-      a('        move.w #0,fp_my');
-      a('fp_mmyl: move.w #0,fp_mmx');
-      a('fp_mmxl: move.w fp_mmx,d0');
-      a('        addi.w #24,d0');
-      a('        move.w fp_my,d1');
-      a('        addi.w #20,d1');
-      a('        jsr map_get');
-      a('        cmpi.b #46,d0');
-      a('        beq fp_mmnext2');
-      a('        move.w d0,fp_mmch');
-      a('        move.w fp_mx,d1');
-      a('        addi.w #24,d1');
-      a('        move.w fp_my,d2');
-      a('        addi.w #20,d2');
-      a('        moveq #3,d3');
-      a('        cmpi.w #69,fp_mmch');
-      a('        bne fp_mmcol');
-      a('        moveq #5,d3');
-      a('fp_mmcol: moveq #15,d4');
-      a('        move.w fp_mmch,d0');
-      a('        jsr put_char');
-      a('fp_mmnext2: addq.w #1,fp_mmx');
-      a('        cmpi.w #16,fp_mx');
-      a('        blt fp_mmxl');
-      a('        addq.w #1,fp_my');
-      a('        cmpi.w #12,fp_my');
-      a('        blt fp_mmyl');
-      a('        move.w #0,fp_i');
-      a('fp_mml: move.w fp_i,d0');
-      a('        lsl.w #1,d0');
-      a('        lea fp_ahp,a0');
-      a('        tst.w (a0,d0.w)');
-      a('        beq fp_mmnext');
-      a('        move.b #77,d0');
-      a('        lea fp_ax,a0');
-      a('        move.w fp_i,d1');
-      a('        lsl.w #1,d1');
-      a('        move.w (a0,d1.w),d1');
-      a('        addi.w #24,d1');
-      a('        lea fp_ay,a0');
-      a('        move.w fp_i,d2');
-      a('        lsl.w #1,d2');
-      a('        move.w (a0,d2.w),d2');
-      a('        addi.w #20,d2');
-      a('        moveq #4,d3');
-      a('        moveq #0,d4');
-      a('        jsr put_char');
-      a('fp_mmnext: addq.w #1,fp_i');
-      a('        cmpi.w #' + aliens + ',fp_i');
-      a('        blt fp_mml');
-      a('        move.b #64,d0');
-      a('        move.w fp_px,d1');
-      a('        addi.w #24,d1');
-      a('        move.w fp_py,d2');
-      a('        addi.w #20,d2');
-      a('        moveq #14,d3');
-      a('        moveq #0,d4');
-      a('        jsr put_char');
-    }
+    a('fp_cross: jsr sprite_hide');
+    hlinePx(144, 127, 12, 10); hlinePx(164, 127, 12, 10);
+    vlinePx(159, 112, 11, 10); vlinePx(159, 133, 11, 10);
+    plotPx(159, 127, 7); plotPx(160, 127, 7);
+    plotPx(159, 126, 7); plotPx(159, 128, 7);
+    if (minimap) drawMinimap();
     a('        rts');
-    /* fp_i keret rajzolasa oldalfalakkal */
-    a('fp_frame: jsr fp_frametab');
-    /* kovetkezo keret x-e a panel szelessegehez */
-    a('        addq.w #1,fp_i');
-    a('        jsr fp_frametab');
-    a('        move.w fp_fx,fp_nfx');
-    a('        subq.w #1,fp_i');
-    a('        jsr fp_frametab');
-    a('        move.w fp_nfx,d0');
-    a('        sub.w fp_fx,d0');
+    /* gyors sor-kitolto (fp_fr*): az engine hline_px soronkenti
+       overheadje teljes kepernyos texturanal tul nagy, ezert a
+       teglalap/trapez/haromszog/korong sorai itt, szoros ciklusban
+       irjak a bitplane-eket, elmaszkkal es sakktabla ditherrel */
+    a('fp_frow: tst.w fp_frw');
+    a('        ble fp_fr_d');
+    a('        tst.w fp_frcy');
+    a('        bmi fp_fr_d');
+    a('        cmpi.w #256,fp_frcy');
+    a('        bge fp_fr_d');
+    a('        tst.w fp_frx');
+    a('        bge fp_fr_c1');
+    a('        move.w fp_frx,d0');
+    a('        add.w d0,fp_frw');
+    a('        move.w #0,fp_frx');
+    a('        tst.w fp_frw');
+    a('        ble fp_fr_d');
+    a('fp_fr_c1: move.w fp_frx,d0');
+    a('        add.w fp_frw,d0');
+    a('        cmpi.w #320,d0');
+    a('        ble fp_fr_c2');
+    a('        move.w #320,d0');
+    a('        sub.w fp_frx,d0');
+    a('        move.w d0,fp_frw');
+    a('fp_fr_c2: move.w fp_frx,d0');
+    a('        lsr.w #3,d0');
+    a('        move.w d0,fp_frbx');
+    a('        move.w fp_frx,d0');
+    a('        add.w fp_frw,d0');
+    a('        subq.w #1,d0');
+    a('        move.w d0,fp_frex');
+    a('        lsr.w #3,d0');
+    a('        sub.w fp_frbx,d0');
+    a('        addq.w #1,d0');
+    a('        move.w d0,fp_frcnt');
+    a('        move.w fp_frx,d0');
+    a('        andi.w #7,d0');
+    a('        move.w #$FF,d1');
+    a('        lsr.w d0,d1');
+    a('        move.w d1,fp_frfm');
+    a('        move.w fp_frex,d0');
+    a('        andi.w #7,d0');
+    a('        moveq #7,d1');
+    a('        sub.w d0,d1');
+    a('        move.w #$FF,d0');
+    a('        lsl.w d1,d0');
+    a('        andi.w #$FF,d0');
+    a('        move.w d0,fp_frlm');
+    a('        move.w fp_frcy,d0');
+    a('        mulu #40,d0');
+    a('        add.w fp_frbx,d0');
+    a('        move.w d0,fp_froff');
+    a('        move.w #$AA,fp_frdpat');
+    a('        move.w fp_frcy,d0');
+    a('        andi.w #1,d0');
+    a('        beq fp_fr_p0');
+    a('        move.w #$55,fp_frdpat');
+    a('fp_fr_p0: move.w #0,fp_frpl');
+    a('fp_fr_pl: moveq #0,d5');
+    a('        tst.w fp_frmode');
+    a('        bne fp_fr_dith');
+    a('        move.w fp_frcol,d3');
+    a('        move.w fp_frpl,d4');
+    a('        btst d4,d3');
+    a('        beq fp_fr_pat');
+    a('        move.w #$FF,d5');
+    a('        bra fp_fr_pat');
+    a('fp_fr_dith: move.w fp_frcol,d3');
+    a('        move.w fp_frpl,d4');
+    a('        btst d4,d3');
+    a('        beq fp_fr_dt1');
+    a('        move.w fp_frdpat,d5');
+    a('fp_fr_dt1: move.w fp_frcol2,d3');
+    a('        btst d4,d3');
+    a('        beq fp_fr_pat');
+    a('        move.w fp_frdpat,d3');
+    a('        not.b d3');
+    a('        andi.w #$FF,d3');
+    a('        or.w d3,d5');
+    a('fp_fr_pat: move.w d5,fp_frpat');
+    a('        lea $50000,a0');
+    a('        move.w fp_frpl,d0');
+    a('        mulu #$2800,d0');
+    a('        adda.w d0,a0');
+    a('        adda.w fp_froff,a0');
+    a('        cmpi.w #1,fp_frcnt');
+    a('        bne fp_fr_first');
+    a('        move.w fp_frfm,d0');
+    a('        and.w fp_frlm,d0');
+    a('        move.w d0,fp_frmask');
+    a('        jsr fp_fr_merge');
+    a('        bra fp_fr_next');
+    a('fp_fr_first: move.w fp_frfm,fp_frmask');
+    a('        jsr fp_fr_merge');
+    a('        lea 1(a0),a0');
+    a('        move.w fp_frcnt,d2');
+    a('        subi.w #3,d2');
+    a('        bmi fp_fr_last');
+    a('fp_fr_in: move.b fp_frpat+1,(a0)+');
+    a('        dbra d2,fp_fr_in');
+    a('fp_fr_last: move.w fp_frlm,fp_frmask');
+    a('        jsr fp_fr_merge');
+    a('fp_fr_next: addq.w #1,fp_frpl');
+    a('        cmpi.w #4,fp_frpl');
+    a('        blt fp_fr_pl');
+    a('fp_fr_d: rts');
+    a('fp_fr_merge: move.b (a0),d3');
+    a('        move.b fp_frmask+1,d4');
+    a('        not.b d4');
+    a('        and.b d4,d3');
+    a('        move.b fp_frpat+1,d4');
+    a('        and.b fp_frmask+1,d4');
+    a('        or.b d4,d3');
+    a('        move.b d3,(a0)');
+    a('        rts');
+    a('fp_frect: move.w fp_frx,fp_frx0');
+    a('        move.w fp_frw,fp_frw0');
+    a('        move.w fp_fry,fp_frcy');
+    a('        move.w #0,fp_frrow');
+    a('fp_frect_l: move.w fp_frrow,d0');
+    a('        cmp.w fp_frh,d0');
+    a('        bge fp_frect_d');
+    a('        move.w fp_frx0,fp_frx');
+    a('        move.w fp_frw0,fp_frw');
+    a('        jsr fp_frow');
+    a('        addq.w #1,fp_frcy');
+    a('        addq.w #1,fp_frrow');
+    a('        bra fp_frect_l');
+    a('fp_frect_d: rts');
+    a('fp_ftrap: move.w #0,fp_frmode');
+    a('        bra fp_ftrap_go');
+    a('fp_ftrapd: move.w #1,fp_frmode');
+    a('fp_ftrap_go: move.w #0,tr_i');
+    a('fp_ftrap_l: move.w tr_i,d0');
+    a('        cmp.w tr_h,d0');
+    a('        bge fp_ftrap_d');
+    a('        move.w tr_wb,d0');
+    a('        sub.w tr_wt,d0');
+    a('        muls tr_i,d0');
+    a('        move.w tr_h,d1');
+    a('        subq.w #1,d1');
+    a('        tst.w d1');
+    a('        bgt fp_ftrap_div');
+    a('        moveq #1,d1');
+    a('fp_ftrap_div: divs d1,d0');
+    a('        add.w tr_wt,d0');
+    a('        tst.w d0');
+    a('        bgt fp_ftrap_w');
+    a('        moveq #1,d0');
+    a('fp_ftrap_w: move.w d0,fp_frw');
     a('        lsr.w #1,d0');
-    a('        move.w d0,fp_pw');         /* panel szelesseg szavakban */
-    /* bal oldalfal-panel: nyilas vagy fal */
-    a('        jsr fp_sidewall');        /* fp_lopen/fp_ropen */
-    a('        move.w fp_fx,bl_x');
-    a('        move.w fp_fy,bl_y');
-    a('        move.w fp_pw,bl_w');
-    a('        move.w fp_fh,bl_h');
-    a('        move.w #8,bl_col');
-    a('        tst.w fp_lopen');
-    a('        beq fp_fr1');
-    a('        move.w #6,bl_col');
-    a('fp_fr1: jsr blit_rect');
-    a('        move.w #40,d0');
-    a('        sub.w fp_nfx,d0');
-    a('        move.w d0,bl_x');
-    a('        move.w fp_fy,bl_y');
-    a('        move.w fp_pw,bl_w');
-    a('        move.w fp_fh,bl_h');
-    a('        move.w #13,bl_col');
-    a('        tst.w fp_ropen');
-    a('        beq fp_fr2');
-    a('        move.w #6,bl_col');
-    a('fp_fr2: jsr blit_rect');
-    /* felso / also gerenda */
-    a('        move.w fp_fx,bl_x');
-    a('        move.w fp_fy,bl_y');
-    a('        move.w fp_fw,bl_w');
-    a('        move.w #8,bl_h');
-    a('        move.w #15,bl_col');
-    a('        jsr blit_rect');
-    a('        move.w fp_fx,bl_x');
-    a('        move.w fp_fy,d0');
-    a('        add.w fp_fh,d0');
-    a('        subq.w #8,d0');
-    a('        move.w d0,bl_y');
-    a('        move.w fp_fw,bl_w');
-    a('        move.w #8,bl_h');
-    a('        move.w #13,bl_col');
-    a('        bra blit_rect');
+    a('        move.w tr_cx,d1');
+    a('        sub.w d0,d1');
+    a('        move.w d1,fp_frx');
+    a('        move.w tr_y,d0');
+    a('        add.w tr_i,d0');
+    a('        move.w d0,fp_frcy');
+    a('        move.w tr_col,fp_frcol');
+    a('        move.w px_col2,fp_frcol2');
+    a('        jsr fp_frow');
+    a('        addq.w #1,tr_i');
+    a('        bra fp_ftrap_l');
+    a('fp_ftrap_d: rts');
+    a('fp_fdisc: move.w fp_frx,fp_frcx');
+    a('        move.w fp_fry,fp_frcy0');
+    a('        move.w fp_frw,fp_frr');
+    a('        move.w fp_frr,d0');
+    a('        neg.w d0');
+    a('        move.w d0,fp_frdy');
+    a('fp_fdisc_l: move.w fp_frdy,d0');
+    a('        cmp.w fp_frr,d0');
+    a('        bgt fp_fdisc_d');
+    a('        move.w fp_frr,d0');
+    a('        muls fp_frr,d0');
+    a('        move.w fp_frdy,d1');
+    a('        muls fp_frdy,d1');
+    a('        sub.w d1,d0');
+    a('        move.w d0,fp_frrem');
+    a('        move.w #0,fp_frhw');
+    a('fp_fdisc_sq: move.w fp_frhw,d0');
+    a('        addq.w #1,d0');
+    a('        move.w d0,d1');
+    a('        muls d0,d1');
+    a('        cmp.w fp_frrem,d1');
+    a('        bgt fp_fdisc_row');
+    a('        move.w d0,fp_frhw');
+    a('        bra fp_fdisc_sq');
+    a('fp_fdisc_row: move.w fp_frcx,d0');
+    a('        sub.w fp_frhw,d0');
+    a('        move.w d0,fp_frx');
+    a('        move.w fp_frcy0,d0');
+    a('        add.w fp_frdy,d0');
+    a('        move.w d0,fp_frcy');
+    a('        move.w fp_frhw,d0');
+    a('        lsl.w #1,d0');
+    a('        addq.w #1,d0');
+    a('        move.w d0,fp_frw');
+    a('        move.w #0,fp_frmode');
+    a('        jsr fp_frow');
+    a('        addq.w #1,fp_frdy');
+    a('        bra fp_fdisc_l');
+    a('fp_fdisc_d: rts');
+    /* haromszog fel panel soronkent hline-nal (fp_t* valtozok) */
+    a('fp_tri: move.w #0,fp_ti');
+    a('fp_tri_l: move.w fp_ti,d0');
+    a('        cmp.w fp_th,d0');
+    a('        bge fp_tri_d');
+    a('        move.w fp_tw1,d0');
+    a('        sub.w fp_tw0,d0');
+    a('        muls fp_ti,d0');
+    a('        move.w fp_th,d1');
+    a('        subq.w #1,d1');
+    a('        tst.w d1');
+    a('        bgt fp_tri_div');
+    a('        moveq #1,d1');
+    a('fp_tri_div: divs d1,d0');
+    a('        add.w fp_tw0,d0');
+    a('        tst.w d0');
+    a('        bgt fp_tri_w');
+    a('        moveq #1,d0');
+    a('fp_tri_w: move.w d0,fp_frw');
+    a('        tst.w fp_tdir');
+    a('        bne fp_tri_r');
+    a('        move.w fp_tx0,fp_frx');
+    a('        bra fp_tri_y');
+    a('fp_tri_r: move.w fp_tx0,d0');
+    a('        sub.w fp_frw,d0');
+    a('        move.w d0,fp_frx');
+    a('fp_tri_y: move.w fp_ty0,d0');
+    a('        add.w fp_ti,d0');
+    a('        move.w d0,fp_frcy');
+    a('        move.w fp_tcol,fp_frcol');
+    a('        move.w fp_tcol2,fp_frcol2');
+    a('        move.w fp_tmode,fp_frmode');
+    a('        jsr fp_frow');
+    a('        addq.w #1,fp_ti');
+    a('        bra fp_tri_l');
+    a('fp_tri_d: move.w #0,fp_frmode');
+    a('        rts');
+    /* gyors fuggoleges vonal kozvetlen bitplane irassal */
+    a('fp_vline: tst.w fp_vlh');
+    a('        ble fp_vl_d');
+    a('        tst.w fp_vlx');
+    a('        bmi fp_vl_d');
+    a('        cmpi.w #320,fp_vlx');
+    a('        bge fp_vl_d');
+    a('        move.w fp_vlx,d0');
+    a('        andi.w #7,d0');
+    a('        moveq #7,d1');
+    a('        sub.w d0,d1');
+    a('        moveq #1,d0');
+    a('        lsl.w d1,d0');
+    a('        move.w d0,fp_vlmask');
+    a('        move.w fp_vly,d0');
+    a('        mulu #40,d0');
+    a('        move.w fp_vlx,d1');
+    a('        lsr.w #3,d1');
+    a('        add.w d1,d0');
+    a('        move.w d0,fp_vloff');
+    a('        move.w #0,fp_vlpl');
+    a('fp_vl_pl: lea $50000,a0');
+    a('        move.w fp_vlpl,d0');
+    a('        mulu #$2800,d0');
+    a('        adda.w d0,a0');
+    a('        adda.w fp_vloff,a0');
+    a('        move.w fp_vlcol,d0');
+    a('        move.w fp_vlpl,d1');
+    a('        btst d1,d0');
+    a('        beq fp_vl_clr');
+    a('        move.w fp_vlh,d2');
+    a('        subq.w #1,d2');
+    a('fp_vl_set: move.w fp_vlmask,d3');
+    a('        or.b d3,(a0)');
+    a('        lea 40(a0),a0');
+    a('        dbra d2,fp_vl_set');
+    a('        bra fp_vl_next');
+    a('fp_vl_clr: move.w fp_vlh,d2');
+    a('        subq.w #1,d2');
+    a('fp_vl_cl: move.w fp_vlmask,d3');
+    a('        not.b d3');
+    a('        and.b d3,(a0)');
+    a('        lea 40(a0),a0');
+    a('        dbra d2,fp_vl_cl');
+    a('fp_vl_next: addq.w #1,fp_vlpl');
+    a('        cmpi.w #4,fp_vlpl');
+    a('        blt fp_vl_pl');
+    a('fp_vl_d: rts');
     a('fp_frametab: move.w fp_i,d0');
-    a('        lsl.w #3,d0');            /* 4 szo / bejegyzes */
+    a('        lsl.w #3,d0');
     a('        lea fp_frames,a0');
     a('        move.w (a0,d0.w),fp_fx');
     a('        move.w 2(a0,d0.w),fp_fy');
@@ -130391,7 +132165,7 @@ dbLines(buf, 20));
     a('        move.w fp_vx,d1');
     a('        muls fp_dep,d1');
     a('        add.w d1,d0');
-    a('        sub.w fp_rx,d0');         /* bal cella */
+    a('        sub.w fp_rx,d0');
     a('        move.w d0,fp_tx');
     a('        move.w fp_py,d0');
     a('        move.w fp_vy,d1');
@@ -130408,7 +132182,7 @@ dbLines(buf, 20));
     a('        move.w fp_vx,d1');
     a('        muls fp_dep,d1');
     a('        add.w d1,d0');
-    a('        add.w fp_rx,d0');         /* jobb cella */
+    a('        add.w fp_rx,d0');
     a('        move.w d0,fp_tx');
     a('        move.w fp_py,d0');
     a('        move.w fp_vy,d1');
@@ -130423,120 +132197,94 @@ dbLines(buf, 20));
     a('        move.w #1,fp_ropen');
     a('fp_sw2: rts');
     /* egy idegen kirajzolasa fp_fwd/fp_side szerint */
-    a('fp_alien_draw: move.w fp_fwd,d0');
-    a('        subq.w #1,d0');
+    a('fp_alien_draw:');
+    var alienGeo = [[92, 148, 232, 104], [70, 116, 208, 88],
+                    [52, 88, 188, 72], [38, 64, 172, 56], [26, 46, 160, 42]];
+    alienGeo.forEach(function (g, gi) {
+      a('        cmpi.w #' + (gi + 1) + ',fp_fwd');
+      a('        bne fp_ag_' + gi);
+      mov('fp_awd', g[0]); mov('fp_aht', g[1]);
+      mov('fp_afeet', g[2]); mov('fp_ao2', g[3]);
+      a('        bra fp_ag_done');
+      a('fp_ag_' + gi + ':');
+    });
+    a('fp_ag_done: move.w fp_ao2,d0');
+    a('        muls fp_side,d0');
+    a('        addi.w #160,d0');
+    a('        move.w d0,fp_acx');
+    a('        move.w fp_afeet,d0');
+    a('        sub.w fp_aht,d0');
+    a('        move.w d0,fp_atop');
+    a('        move.w fp_i,d0');
     a('        lsl.w #1,d0');
-    a('        lea fp_asize,a0');
-    a('        move.w (a0,d0.w),fp_aw');
-    a('        lea fp_ahgt,a0');
-    a('        move.w (a0,d0.w),fp_ah');
-    a('        lea fp_aoff,a0');
-    a('        move.w (a0,d0.w),d1');
-    a('        muls fp_side,d1');
-    a('        move.w #20,d2');
-    a('        sub.w fp_aw,d2');
-    a('        add.w d1,d2');
-    a('        andi.w #$FFFE,d2');
-    a('        tst.w d2');
-    a('        bge fp_ad1');
-    a('        moveq #0,d2');
-    a('fp_ad1: move.w fp_aw,d1');
-    a('        lsl.w #1,d1');
-    a('        move.w #40,d3');
-    a('        sub.w d1,d3');
-    a('        cmp.w d3,d2');
-    a('        ble fp_ad2');
-    a('        move.w d3,d2');
-    a('fp_ad2: move.w d2,fp_ax2');
-    a('        move.w #128,d0');
-    a('        move.w fp_ah,d1');
-    a('        lsr.w #1,d1');
-    a('        sub.w d1,d0');
-    a('        move.w d0,fp_ay2');
-    /* test */
-    a('        move.w fp_ax2,bl_x');
-    a('        move.w fp_ay2,bl_y');
-    a('        move.w fp_aw,bl_w');
-    a('        move.w fp_ah,bl_h');
-    a('        move.w #5,bl_col');
-    a('        jsr blit_rect');
-    /* fej */
-    a('        move.w fp_ax2,d0');
-    a('        move.w fp_aw,d1');
-    a('        subq.w #1,d1');
-    a('        add.w d1,d0');
-    a('        andi.w #$FFFE,d0');
-    a('        move.w d0,bl_x');
-    a('        move.w fp_ay2,bl_y');
-    a('        move.w #1,bl_w');
-    a('        move.w fp_ah,d0');
-    a('        lsr.w #2,d0');
-    a('        addq.w #4,d0');
-    a('        move.w d0,bl_h');
-    a('        move.w #12,bl_col');
-    a('        jsr blit_rect');
-    /* has + piros szemek teglalapokkal */
-    a('        move.w fp_ax2,d0');
-    a('        move.w fp_aw,d1');
-    a('        subq.w #1,d1');
-    a('        add.w d1,d0');
-    a('        andi.w #$FFFE,d0');
-    a('        move.w d0,bl_x');
-    a('        move.w fp_ay2,d0');
-    a('        move.w fp_ah,d1');
-    a('        lsr.w #1,d1');
-    a('        add.w d1,d0');
-    a('        move.w d0,bl_y');
-    a('        move.w #1,bl_w');
-    a('        move.w fp_ah,d0');
-    a('        lsr.w #2,d0');
-    a('        move.w d0,bl_h');
-    a('        move.w #12,bl_col');
-    a('        jsr blit_rect');
-    a('        move.w fp_ax2,bl_x');
-    a('        move.w fp_ay2,d0');
-    a('        move.w fp_ah,d1');
-    a('        lsr.w #3,d1');
-    a('        add.w d1,d0');
-    a('        move.w d0,bl_y');
-    a('        move.w fp_aw,bl_w');
-    a('        move.w #5,bl_h');
-    a('        move.w #4,bl_col');
-    a('        jsr blit_rect');
-    /* szemek + szaj karakterrel */
-    a('        move.b #42,d0');
-    a('        move.w fp_ax2,d1');
-    a('        addq.w #1,d1');
-    a('        move.w fp_ay2,d2');
-    a('        lsr.w #3,d2');
-    a('        addq.w #1,d2');
-    a('        moveq #4,d3');
-    a('        moveq #5,d4');
-    a('        jsr put_char');
-    a('        move.b #77,d0');
-    a('        move.w fp_ax2,d1');
-    a('        move.w fp_aw,d2');
-    a('        subq.w #1,d2');
-    a('        add.w d2,d1');
-    a('        move.w fp_ay2,d2');
-    a('        lsr.w #3,d2');
-    a('        move.w fp_ah,d3');
-    a('        lsr.w #4,d3');
-    a('        add.w d3,d2');
-    a('        moveq #14,d3');
-    a('        moveq #5,d4');
-    a('        bra put_char');
-    /* HUD + allapotsor */
+    a('        lea fp_ahp,a0');
+    a('        move.w (a0,d0.w),fp_ahpc');
+    drawAlienBody();
+    a('        rts');
+    /* felveheto targy kirajzolasa fp_i/fp_ch szerint */
+    a('fp_pickup_draw:');
+    var pkGeo = [[64, 48, 236], [50, 38, 212], [38, 30, 190],
+                 [28, 22, 174], [20, 16, 162]];
+    pkGeo.forEach(function (g, gi) {
+      a('        cmpi.w #' + (gi + 1) + ',fp_i');
+      a('        bne fp_pg_' + gi);
+      mov('fp_pwd', g[0]); mov('fp_pht', g[1]); mov('fp_pfeet', g[2]);
+      a('        bra fp_pg_done');
+      a('fp_pg_' + gi + ':');
+    });
+    a('fp_pg_done: move.w #160,fp_pcx');
+    a('        move.w fp_pfeet,d0');
+    a('        sub.w fp_pht,d0');
+    a('        move.w d0,fp_ptop');
+    drawPickupBody();
+    a('        rts');
+    /* HUD + allapotsor savokkal */
     a('fp_hud:');
     rectC(0, 0, 20, 16, 0);
     a('        jsr hud_draw');
-    if (!minimap) rectC(0, 240, 20, 16, 0);
-    else rectC(0, 240, 12, 16, 0);
+    blitPx(0, 240, 320, 16, 15);
+    blitPx(0, 240, 320, 1, 10);
     txt('fp_s_hp', 1, 30, 2);
+    rectPx(67, 241, 58, 8, 10);
+    rectPx(68, 242, 56, 6, 6);
+    a('        move.w fp_hp,d0');
+    a('        mulu #56,d0');
+    a('        divu #100,d0');
+    a('        move.w d0,fp_barw');
+    a('        cmpi.w #56,fp_barw');
+    a('        ble fp_hud_hp1');
+    a('        move.w #56,fp_barw');
+    a('fp_hud_hp1: move.w #5,fp_barcol');
+    a('        cmpi.w #50,fp_hp');
+    a('        bgt fp_hud_hp2');
+    a('        move.w #7,fp_barcol');
+    a('        cmpi.w #25,fp_hp');
+    a('        bgt fp_hud_hp2');
+    a('        move.w #4,fp_barcol');
+    a('fp_hud_hp2:');
+    rectPx(68, 242, 'fp_barw', 6, 'fp_barcol');
+    [82, 96, 110].forEach(function (tx2) { vlinePx(tx2, 242, 6, 15); });
+    a('        move.w #16,tx');
+    a('        move.w #30,ty');
+    a('        move.w #14,tfg');
     a('        move.w fp_hp,d0');
     a('        andi.l #$FFFF,d0');
     a('        jsr print_num');
-    txt('fp_s_ammo', 10, 30, 2);
+    txt('fp_s_ammo', 20, 30, 2);
+    rectPx(211, 241, 42, 8, 10);
+    rectPx(212, 242, 40, 6, 6);
+    a('        move.w fp_ammo,d0');
+    a('        lsl.w #1,d0');
+    a('        move.w d0,fp_barw');
+    a('        cmpi.w #40,fp_barw');
+    a('        ble fp_hud_am1');
+    a('        move.w #40,fp_barw');
+    a('fp_hud_am1:');
+    rectPx(212, 242, 'fp_barw', 6, 7);
+    [222, 232, 242].forEach(function (tx2) { vlinePx(tx2, 242, 6, 15); });
+    a('        move.w #32,tx');
+    a('        move.w #30,ty');
+    a('        move.w #14,tfg');
     a('        move.w fp_ammo,d0');
     a('        andi.l #$FFFF,d0');
     a('        jsr print_num');
@@ -130556,6 +132304,17 @@ dbLines(buf, 20));
       a('        andi.l #$FFFF,d0');
       a('        jsr print_num');
     }
+    txt('fp_s_wname', 19, 31, 10);
+    txt('fp_s_dir', 34, 31, 7);
+    /* irany betu: E/K/D/Ny helyett E,K,D,N */
+    a('        move.w fp_dir,d0');
+    a('        lea fp_dirch,a0');
+    a('        move.b (a0,d0.w),d0');
+    a('        move.w #37,d1');
+    a('        move.w #31,d2');
+    a('        moveq #14,d3');
+    a('        moveq #15,d4');
+    a('        jsr put_char');
     a('        rts');
     a('fp_setup: jsr cls');
     a('        lea fp_map,a0');
@@ -130590,6 +132349,10 @@ dbLines(buf, 20));
     a('fp_s_noammo: dc.b "NINCS LOSZER!",0');
     a('fp_s_need: dc.b "OLJ MEG TOBB IDEGENT!",0');
     a('fp_s_exit: dc.b "KIJARAT",0');
+    a('fp_s_map: dc.b "RADAR",0');
+    a('fp_s_wname: dc.b "' + wtxt + '",0');
+    a('fp_s_dir: dc.b "IR:",0');
+    a('fp_dirch: dc.b "EKDN",0');
     a('        even');
     mapAsm('fp_map', rows).forEach(function (l) { a(l); });
     a('        even');
@@ -130608,12 +132371,19 @@ dbLines(buf, 20));
     ['px','py','dir','hp','ammo','kills','cool','at','flash','hurt','dirty',
      'in','tx','ty','vx','vy','rx','ry','dist','i','j','f','fwd','side',
      'best','besti','frmcnt','cx','cy','dx2','dy2','mx','my','rdir','dep','lopen',
-     'ropen','fx','nfx','pw','mmx','mmy','mmch','fy','fw','fh','col','ch','aw','ah','ax2','ay2']
+     'ropen','fx','nfx','pw','mmx','mmy','mmch','fy','fw','fh','col','ch','aw','ah','ax2','ay2',
+     'exitflag','tx0','ty0','th','tw0','tw1','tcol','tcol2','tmode','tdir','ti',
+     'vlx','vly','vlh','vlcol','vlmask','vloff','vlpl',
+     'acx','atop','awd','aht','afeet','ao2','ahpc',
+     'pcx','ptop','pwd','pht','pfeet',
+     'gx','gy','gw','gh','gx2','gy2','gw2','gr','barw','barcol',
+     'frx','fry','frw','frh','frcol','frcol2','frmode','frcy','frx0','frw0',
+     'frrow','frbx','frex','frcnt','frfm','frlm','froff','frdpat','frpl',
+     'frpat','frmask','frcx','frcy0','frr','frdy','frhw','frrem']
       .forEach(function (v) { a('fp_' + v + ': dc.w 0'); });
     a('fp_ax: ds.w 8');
     a('fp_ay: ds.w 8');
     a('fp_ahp: ds.w 8');
-    var wtxt = ['PISZTOLY', 'SORETES', 'LEZER'][wmode];
     return buildGame(P, 'Belso nezetes folyoso-labirintus idegenekkel',
       ['Q ELRE, A HATRA, O/P FORDULAS',
        'SPACE = LOVES (' + wtxt + '), ESC = VEGE',
@@ -130650,6 +132420,65 @@ dbLines(buf, 20));
       a('        move.w #' + y + ',d2');
       a('        moveq #' + c + ',d3');
       a('        jsr print_at');
+    }
+    /* --- v9.4.28 render-segedek: pixel primitiv hivasok --- */
+    function setv(v, val) { a('        move.w #' + val + ',' + v); }
+    function mov(dst, src) {
+      if (typeof src === 'number') a('        move.w #' + src + ',' + dst);
+      else a('        move.w ' + src + ',' + dst);
+    }
+    function movAdd(dst, src, delta) {
+      if (!delta) { mov(dst, src); return; }
+      mov('d0', src);
+      a('        ' + (delta > 0 ? 'addi' : 'subi') + '.w #' +
+        Math.abs(delta) + ',d0');
+      a('        move.w d0,' + dst);
+    }
+    function movShr(dst, src, k) {
+      mov('d0', src);
+      a('        lsr.w #' + k + ',d0');
+      a('        move.w d0,' + dst);
+    }
+    function movMulDiv(dst, src, m, d) {
+      mov('d0', src);
+      a('        mulu #' + m + ',d0');
+      if (d > 1) a('        divu #' + d + ',d0');
+      a('        move.w d0,' + dst);
+    }
+    /* tp_gx = centerVar - widthVar/2 + delta */
+    function centerGx(centerVar, widthVar, delta) {
+      movShr('d0', widthVar, 1);
+      mov('d1', centerVar);
+      a('        sub.w d0,d1');
+      if (delta) a('        ' + (delta > 0 ? 'addi' : 'subi') + '.w #' +
+        Math.abs(delta) + ',d1');
+      a('        move.w d1,tp_gx');
+    }
+    function rectPx(x, y, w, h, c) {
+      setv('px_x', x); setv('px_y', y); setv('px_w', w);
+      setv('px_h', h); setv('px_col', c); setv('px_mode', 0);
+      a('        jsr rect_px');
+    }
+    function ditherRect(x, y, w, h, c, c2) {
+      setv('px_x', x); setv('px_y', y); setv('px_w', w);
+      setv('px_h', h); setv('px_col', c); setv('px_col2', c2);
+      setv('px_mode', 1);
+      a('        jsr rect_px');
+      setv('px_mode', 0);
+    }
+    function linePx(x0, y0, x1, y1, c) {
+      setv('ln_x0', x0); setv('ln_y0', y0);
+      setv('ln_x1', x1); setv('ln_y1', y1); setv('ln_col', c);
+      a('        jsr line_px');
+    }
+    /* utsavok: 22 x 8px, fel-szelesseg szavakban (blitter) */
+    var bandAw = [], bandRw = [], bandGw = [];
+    for (var bi = 0; bi < 22; bi++) {
+      var bhw = Math.round(10 + 140 * bi / 22);
+      var baw = Math.max(1, Math.round(bhw / 8));
+      bandAw.push(baw);
+      bandRw.push(baw + 1);
+      bandGw.push(Math.ceil((20 - (baw + 1)) / 2));
     }
     a('game_start:');
     a('        move.w #1,timer_on');
@@ -130990,102 +132819,205 @@ dbLines(buf, 20));
     a('        lea tp_odist,a0');
     a('        move.w #0,(a0,d0.w)');
     a('        rts');
-    /* ---------- rajzolas ---------- */
+    /* ---------- rajzolas (v9.4.28: pszeudo-3D, pixel reszletek) ----------
+       Nagy feluletek (eg, fu, utsavok, karosszeria) blitterrel,
+       elek es reszletek pixel primitivvel (trap/disc/line/rect/dither).
+       Az egbolt+hegyek+nap+felhok statikus reteg: csak kanyarvaltasnal
+       rajzoljuk ujra (parallaxis), igy kepkockankent nem kerul CPU-ba. */
+    function vAdd(dst, src, src2) {
+      mov('d0', src);
+      if (typeof src2 === 'number') {
+        if (src2) a('        ' + (src2 > 0 ? 'addi' : 'subi') + '.w #' +
+          Math.abs(src2) + ',d0');
+      } else a('        add.w ' + src2 + ',d0');
+      mov(dst, 'd0');
+    }
+    function vSub(dst, src, src2) {
+      mov('d0', src);
+      if (typeof src2 === 'number') {
+        if (src2) a('        ' + (src2 > 0 ? 'subi' : 'addi') + '.w #' +
+          Math.abs(src2) + ',d0');
+      } else a('        sub.w ' + src2 + ',d0');
+      mov(dst, 'd0');
+    }
+    /* dst = baseVar +/- fracVar*num/den */
+    function rel(dst, base, frac, num, den, sign) {
+      movMulDiv('tp_tmp', frac, num, den);
+      mov('d0', base);
+      a('        ' + (sign < 0 ? 'sub' : 'add') + '.w tp_tmp,d0');
+      mov(dst, 'd0');
+    }
+    /* dst = baseVar + varDelta + constDelta */
+    function relVar(dst, base, varDelta, constDelta) {
+      mov('d0', base);
+      if (varDelta) a('        add.w ' + varDelta + ',d0');
+      if (constDelta) a('        ' + (constDelta > 0 ? 'addi' : 'subi') +
+        '.w #' + Math.abs(constDelta) + ',d0');
+      mov(dst, 'd0');
+    }
     a('tp_render:');
-    rectC(0, 16, 20, 40, 6);             /* eg */
-    rectC(0, 56, 20, 184, 5);            /* fu */
-    rectC(4, 44, 4, 12, 15);
-    rectC(8, 36, 3, 20, 15);
-    rectC(26, 40, 4, 16, 15);
-    rectC(31, 46, 3, 10, 15);
-    a('        move.b #42,d0');          /* nap */
-    a('        move.w #35,d1');
-    a('        move.w #3,d2');
-    a('        moveq #7,d3');
-    a('        moveq #0,d4');
-    a('        jsr put_char');
-    /* ut savonkent, trapez kozelites */
-    a('        move.w #0,tp_band');
-    a('tp_roadl: move.w tp_band,d0');
+    a('        tst.w tp_sky_dirty');
+    a('        bne tp_skydo');
+    a('        move.w tp_curve,d0');
+    a('        cmp.w tp_sky_curve,d0');
+    a('        beq tp_road');
+    a('tp_skydo: jsr tp_sky_draw');
+    a('        move.w #0,tp_sky_dirty');
+    a('        move.w tp_curve,tp_sky_curve');
+    /* fu + rumble + aszfalt savonkent (8px), fazis a tavval mozog */
+    a('tp_road: move.w #0,tp_band');
+    a('tp_bandl: move.w tp_dist,d0');
+    a('        lsr.w #2,d0');
+    a('        move.w tp_band,d1');
+    a('        sub.w d0,d1');
+    a('        andi.w #1,d1');
+    a('        move.w d1,tp_phase');
+    a('        move.w tp_band,d0');
     a('        lsl.w #1,d0');
-    a('        lea tp_roadhw,a0');
-    a('        move.w (a0,d0.w),tp_hw');  /* felszelesseg szavakban */
+    a('        lea tp_band_gw,a0');
+    a('        move.w (a0,d0.w),tp_hw');
+    a('        move.w #0,bl_x');
+    a('        move.w tp_band,d0');
+    a('        lsl.w #3,d0');
+    a('        addi.w #64,d0');
+    a('        move.w d0,bl_y');
+    a('        move.w tp_hw,bl_w');
+    a('        move.w #8,bl_h');
+    a('        move.w #5,bl_col');       /* fu sotet */
+    a('        jsr blit_rect');
+    a('        move.w #40,d0');
+    a('        sub.w tp_hw,d0');
+    a('        sub.w tp_hw,d0');
+    a('        move.w d0,bl_x');
+    a('        move.w tp_band,d0');
+    a('        lsl.w #3,d0');
+    a('        addi.w #64,d0');
+    a('        move.w d0,bl_y');
+    a('        move.w tp_hw,bl_w');
+    a('        move.w #8,bl_h');
+    a('        move.w #5,bl_col');
+    a('        jsr blit_rect');
+    a('        tst.w tp_phase');
+    a('        beq tp_gr1');
+    a('        move.w #0,bl_x');         /* vekony vilagos fucsik */
+    a('        move.w tp_band,d0');
+    a('        lsl.w #3,d0');
+    a('        addi.w #69,d0');
+    a('        move.w d0,bl_y');
+    a('        move.w tp_hw,bl_w');
+    a('        move.w #3,bl_h');
+    a('        move.w #12,bl_col');
+    a('        jsr blit_rect');
+    a('        move.w #40,d0');
+    a('        sub.w tp_hw,d0');
+    a('        sub.w tp_hw,d0');
+    a('        move.w d0,bl_x');
+    a('        move.w tp_band,d0');
+    a('        lsl.w #3,d0');
+    a('        addi.w #69,d0');
+    a('        move.w d0,bl_y');
+    a('        move.w tp_hw,bl_w');
+    a('        move.w #3,bl_h');
+    a('        move.w #12,bl_col');
+    a('        jsr blit_rect');
+    a('tp_gr1:');
+    a('        move.w tp_band,d0');
+    a('        lsl.w #1,d0');
+    a('        lea tp_band_rw,a0');
+    a('        move.w (a0,d0.w),tp_hw');
     a('        move.w #20,d0');
-    a('        move.w tp_hw,d1');
-    a('        lsl.w #1,d1');
-    a('        sub.w d1,d0');
+    a('        sub.w tp_hw,d0');
     a('        move.w d0,bl_x');
     a('        move.w tp_band,d0');
-    a('        lsl.w #4,d0');
-    a('        addi.w #56,d0');
+    a('        lsl.w #3,d0');
+    a('        addi.w #64,d0');
     a('        move.w d0,bl_y');
-    a('        move.w tp_hw,d0');
+    a('        move.w tp_hw,bl_w');
+    a('        move.w #8,bl_h');
+    a('        move.w #4,bl_col');       /* rumble piros */
+    a('        tst.w tp_phase');
+    a('        beq tp_rm1');
+    a('        move.w #14,bl_col');      /* rumble feher */
+    a('tp_rm1: jsr blit_rect');
+    a('        move.w tp_band,d0');
     a('        lsl.w #1,d0');
-    a('        move.w d0,bl_w');
-    a('        move.w #16,bl_h');
-    a('        move.w #15,bl_col');
-    a('        jsr blit_rect');
-    /* utszeli csikok valtakozva piros/feher */
-    a('        move.w tp_band,d0');
-    a('        move.w tp_dist,d1');
-    a('        lsr.w #3,d1');
-    a('        add.w d1,d0');
-    a('        andi.w #1,d0');
-    a('        move.w #14,bl_col');
-    a('        tst.w d0');
-    a('        beq tp_rd1');
-    a('        move.w #4,bl_col');
-    a('tp_rd1: move.w #20,d0');
-    a('        move.w tp_hw,d1');
-    a('        lsl.w #1,d1');
-    a('        sub.w d1,d0');
+    a('        lea tp_band_aw,a0');
+    a('        move.w (a0,d0.w),tp_hw');
+    a('        move.w #20,d0');
+    a('        sub.w tp_hw,d0');
     a('        move.w d0,bl_x');
     a('        move.w tp_band,d0');
-    a('        lsl.w #4,d0');
-    a('        addi.w #56,d0');
+    a('        lsl.w #3,d0');
+    a('        addi.w #64,d0');
     a('        move.w d0,bl_y');
-    a('        move.w #1,bl_w');
-    a('        move.w #16,bl_h');
-    a('        jsr blit_rect');
-    a('        move.w #18,d0');
-    a('        move.w tp_hw,d1');
-    a('        lsl.w #1,d1');
-    a('        add.w d1,d0');
-    a('        move.w d0,bl_x');
-    a('        move.w tp_band,d0');
-    a('        lsl.w #4,d0');
-    a('        addi.w #56,d0');
-    a('        move.w d0,bl_y');
-    a('        move.w #1,bl_w');
-    a('        move.w #16,bl_h');
+    a('        move.w tp_hw,bl_w');
+    a('        move.w #8,bl_h');
+    a('        move.w #15,bl_col');      /* aszfalt */
     a('        jsr blit_rect');
     a('        addq.w #1,tp_band');
-    a('        cmpi.w #12,tp_band');
-    a('        blt tp_roadl');
-    /* kozepvonal-csikok mozogva */
-    a('        move.w #0,tp_i');
-    a('tp_dashl: move.w tp_i,d0');
-    a('        mulu #14,d0');
-    a('        move.w tp_dist,d1');
-    a('        lsl.w #1,d1');
-    a('        andi.l #$FFFF,d1');
-    a('        divu #14,d1');
-    a('        swap d1');
-    a('        add.w d1,d0');             /* tavolsag 0..97 */
+    a('        cmpi.w #22,tp_band');
+    a('        blt tp_bandl');
+    /* sima elek: feher szelvonal + piros kulso vonal (line_px) */
+    linePx(152, 64, 16, 239, 14);
+    linePx(168, 64, 304, 239, 14);
+    /* ket savjelzo szaggatott vonal, meretezodve */
+    a('        move.w #0,tp_dash');
+    a('tp_dashl: move.w tp_dist,d0');
+    a('        andi.l #$FFFF,d0');
+    a('        divu #26,d0');
+    a('        swap d0');
     a('        move.w d0,tp_dd');
-    a('        jsr tp_yof');              /* tp_y */
-    a('        move.w #18,bl_x');
-    a('        move.w tp_y,bl_y');
-    a('        move.w #2,bl_w');
-    a('        move.w tp_dd,d0');
-    a('        lsr.w #3,d0');
-    a('        addq.w #3,d0');
-    a('        move.w d0,bl_h');
-    a('        move.w #7,bl_col');
-    a('        jsr blit_rect');
-    a('        addq.w #1,tp_i');
-    a('        cmpi.w #7,tp_i');
+    a('        move.w tp_dash,d0');
+    a('        mulu #26,d0');
+    a('        add.w d0,tp_dd');
+    a('        cmpi.w #102,tp_dd');
+    a('        bgt tp_dashn');
+    a('        jsr tp_yof');
+    movShr('d0', 'tp_dd', 1);
+    a('        addq.w #4,d0');
+    mov('tp_lw', 'd0');
+    a('        move.w d0,d1');
+    a('        lsr.w #1,d1');
+    a('        add.w d1,d0');
+    a('        move.w d0,tp_ox');       /* eltolas a kozepponttol */
+    movMulDiv('tp_oh', 'tp_dd', 1, 10);
+    movAdd('tp_oh', 'tp_oh', 3);       /* csik magassag */
+    movMulDiv('tp_ow', 'tp_dd', 1, 20);
+    movAdd('tp_ow', 'tp_ow', 1);       /* csik szelesseg */
+    vSub('tp_gx', 160, 'tp_ox');
+    mov('tp_gy', 'tp_y');
+    mov('tp_gw', 'tp_ow'); mov('tp_gh', 'tp_oh'); setv('tp_gc', 14);
+    a('        jsr tp_rect');
+    vAdd('tp_gx', 160, 'tp_ox');
+    vSub('tp_gx', 'tp_gx', 'tp_ow');
+    mov('tp_gy', 'tp_y');
+    mov('tp_gw', 'tp_ow'); mov('tp_gh', 'tp_oh'); setv('tp_gc', 14);
+    a('        jsr tp_rect');
+    a('tp_dashn: addq.w #1,tp_dash');
+    a('        cmpi.w #5,tp_dash');
     a('        blt tp_dashl');
+    /* ut menti fak/tabla tavolrol kozelre */
+    a('        move.w #0,tp_pass');
+    a('tp_tpassl: move.w #0,tp_i');
+    a('tp_treel: move.w tp_i,d0');
+    a('        mulu #26,d0');
+    a('        add.w tp_dist,d0');
+    a('        andi.l #$FFFF,d0');
+    a('        divu #104,d0');
+    a('        swap d0');
+    a('        move.w d0,tp_dd');
+    a('        andi.l #$FFFF,d0');
+    a('        divu #26,d0');
+    a('        andi.w #$FF,d0');
+    a('        cmp.w tp_pass,d0');
+    a('        bne tp_treen');
+    a('        jsr tp_tree_draw');
+    a('tp_treen: addq.w #1,tp_i');
+    a('        cmpi.w #4,tp_i');
+    a('        blt tp_treel');
+    a('        addq.w #1,tp_pass');
+    a('        cmpi.w #4,tp_pass');
+    a('        blt tp_tpassl');
     /* objektumok tavolrol kozelre (4 sav) */
     a('        move.w #0,tp_pass');
     a('tp_passl: move.w #0,tp_i');
@@ -131096,7 +133028,7 @@ dbLines(buf, 20));
     a('        beq tp_objnext');
     a('        lea tp_odist,a0');
     a('        move.w (a0,d0.w),d1');
-    a('        lsr.w #5,d1');             /* 0..3 sav */
+    a('        lsr.w #5,d1');
     a('        cmp.w tp_pass,d1');
     a('        bne tp_objnext');
     a('        jsr tp_obj_draw');
@@ -131106,7 +133038,7 @@ dbLines(buf, 20));
     a('        addq.w #1,tp_pass');
     a('        cmpi.w #4,tp_pass');
     a('        blt tp_passl');
-    /* lovedekek */
+    /* lovedekek: izzo korong + csik */
     a('        move.w #0,tp_i');
     a('tp_bdl: move.w tp_i,d0');
     a('        lsl.w #1,d0');
@@ -131116,62 +133048,28 @@ dbLines(buf, 20));
     a('        bmi tp_bdnext');
     a('        lea tp_blane,a0');
     a('        move.w (a0,d0.w),tp_dl');
-    a('        jsr tp_xof');              /* tp_cx karakter-oszlop */
+    a('        jsr tp_xof');
     a('        jsr tp_yof');
-    a('        move.b #42,d0');
-    a('        move.w tp_cx,d1');
-    a('        move.w tp_y,d2');
-    a('        lsr.w #3,d2');
-    a('        moveq #7,d3');
-    a('        moveq #0,d4');
-    a('        jsr put_char');
+    mov('tp_gx', 'tp_cx'); mov('tp_gy', 'tp_y');
+    setv('tp_gw', 3); setv('tp_gc', 7);
+    a('        jsr tp_disc');
+    mov('tp_gx', 'tp_cx'); movAdd('tp_gy', 'tp_y', 3);
+    mov('tp_gx2', 'tp_cx'); movAdd('tp_gy2', 'tp_y', 11);
+    setv('tp_gc', 8);
+    a('        jsr tp_line');
+    mov('tp_gx', 'tp_cx'); mov('tp_gy', 'tp_y');
+    setv('tp_gw', 1); setv('tp_gc', 14);
+    a('        jsr tp_disc');
     a('tp_bdnext: addq.w #1,tp_i');
     a('        cmpi.w #3,tp_i');
     a('        blt tp_bdl');
-    /* hos hatulrol */
+    /* hos hatulrol (serthetetlenseg alatt villog) */
     a('        tst.w tp_invuln');
     a('        beq tp_hero');
     a('        move.w tp_frame,d0');
     a('        andi.w #4,d0');
     a('        bne tp_hud');
-    a('tp_hero: move.w tp_lane_v,d0');
-    a('        subq.w #2,d0');
-    a('        muls #7,d0');
-    a('        addi.w #18,d0');
-    a('        move.w d0,tp_hx');
-    a('        move.w tp_hx,bl_x');
-    a('        move.w #212,bl_y');
-    a('        move.w #2,bl_w');
-    a('        move.w #26,bl_h');
-    a('        move.w #4,bl_col');
-    a('        jsr blit_rect');           /* karosszeria */
-    a('        move.w tp_hx,bl_x');
-    a('        move.w #198,bl_y');
-    a('        move.w #2,bl_w');
-    a('        move.w #14,bl_h');
-    a('        move.w #10,bl_col');
-    a('        jsr blit_rect');           /* kabin/uveg */
-    a('        move.w tp_hx,d0');
-    a('        subq.w #2,d0');
-    a('        move.w d0,bl_x');
-    a('        move.w #204,bl_y');
-    a('        move.w #3,bl_w');
-    a('        move.w #5,bl_h');
-    a('        move.w #15,bl_col');
-    a('        jsr blit_rect');           /* szarny */
-    a('        move.b #79,d0');          /* kerekek */
-    a('        move.w tp_hx,d1');
-    a('        move.w #29,d2');
-    a('        moveq #14,d3');
-    a('        moveq #0,d4');
-    a('        jsr put_char');
-    a('        move.b #79,d0');
-    a('        move.w tp_hx,d1');
-    a('        addq.w #3,d1');
-    a('        move.w #29,d2');
-    a('        moveq #14,d3');
-    a('        moveq #0,d4');
-    a('        jsr put_char');
+    a('tp_hero: jsr tp_hero_draw');
     /* kanyar-scroll + HUD */
     a('tp_hud: move.w tp_curve,d0');
     a('        addq.w #4,d0');
@@ -131200,23 +133098,306 @@ dbLines(buf, 20));
     a('        jsr print_num');
     txt('tp_s_hint', 1, 31, 1);
     a('tp_huddone: rts');
-    /* tp_dd tavolsag -> tp_y pixel sor (56..236) */
+    /* --- egbolt reteg: gradiens savok, nap, felhok, hegyek --- */
+    a('tp_sky_draw:');
+    rectC(0, 16, 20, 14, 6);           /* melykek */
+    ditherRect(0, 30, 320, 2, 6, 10);  /* atmenet */
+    rectC(0, 32, 20, 18, 10);          /* cian */
+    rectC(0, 50, 20, 14, 11);          /* rozsaszin horizont-feny */
+    /* nap: koncentrikus korongok, enyhe parallaxis */
+    mov('d0', 240);
+    a('        sub.w tp_curve,d0');
+    mov('tp_gx', 'd0');
+    setv('tp_gy', 34); setv('tp_gw', 14); setv('tp_gc', 11);
+    a('        jsr tp_disc');
+    setv('tp_gw', 11); setv('tp_gc', 8);
+    a('        jsr tp_disc');
+    setv('tp_gw', 8); setv('tp_gc', 7);
+    a('        jsr tp_disc');
+    movAdd('tp_gx', 'tp_gx', -4);
+    setv('tp_gy', 31); setv('tp_gw', 3); setv('tp_gc', 14);
+    a('        jsr tp_disc');
+    function cloud(baseX, y) {
+      mov('d0', baseX);
+      a('        move.w tp_curve,d1');
+      a('        lsl.w #1,d1');
+      a('        sub.w d1,d0');
+      mov('tp_tx', 'd0');
+      setv('tp_ty', y);
+      a('        jsr tp_cloud');
+    }
+    cloud(62, 30);
+    cloud(152, 23);
+    cloud(40, 54);
+    function mtn(cx, h, w, col, par, snow, dith) {
+      mov('d0', cx);
+      a('        move.w tp_curve,d1');
+      a('        muls #' + par + ',d1');
+      a('        sub.w d1,d0');
+      mov('tp_tx', 'd0');
+      setv('tp_ts', h); setv('tp_cw', w); setv('tp_ocol', col);
+      setv('tp_ww', snow); setv('tp_lh', dith);
+      a('        jsr tp_mtn');
+    }
+    /* tavoli hegyvonulat kek haromszogekkel, hosapkaval */
+    mtn(28, 26, 124, 6, 3, 1, 0);
+    mtn(112, 34, 150, 6, 3, 1, 0);
+    mtn(198, 28, 136, 6, 3, 1, 0);
+    mtn(284, 36, 158, 6, 3, 1, 0);
+    /* kozeli dombok ditherelt sotetzolddel */
+    mtn(160, 13, 170, 5, 6, 0, 1);
+    mtn(66, 18, 176, 5, 6, 0, 1);
+    mtn(238, 20, 196, 5, 6, 0, 1);
+    a('        rts');
+    a('tp_cloud:');
+    function discRel(dx, dy, r, c) {
+      movAdd('tp_gx', 'tp_tx', dx);
+      movAdd('tp_gy', 'tp_ty', dy);
+      setv('tp_gw', r); setv('tp_gc', c);
+      a('        jsr tp_disc');
+    }
+    discRel(0, 4, 7, 11);              /* rozsaszin arnyek */
+    discRel(-11, 5, 5, 11);
+    discRel(11, 5, 6, 11);
+    discRel(0, 0, 7, 14);              /* feher gomoly */
+    discRel(-11, 1, 5, 14);
+    discRel(11, 1, 6, 14);
+    discRel(2, -4, 5, 14);
+    a('        rts');
+    /* hegy: tp_tx csucs-x, tp_ts magassag, tp_cw alap, tp_ocol szin,
+       tp_ww hosapka, tp_lh dither */
+    a('tp_mtn: move.w tp_tx,tp_gx');
+    mov('d0', 64);
+    a('        sub.w tp_ts,d0');
+    mov('tp_gy', 'd0');
+    mov('tp_gh', 'tp_ts');
+    setv('tp_gw', 2);
+    mov('tp_gw2', 'tp_cw');
+    mov('tp_gc', 'tp_ocol');
+    a('        tst.w tp_lh');
+    a('        bne tp_mtnd');
+    a('        jsr tp_trap');
+    a('        bra tp_mtns');
+    a('tp_mtnd:');
+    setv('tp_gc2', 15);
+    a('        jsr tp_dtrap');
+    a('        rts');
+    a('tp_mtns: tst.w tp_ww');
+    a('        beq tp_mtnr');
+    mov('tp_gx', 'tp_tx');
+    mov('d0', 64);
+    a('        sub.w tp_ts,d0');
+    mov('tp_gy', 'd0');
+    movMulDiv('tp_gh', 'tp_ts', 1, 5);
+    setv('tp_gw', 2);
+    movMulDiv('tp_gw2', 'tp_cw', 1, 5);
+    setv('tp_gc', 14);
+    a('        jsr tp_trap');
+    a('tp_mtnr: rts');
+    /* --- altalanos darab-rajzolok tp_g* valtozokbol --- */
+    a('tp_rect: move.w tp_gx,px_x');
+    a('        move.w tp_gy,px_y');
+    a('        move.w tp_gw,px_w');
+    a('        move.w tp_gh,px_h');
+    a('        move.w tp_gc,px_col');
+    a('        move.w #0,px_mode');
+    a('        bra rect_px');
+    a('tp_drect: move.w tp_gx,px_x');
+    a('        move.w tp_gy,px_y');
+    a('        move.w tp_gw,px_w');
+    a('        move.w tp_gh,px_h');
+    a('        move.w tp_gc,px_col');
+    a('        move.w tp_gc2,px_col2');
+    a('        move.w #1,px_mode');
+    a('        jsr rect_px');
+    a('        move.w #0,px_mode');
+    a('        rts');
+    a('tp_trap: move.w tp_gx,tr_cx');
+    a('        move.w tp_gy,tr_y');
+    a('        move.w tp_gh,tr_h');
+    a('        move.w tp_gw,tr_wt');
+    a('        move.w tp_gw2,tr_wb');
+    a('        move.w tp_gc,tr_col');
+    a('        bra trap_px');
+    a('tp_dtrap: move.w tp_gx,tr_cx');
+    a('        move.w tp_gy,tr_y');
+    a('        move.w tp_gh,tr_h');
+    a('        move.w tp_gw,tr_wt');
+    a('        move.w tp_gw2,tr_wb');
+    a('        move.w tp_gc,tr_col');
+    a('        move.w tp_gc2,px_col2');
+    a('        bra trap_dith');
+    a('tp_disc: move.w tp_gx,px_x');
+    a('        move.w tp_gy,px_y');
+    a('        move.w tp_gw,px_w');
+    a('        move.w tp_gc,px_col');
+    a('        bra disc_px');
+    a('tp_line: move.w tp_gx,ln_x0');
+    a('        move.w tp_gy,ln_y0');
+    a('        move.w tp_gx2,ln_x1');
+    a('        move.w tp_gy2,ln_y1');
+    a('        move.w tp_gc,ln_col');
+    a('        bra line_px');
+    /* blitter teglalap pixel koordinatakbol (vagas a kepernyore) */
+    a('tp_blit: tst.w tp_gx');
+    a('        bge tp_bq1');
+    a('        move.w #0,tp_gx');
+    a('tp_bq1: tst.w tp_gy');
+    a('        bge tp_bq2');
+    a('        move.w #0,tp_gy');
+    a('tp_bq2: cmpi.w #1,tp_gw');
+    a('        bge tp_bq3');
+    a('        move.w #1,tp_gw');
+    a('tp_bq3: cmpi.w #1,tp_gh');
+    a('        bge tp_bq4');
+    a('        move.w #1,tp_gh');
+    a('tp_bq4: move.w tp_gx,d0');
+    a('        lsr.w #3,d0');
+    a('        cmpi.w #39,d0');
+    a('        ble tp_bq5');
+    a('        move.w #39,d0');
+    a('tp_bq5: move.w d0,bl_x');
+    a('        move.w tp_gy,bl_y');
+    a('        move.w tp_gw,d0');
+    a('        addi.w #15,d0');
+    a('        lsr.w #4,d0');
+    a('        move.w d0,bl_w');
+    a('        move.w bl_x,d0');
+    a('        add.w bl_w,d0');
+    a('        cmpi.w #40,d0');
+    a('        ble tp_bq6');
+    a('        move.w #40,d0');
+    a('        sub.w bl_x,d0');
+    a('        move.w d0,bl_w');
+    a('tp_bq6: move.w tp_gh,bl_h');
+    a('        move.w tp_gc,bl_col');
+    a('        bra blit_rect');
+    /* tp_dd tavolsag -> tp_y pixel sor (64..233) */
     a('tp_yof: move.w tp_dd,d0');
-    a('        mulu #9,d0');
-    a('        divu #5,d0');
-    a('        andi.w #$FFFF,d0');
-    a('        addi.w #56,d0');
+    a('        mulu #13,d0');
+    a('        divu #8,d0');
+    a('        addi.w #64,d0');
     a('        move.w d0,tp_y');
     a('        rts');
-    /* tp_dl sav + tp_dd tavolsag -> tp_cx karakter-oszlop kozepe */
+    /* tp_dl sav + tp_dd -> tp_cx pixel kozeppont */
     a('tp_xof: move.w tp_dd,d0');
-    a('        lsr.w #4,d0');
-    a('        addq.w #1,d0');           /* savszelesseg karakterben */
+    a('        lsr.w #1,d0');
+    a('        addq.w #4,d0');
+    a('        move.w d0,tp_lw');
     a('        move.w tp_dl,d1');
     a('        subq.w #2,d1');
     a('        muls d0,d1');
-    a('        addi.w #20,d1');
+    a('        addi.w #160,d1');
     a('        move.w d1,tp_cx');
+    a('        rts');
+    /* tp_dd -> tp_hw ut fel-szelesseg pixelben */
+    a('tp_hwdd: move.w tp_dd,d0');
+    a('        mulu #13,d0');
+    a('        divu #10,d0');
+    a('        addi.w #10,d0');
+    a('        move.w d0,tp_hw');
+    a('        rts');
+    /* ut menti fa vagy tabla: tp_i sorszam, tp_dd tavolsag */
+    a('tp_tree_draw: jsr tp_yof');
+    mov('tp_ty', 'tp_y');
+    movMulDiv('tp_ts', 'tp_dd', 1, 14);
+    movAdd('tp_ts', 'tp_ts', 2);       /* meret 2..13 */
+    a('        jsr tp_hwdd');
+    movMulDiv('tp_tmp', 'tp_dd', 1, 10);
+    vAdd('tp_ox', 'tp_hw', 10);
+    vAdd('tp_ox', 'tp_ox', 'tp_tmp');
+    a('        move.w tp_i,d0');
+    a('        andi.w #1,d0');
+    a('        bne tp_tright');
+    vSub('tp_tx', 160, 'tp_ox');
+    a('        bra tp_tkind');
+    a('tp_tright:');
+    vAdd('tp_tx', 160, 'tp_ox');
+    a('tp_tkind: cmpi.w #3,tp_i');
+    a('        beq tp_sign');
+    /* fenyo: torzs + ket haromszog lombkorona + feny */
+    a('        move.w tp_ts,d0');
+    a('        mulu #3,d0');
+    a('        move.w tp_ty,d1');
+    a('        sub.w d0,d1');
+    a('        cmpi.w #64,d1');
+    a('        blt tp_tret');        /* meg a horizont mogott */
+    movMulDiv('tp_gw', 'tp_ts', 1, 3);
+    a('        cmpi.w #2,tp_gw');
+    a('        bge tp_tr1');
+    setv('tp_gw', 2);
+    a('tp_tr1:');
+    centerGx('tp_tx', 'tp_gw', 0);
+    vSub('tp_gy', 'tp_ty', 'tp_ts');
+    mov('tp_gh', 'tp_ts');
+    setv('tp_gc', 13);
+    a('        jsr tp_rect');        /* torzs */
+    mov('tp_gx', 'tp_tx');
+    movMulDiv('tp_tmp', 'tp_ts', 2, 1);
+    vSub('tp_gy', 'tp_ty', 'tp_tmp');
+    mov('tp_gh', 'tp_tmp');
+    setv('tp_gw', 2);
+    mov('tp_gw2', 'tp_tmp');
+    setv('tp_gc', 5);
+    a('        jsr tp_trap');        /* also lomb */
+    mov('tp_gx', 'tp_tx');
+    movMulDiv('tp_tmp', 'tp_ts', 3, 1);
+    vSub('tp_gy', 'tp_ty', 'tp_tmp');
+    movMulDiv('tp_gh', 'tp_ts', 2, 1);
+    setv('tp_gw', 2);
+    movMulDiv('tp_gw2', 'tp_ts', 3, 2);
+    setv('tp_gc', 12);
+    a('        jsr tp_trap');        /* felso lomb */
+    a('tp_tret: rts');
+    /* tabla: oszlop + kek tabla feher belsovel + piros nyil */
+    a('tp_sign: move.w tp_ts,d0');
+    a('        lsl.w #1,d0');
+    a('        move.w tp_ty,d1');
+    a('        sub.w d0,d1');
+    a('        cmpi.w #64,d1');
+    a('        blt tp_tret');
+    movAdd('tp_gx', 'tp_tx', -1);
+    movMulDiv('tp_tmp', 'tp_ts', 2, 1);
+    vSub('tp_gy', 'tp_ty', 'tp_tmp');
+    setv('tp_gw', 3);
+    mov('tp_gh', 'tp_tmp');
+    setv('tp_gc', 14);
+    a('        jsr tp_rect');        /* oszlop */
+    vSub('tp_gx', 'tp_tx', 'tp_ts');
+    movMulDiv('tp_tmp', 'tp_ts', 2, 1);
+    vSub('tp_gy', 'tp_ty', 'tp_tmp');
+    mov('tp_gw', 'tp_tmp');
+    mov('tp_gh', 'tp_ts');
+    setv('tp_gc', 6);
+    a('        jsr tp_rect');        /* tabla */
+    a('        cmpi.w #6,tp_ts');
+    a('        blt tp_tret');
+    movAdd('tp_gx', 'tp_gx', 2);
+    movAdd('tp_gy', 'tp_gy', 2);
+    movAdd('tp_gw', 'tp_gw', -4);
+    movAdd('tp_gh', 'tp_gh', -4);
+    setv('tp_gc', 14);
+    a('        jsr tp_rect');        /* belso */
+    movMulDiv('tp_tmp', 'tp_ts', 1, 2);
+    vAdd('tp_gx', 'tp_tx', 'tp_tmp');
+    movMulDiv('tp_tmp', 'tp_ts', 2, 1);
+    vSub('tp_gy', 'tp_ty', 'tp_tmp');
+    movAdd('tp_gy', 'tp_gy', 3);
+    movMulDiv('tp_tmp', 'tp_ts', 1, 2);
+    vSub('tp_gx2', 'tp_tx', 'tp_tmp');
+    movMulDiv('tp_tmp', 'tp_ts', 3, 2);
+    vSub('tp_gy2', 'tp_ty', 'tp_tmp');
+    setv('tp_gc', 4);
+    a('        jsr tp_line');        /* nyil felso szara */
+    mov('tp_gx', 'tp_gx2');
+    mov('tp_gy', 'tp_gy2');
+    movMulDiv('tp_tmp', 'tp_ts', 1, 2);
+    vAdd('tp_gx2', 'tp_tx', 'tp_tmp');
+    movMulDiv('tp_tmp', 'tp_ts', 1, 1);
+    vSub('tp_gy2', 'tp_ty', 'tp_tmp');
+    movAdd('tp_gy2', 'tp_gy2', -3);
+    setv('tp_gc', 4);
+    a('        jsr tp_line');        /* nyil also szara */
     a('        rts');
     /* egy objektum: tp_i */
     a('tp_obj_draw: move.w tp_i,d0');
@@ -131227,91 +133408,330 @@ dbLines(buf, 20));
     a('        move.w (a0,d0.w),tp_dl');
     a('        lea tp_otype,a0');
     a('        move.w (a0,d0.w),tp_ct');
+    a('        cmpi.w #6,tp_dd');
+    a('        blt tp_odret');       /* meg a horizonton */
     a('        jsr tp_xof');
     a('        jsr tp_yof');
-    /* meret tavolsag szerint */
-    a('        move.w #1,tp_ow');
-    a('        move.w #8,tp_oh');
-    a('        cmpi.w #40,tp_dd');
-    a('        blt tp_od1');
-    a('        move.w #2,tp_ow');
-    a('        move.w #16,tp_oh');
-    a('        cmpi.w #75,tp_dd');
-    a('        blt tp_od1');
-    a('        move.w #3,tp_ow');
-    a('        move.w #24,tp_oh');
-    a('tp_od1: move.w tp_cx,d0');
-    a('        sub.w tp_ow,d0');
-    a('        lsl.w #1,d0');             /* bajt-oszlop */
-    a('        andi.w #$FFFE,d0');
-    a('        tst.w d0');
-    a('        bge tp_od2');
-    a('        moveq #0,d0');
-    a('tp_od2: move.w tp_ow,d1');
-    a('        lsl.w #1,d1');
-    a('        move.w #40,d2');
-    a('        sub.w d1,d2');
-    a('        cmp.w d2,d0');
-    a('        ble tp_od3');
-    a('        move.w d2,d0');
-    a('tp_od3: move.w d0,tp_ox');
+    a('        move.w tp_cx,d0');
+    a('        addq.w #4,d0');
+    a('        andi.w #$FFF8,d0');
+    a('        move.w d0,tp_ocx');   /* bajt-racsra igazitott kozep */
+    movMulDiv('tp_ow', 'tp_dd', 36, 100);
+    movAdd('tp_ow', 'tp_ow', 8);       /* szelesseg 8..45 */
+    movMulDiv('tp_oh', 'tp_ow', 3, 5); /* magassag */
     a('        cmpi.w #2,tp_ct');
     a('        beq tp_odcoin');
-    a('        move.w tp_ox,bl_x');
-    a('        move.w tp_y,d0');
-    a('        sub.w tp_oh,d0');
-    a('        move.w d0,bl_y');
-    a('        move.w tp_ow,bl_w');
-    a('        move.w tp_oh,bl_h');
-    a('        move.w #6,bl_col');       /* auto kek */
+    a('        cmpi.w #4,tp_ct');
+    a('        beq tp_odbar');
+    /* auto / ellenseg */
+    a('        move.w tp_i,d0');
+    a('        andi.w #3,d0');
+    a('        lsl.w #1,d0');
+    a('        lea tp_carcol,a0');
+    a('        move.w (a0,d0.w),tp_ocol');
     a('        cmpi.w #3,tp_ct');
-    a('        bne tp_od4');
-    a('        move.w #9,bl_col');       /* ellenseg bibor */
-    a('tp_od4: cmpi.w #4,tp_ct');
-    a('        bne tp_od5');
-    a('        move.w #8,bl_col');       /* akadaly narancs */
-    a('tp_od5: jsr blit_rect');
+    a('        bne tp_odc1');
+    setv('tp_ocol', 9);                /* ellenseg bibor */
+    a('tp_odc1:');
+    centerGx('tp_ocx', 'tp_ow', -4);
+    movAdd('tp_gy', 'tp_y', -3);
+    movAdd('tp_gw', 'tp_ow', 8);
+    setv('tp_gh', 4); setv('tp_gc', 0);
+    a('        jsr tp_blit');        /* arnyek */
+    movMulDiv('tp_ww', 'tp_ow', 1, 8);
+    a('        cmpi.w #2,tp_ww');
+    a('        bge tp_odw1');
+    setv('tp_ww', 2);
+    a('tp_odw1:');
+    movMulDiv('tp_lh', 'tp_oh', 1, 3);
+    rel('tp_gx', 'tp_ocx', 'tp_ow', 1, 2, -1);
+    vSub('tp_gy', 'tp_y', 'tp_lh');
+    mov('tp_gw', 'tp_ww'); mov('tp_gh', 'tp_lh'); setv('tp_gc', 15);
+    a('        jsr tp_rect');        /* bal kerek */
+    rel('tp_gx', 'tp_ocx', 'tp_ow', 1, 2, 1);
+    vSub('tp_gx', 'tp_gx', 'tp_ww');
+    vSub('tp_gy', 'tp_y', 'tp_lh');
+    mov('tp_gw', 'tp_ww'); mov('tp_gh', 'tp_lh'); setv('tp_gc', 15);
+    a('        jsr tp_rect');        /* jobb kerek */
+    centerGx('tp_ocx', 'tp_ow', 0);
+    rel('tp_gy', 'tp_y', 'tp_oh', 2, 3, -1);
+    mov('tp_gw', 'tp_ow');
+    movMulDiv('tp_gh', 'tp_oh', 2, 3);
+    movAdd('tp_gh', 'tp_gh', 1);
+    mov('tp_gc', 'tp_ocol');
+    a('        jsr tp_blit');        /* karosszeria */
+    movMulDiv('tp_cw', 'tp_ow', 3, 5);
+    centerGx('tp_ocx', 'tp_cw', 0);
+    vSub('tp_gy', 'tp_y', 'tp_oh');
+    mov('tp_gw', 'tp_cw');
+    movMulDiv('tp_gh', 'tp_oh', 1, 3);
+    movAdd('tp_gh', 'tp_gh', 2);
+    setv('tp_gc', 10);
+    a('        jsr tp_blit');        /* kabin/uveg */
+    centerGx('tp_ocx', 'tp_cw', 2);
+    vSub('tp_gy', 'tp_y', 'tp_oh');
+    movAdd('tp_gw', 'tp_cw', -4);
+    movMulDiv('tp_lh', 'tp_oh', 1, 8);
+    a('        cmpi.w #2,tp_lh');
+    a('        bge tp_odr1');
+    setv('tp_lh', 2);
+    a('tp_odr1:');
+    mov('tp_gh', 'tp_lh');
+    mov('tp_gc', 'tp_ocol');
+    a('        jsr tp_rect');        /* teto */
+    /* hatso lampak + rendszam + lokharito */
+    movMulDiv('tp_ww', 'tp_ow', 1, 5);
+    rel('tp_gx', 'tp_ocx', 'tp_ow', 1, 2, -1);
+    movAdd('tp_gx', 'tp_gx', 2);
+    rel('tp_gy', 'tp_y', 'tp_oh', 1, 3, -1);
+    mov('tp_gw', 'tp_ww'); mov('tp_gh', 'tp_lh'); setv('tp_gc', 4);
+    a('        jsr tp_rect');
+    rel('tp_gx', 'tp_ocx', 'tp_ow', 1, 2, 1);
+    vSub('tp_gx', 'tp_gx', 'tp_ww');
+    movAdd('tp_gx', 'tp_gx', -2);
+    rel('tp_gy', 'tp_y', 'tp_oh', 1, 3, -1);
+    mov('tp_gw', 'tp_ww'); mov('tp_gh', 'tp_lh'); setv('tp_gc', 4);
+    a('        jsr tp_rect');
+    a('        cmpi.w #26,tp_ow');
+    a('        ble tp_odb1');
+    rel('tp_gx', 'tp_ocx', 'tp_ow', 1, 8, -1);
+    rel('tp_gy', 'tp_y', 'tp_oh', 1, 4, -1);
+    movMulDiv('tp_gw', 'tp_ow', 1, 4);
+    movAdd('tp_gh', 'tp_lh', 1);
+    setv('tp_gc', 14);
+    a('        jsr tp_rect');        /* rendszamtabla */
+    rel('tp_gx', 'tp_ocx', 'tp_cw', 1, 4, -1);
+    vSub('tp_gy', 'tp_y', 'tp_oh');
+    movAdd('tp_gy', 'tp_gy', 3);
+    mov('tp_gx2', 'tp_ocx');
+    rel('tp_gy2', 'tp_y', 'tp_oh', 1, 4, -1);
+    setv('tp_gc', 14);
+    a('        jsr tp_line');        /* uveg csillanas */
+    a('tp_odb1:');
+    rel('tp_gx', 'tp_ocx', 'tp_ow', 1, 2, -1);
+    movAdd('tp_gx', 'tp_gx', 2);
+    movAdd('tp_gy', 'tp_y', -4);
+    movAdd('tp_gw', 'tp_ow', -4);
+    setv('tp_gh', 3); setv('tp_gc', 15);
+    a('        jsr tp_blit');        /* lokharito */
     a('        cmpi.w #3,tp_ct');
-    a('        bne tp_od6');
-    a('        move.b #77,d0');          /* M jel az ellensegen */
-    a('        move.w tp_cx,d1');
-    a('        move.w tp_y,d2');
-    a('        lsr.w #3,d2');
-    a('        subq.w #1,d2');
-    a('        moveq #14,d3');
-    a('        moveq #9,d4');
-    a('        bra put_char');
-    a('tp_od6: cmpi.w #4,tp_ct');
     a('        bne tp_odret');
-    a('        move.w tp_ox,bl_x');      /* akadaly feher csik */
-    a('        move.w tp_y,d0');
-    a('        sub.w tp_oh,d0');
-    a('        move.w tp_oh,d1');
-    a('        lsr.w #1,d1');
-    a('        add.w d1,d0');
-    a('        move.w d0,bl_y');
-    a('        move.w tp_ow,bl_w');
-    a('        move.w #4,bl_h');
-    a('        move.w #14,bl_col');
-    a('        bra blit_rect');
+    /* ellenseg: spoiler + villogo fenyhid */
+    rel('tp_gx', 'tp_ocx', 'tp_ow', 1, 2, -1);
+    movAdd('tp_gx', 'tp_gx', -2);
+    vSub('tp_gy', 'tp_y', 'tp_oh');
+    movAdd('tp_gy', 'tp_gy', -3);
+    movAdd('tp_gw', 'tp_ow', 4);
+    setv('tp_gh', 3); setv('tp_gc', 15);
+    a('        jsr tp_rect');
+    rel('tp_gx', 'tp_ocx', 'tp_ow', 1, 4, -1);
+    vSub('tp_gy', 'tp_y', 'tp_oh');
+    movAdd('tp_gy', 'tp_gy', -7);
+    movMulDiv('tp_gw', 'tp_ow', 1, 2);
+    setv('tp_gh', 3);
+    setv('tp_gc', 4);
+    a('        move.w tp_frame,d0');
+    a('        andi.w #8,d0');
+    a('        beq tp_ode1');
+    setv('tp_gc', 14);
+    a('tp_ode1: jsr tp_rect');
     a('tp_odret: rts');
-    a('tp_odcoin: move.w tp_ox,bl_x');
-    a('        move.w tp_y,d0');
-    a('        sub.w tp_oh,d0');
-    a('        move.w d0,bl_y');
-    a('        move.w #1,bl_w');
-    a('        move.w tp_oh,bl_h');
-    a('        move.w #7,bl_col');
-    a('        jsr blit_rect');
-    a('        move.b #36,d0');
-    a('        move.w tp_cx,d1');
-    a('        move.w tp_y,d2');
-    a('        lsr.w #3,d2');
-    a('        subq.w #1,d2');
-    a('        moveq #13,d3');
-    a('        moveq #7,d4');
-    a('        bra put_char');
+    /* erme: arany korong csillanassal */
+    a('tp_odcoin:');
+    movMulDiv('tp_ts', 'tp_dd', 1, 12);
+    movAdd('tp_ts', 'tp_ts', 3);       /* sugar 3..11 */
+    rel('tp_tmp2', 'tp_y', 'tp_oh', 1, 2, -1);
+    vSub('tp_gx', 'tp_ocx', 'tp_ts');
+    movAdd('tp_gy', 'tp_y', -2);
+    movMulDiv('tp_gw', 'tp_ts', 2, 1);
+    setv('tp_gh', 3); setv('tp_gc', 0);
+    a('        jsr tp_rect');        /* arnyek */
+    mov('tp_gx', 'tp_ocx'); mov('tp_gy', 'tp_tmp2');
+    mov('tp_gw', 'tp_ts'); setv('tp_gc', 7);
+    a('        jsr tp_disc');
+    a('        cmpi.w #4,tp_ts');
+    a('        ble tp_odc2');
+    mov('tp_gx', 'tp_ocx'); mov('tp_gy', 'tp_tmp2');
+    movAdd('tp_gw', 'tp_ts', -2); setv('tp_gc', 8);
+    a('        jsr tp_disc');        /* belso kor */
+    a('tp_odc2:');
+    movMulDiv('tp_tmp', 'tp_ts', 1, 3);
+    vSub('tp_gx', 'tp_ocx', 'tp_tmp');
+    movMulDiv('tp_tmp', 'tp_ts', 1, 2);
+    vSub('tp_gy', 'tp_tmp2', 'tp_tmp');
+    setv('tp_gw', 2);
+    mov('tp_gh', 'tp_ts');
+    setv('tp_gc', 14);
+    a('        jsr tp_rect');        /* csillanas */
+    a('        rts');
+    /* akadaly: csikos barikad villogo lampaval */
+    a('tp_odbar:');
+    centerGx('tp_ocx', 'tp_ow', -4);
+    movAdd('tp_gy', 'tp_y', -3);
+    movAdd('tp_gw', 'tp_ow', 8);
+    setv('tp_gh', 4); setv('tp_gc', 0);
+    a('        jsr tp_blit');        /* arnyek */
+    rel('tp_gx', 'tp_ocx', 'tp_ow', 1, 2, -1);
+    movAdd('tp_gx', 'tp_gx', 2);
+    rel('tp_gy', 'tp_y', 'tp_oh', 1, 2, -1);
+    setv('tp_gw', 3);
+    movMulDiv('tp_gh', 'tp_oh', 1, 2);
+    setv('tp_gc', 15);
+    a('        jsr tp_rect');        /* bal lab */
+    rel('tp_gx', 'tp_ocx', 'tp_ow', 1, 2, 1);
+    movAdd('tp_gx', 'tp_gx', -5);
+    rel('tp_gy', 'tp_y', 'tp_oh', 1, 2, -1);
+    setv('tp_gw', 3);
+    movMulDiv('tp_gh', 'tp_oh', 1, 2);
+    setv('tp_gc', 15);
+    a('        jsr tp_rect');        /* jobb lab */
+    centerGx('tp_ocx', 'tp_ow', 0);
+    vSub('tp_gy', 'tp_y', 'tp_oh');
+    mov('tp_gw', 'tp_ow');
+    movMulDiv('tp_gh', 'tp_oh', 1, 2);
+    setv('tp_gc', 14);
+    a('        jsr tp_blit');        /* tabla */
+    /* piros atlos csikok */
+    a('        move.w #0,tp_j');
+    a('tp_odbl:');
+    rel('tp_gx', 'tp_ocx', 'tp_ow', 1, 2, -1);
+    movMulDiv('tp_tmp', 'tp_ow', 1, 3);
+    a('        move.w tp_j,d0');
+    a('        mulu tp_tmp,d0');
+    a('        add.w d0,tp_gx');
+    rel('tp_gy', 'tp_y', 'tp_oh', 1, 2, -1);
+    movAdd('tp_gy', 'tp_gy', -2);
+    mov('tp_gx2', 'tp_gx');
+    movMulDiv('tp_tmp', 'tp_ow', 1, 6);
+    vAdd('tp_gx2', 'tp_gx2', 'tp_tmp');
+    vSub('tp_gy2', 'tp_y', 'tp_oh');
+    movAdd('tp_gy2', 'tp_gy2', 2);
+    setv('tp_gc', 4);
+    a('        jsr tp_line');
+    a('        addq.w #1,tp_j');
+    a('        cmpi.w #3,tp_j');
+    a('        blt tp_odbl');
+    mov('tp_gx', 'tp_ocx');
+    vSub('tp_gy', 'tp_y', 'tp_oh');
+    movAdd('tp_gy', 'tp_gy', -3);
+    movMulDiv('tp_gw', 'tp_ow', 1, 10);
+    a('        cmpi.w #2,tp_gw');
+    a('        bge tp_odb2');
+    setv('tp_gw', 2);
+    a('tp_odb2:');
+    setv('tp_gc', 8);
+    a('        move.w tp_frame,d0');
+    a('        andi.w #8,d0');
+    a('        beq tp_odb3');
+    setv('tp_gc', 4);
+    a('tp_odb3: jsr tp_disc');         /* villogo lampa */
+    a('        rts');
+    /* hos auto hatulrol, reszletesen */
+    a('tp_hero_draw:');
+    a('        move.w tp_lane_v,d0');
+    a('        subq.w #2,d0');
+    a('        muls #56,d0');
+    a('        addi.w #160,d0');
+    a('        move.w d0,tp_hx');    /* cel kozeppont */
+    a('        tst.w tp_hx_cur');
+    a('        bne tp_hsm1');
+    a('        move.w tp_hx,tp_hx_cur');
+    a('tp_hsm1: move.w #0,tp_ox');     /* dolesszog */
+    a('        move.w tp_hx_cur,d0');
+    a('        cmp.w tp_hx,d0');
+    a('        beq tp_hsm4');
+    a('        blt tp_hsm2');
+    a('        subi.w #6,tp_hx_cur');
+    a('        move.w #-3,tp_ox');
+    a('        move.w tp_hx_cur,d0');
+    a('        cmp.w tp_hx,d0');
+    a('        bge tp_hsm4');
+    a('        move.w tp_hx,tp_hx_cur');
+    a('        bra tp_hsm4');
+    a('tp_hsm2: addi.w #6,tp_hx_cur');
+    a('        move.w #3,tp_ox');
+    a('        move.w tp_hx_cur,d0');
+    a('        cmp.w tp_hx,d0');
+    a('        ble tp_hsm4');
+    a('        move.w tp_hx,tp_hx_cur');
+    a('tp_hsm4: move.w tp_hx_cur,d0');
+    a('        addq.w #4,d0');
+    a('        andi.w #$FFF8,d0');
+    a('        move.w d0,tp_ocx');
+    a('        move.w tp_frame,d0');
+    a('        lsr.w #2,d0');
+    a('        andi.w #1,d0');
+    a('        move.w d0,tp_tmp');   /* motor-rezges 0/1 px */
+    function heroPiece(sub, dx, y, w, h, c, tilt) {
+      if (tilt) relVar('tp_gx', 'tp_ocx', 'tp_ox', dx);
+      else movAdd('tp_gx', 'tp_ocx', dx);
+      movAdd('tp_gy', 'tp_tmp', y);
+      setv('tp_gw', w); setv('tp_gh', h); setv('tp_gc', c);
+      a('        jsr ' + sub);
+    }
+    heroPiece('tp_blit', -34, 234, 68, 6, 0);       /* arnyek */
+    heroPiece('tp_blit', -36, 220, 16, 18, 15);     /* bal kerek */
+    heroPiece('tp_blit', 20, 220, 16, 18, 15);      /* jobb kerek */
+    heroPiece('tp_blit', -32, 222, 64, 16, 4);      /* karosszeria also */
+    heroPiece('tp_blit', -24, 214, 48, 10, 4);      /* karosszeria felso */
+    heroPiece('tp_rect', -3, 222, 6, 14, 14);       /* verseny csik */
+    heroPiece('tp_blit', -24, 198, 48, 18, 10, true); /* kabin/uveg */
+    heroPiece('tp_blit', -16, 194, 32, 6, 4, true);   /* teto */
+    heroPiece('tp_blit', -24, 212, 48, 4, 4, true);   /* kalaptarto */
+    /* uveg csillanas */
+    relVar('tp_gx', 'tp_ocx', 'tp_ox', -14);
+    movAdd('tp_gy', 'tp_tmp', 201);
+    relVar('tp_gx2', 'tp_ocx', 'tp_ox', -2);
+    movAdd('tp_gy2', 'tp_tmp', 212);
+    setv('tp_gc', 14);
+    a('        jsr tp_line');
+    heroPiece('tp_rect', -20, 206, 5, 10, 15, true);  /* spoiler tarto */
+    heroPiece('tp_rect', 15, 206, 5, 10, 15, true);
+    heroPiece('tp_blit', -32, 200, 64, 5, 15, true);  /* spoiler szarny */
+    heroPiece('tp_rect', -34, 198, 4, 9, 15, true);   /* veglap */
+    heroPiece('tp_rect', 30, 198, 4, 9, 15, true);
+    heroPiece('tp_blit', -28, 226, 16, 6, 8);         /* bal lampa */
+    heroPiece('tp_blit', 12, 226, 16, 6, 8);          /* jobb lampa */
+    heroPiece('tp_rect', -28, 226, 5, 6, 11);
+    heroPiece('tp_rect', 23, 226, 5, 6, 11);
+    heroPiece('tp_blit', -8, 228, 16, 8, 14);         /* rendszam */
+    heroPiece('tp_rect', -6, 231, 12, 2, 15);
+    heroPiece('tp_blit', -24, 234, 48, 5, 15);        /* lokharito */
+    /* kipufogok */
+    movAdd('tp_gx', 'tp_ocx', -20);
+    movAdd('tp_gy', 'tp_tmp', 236);
+    setv('tp_gw', 3); setv('tp_gc', 14);
+    a('        jsr tp_disc');
+    movAdd('tp_gx', 'tp_ocx', 20);
+    movAdd('tp_gy', 'tp_tmp', 236);
+    setv('tp_gw', 3); setv('tp_gc', 14);
+    a('        jsr tp_disc');
+    movAdd('tp_gx', 'tp_ocx', -20);
+    movAdd('tp_gy', 'tp_tmp', 236);
+    setv('tp_gw', 1); setv('tp_gc', 15);
+    a('        jsr tp_disc');
+    movAdd('tp_gx', 'tp_ocx', 20);
+    movAdd('tp_gy', 'tp_tmp', 236);
+    setv('tp_gw', 1); setv('tp_gc', 15);
+    a('        jsr tp_disc');
+    /* vall-korvonal */
+    movAdd('tp_gx', 'tp_ocx', -32);
+    movAdd('tp_gy', 'tp_tmp', 222);
+    movAdd('tp_gx2', 'tp_ocx', -24);
+    movAdd('tp_gy2', 'tp_tmp', 214);
+    setv('tp_gc', 15);
+    a('        jsr tp_line');
+    movAdd('tp_gx', 'tp_ocx', 31);
+    movAdd('tp_gy', 'tp_tmp', 222);
+    movAdd('tp_gx2', 'tp_ocx', 23);
+    movAdd('tp_gy2', 'tp_tmp', 214);
+    setv('tp_gc', 15);
+    a('        jsr tp_line');
+    a('        rts');
     a('tp_setup: move.w #2,tp_lane_v');
+    a('        move.w #1,tp_sky_dirty');
+    a('        move.w #999,tp_sky_curve');
+    a('        move.w #0,tp_hx_cur');
     a('        move.w #0,tp_dist');
     a('        move.w #1,tp_speed');
     a('        move.w #0,tp_frame');
@@ -131344,10 +133764,15 @@ dbLines(buf, 20));
     a('tp_s_hint: dc.b "O/P SAVVALTAS, SPACE LOVES",0');
     a('tp_s_mount: dc.b "^^^  ^^^^^  ^^^",0');
     a('        even');
-    a('tp_roadhw: dc.w 1,2,2,3,3,4,5,6,7,8,9,9');
+    a('tp_band_aw: dc.w ' + bandAw.join(','));
+    a('tp_band_rw: dc.w ' + bandRw.join(','));
+    a('tp_band_gw: dc.w ' + bandGw.join(','));
+    a('tp_carcol: dc.w 6,8,12,11');
     ['lane_v','dist','speed','frame','cool','fcool','invuln','curve',
      'curvet','spawn','in','i','j','band','hw','pass','dd','dl','cx','y',
-     'ct','bd','bl2','slane','hx','ow','oh','ox']
+     'ct','bd','bl2','slane','hx','ow','oh','ox','sky_dirty','sky_curve',
+     'hx_cur','phase','gx','gy','gw','gh','gc','gc2','gw2','gx2','gy2',
+     'tx','ty','ts','lw','ocx','ocol','dash','tmp','tmp2','cw','ww','lh']
       .forEach(function (v) { a('tp_' + v + ': dc.w 0'); });
     a('tp_olane: ds.w 8');
     a('tp_odist: ds.w 8');
@@ -135962,6 +138387,90 @@ dbLines(buf, 20));
       a('        move.w #0,bl_col');
       a('        jsr blit_rect');
     }
+    /* --- csempe-rajzoló segédek (v9.4.28): a koordináták a cella
+       bal felső sarkához (se_px/se_py) képest értendők, 8x8 pixel.
+       Színek a fix palettarészből (4-15), hogy a paper/ink/accent/
+       wall paraméterezés ne írja át a tájat: 4 piros, 5 zöld,
+       6 kék, 7 sárga, 8 narancs, 9 bíbor, 10 cián, 11 rózsaszín,
+       12 lime, 13 barna, 14 fehér, 15 pala. --- */
+    function tXY(dx, dy) {
+      a('        move.w se_px,d0');
+      if (dx) a('        addi.w #' + dx + ',d0');
+      a('        move.w d0,px_x');
+      a('        move.w se_py,d0');
+      if (dy) a('        addi.w #' + dy + ',d0');
+      a('        move.w d0,px_y');
+    }
+    function tRect(dx, dy, w, h, col, col2) {
+      tXY(dx, dy);
+      a('        move.w #' + w + ',px_w');
+      a('        move.w #' + h + ',px_h');
+      a('        move.w #' + col + ',px_col');
+      if (col2 !== undefined) {
+        a('        move.w #' + col2 + ',px_col2');
+        a('        move.w #1,px_mode');
+      } else a('        move.w #0,px_mode');
+      a('        jsr rect_px');
+      if (col2 !== undefined) a('        move.w #0,px_mode');
+    }
+    function tHline(dx, dy, w, col, col2) {
+      tXY(dx, dy);
+      a('        move.w #' + w + ',px_w');
+      a('        move.w #' + col + ',px_col');
+      if (col2 !== undefined) {
+        a('        move.w #' + col2 + ',px_col2');
+        a('        move.w #1,px_mode');
+      } else a('        move.w #0,px_mode');
+      a('        jsr hline_px');
+      if (col2 !== undefined) a('        move.w #0,px_mode');
+    }
+    function tPlot(dx, dy, col) {
+      a('        move.w se_px,d0');
+      if (dx) a('        addi.w #' + dx + ',d0');
+      a('        move.w se_py,d1');
+      if (dy) a('        addi.w #' + dy + ',d1');
+      if (typeof col === 'string') a('        move.w ' + col + ',d2');
+      else a('        move.w #' + col + ',d2');
+      a('        jsr plot_px');
+    }
+    function tTrap(cx, dy, h, wt, wb, col, col2) {
+      a('        move.w se_px,d0');
+      if (cx) a('        addi.w #' + cx + ',d0');
+      a('        move.w d0,tr_cx');
+      a('        move.w se_py,d0');
+      if (dy) a('        addi.w #' + dy + ',d0');
+      a('        move.w d0,tr_y');
+      a('        move.w #' + h + ',tr_h');
+      a('        move.w #' + wt + ',tr_wt');
+      a('        move.w #' + wb + ',tr_wb');
+      a('        move.w #' + col + ',tr_col');
+      if (col2 !== undefined) {
+        a('        move.w #' + col2 + ',px_col2');
+        a('        jsr trap_dith');
+      } else a('        jsr trap_px');
+    }
+    function tLine(x0, y0, x1, y1, col) {
+      a('        move.w se_px,d0');
+      if (x0) a('        addi.w #' + x0 + ',d0');
+      a('        move.w d0,ln_x0');
+      a('        move.w se_py,d0');
+      if (y0) a('        addi.w #' + y0 + ',d0');
+      a('        move.w d0,ln_y0');
+      a('        move.w se_px,d0');
+      if (x1) a('        addi.w #' + x1 + ',d0');
+      a('        move.w d0,ln_x1');
+      a('        move.w se_py,d0');
+      if (y1) a('        addi.w #' + y1 + ',d0');
+      a('        move.w d0,ln_y1');
+      a('        move.w #' + col + ',ln_col');
+      a('        jsr line_px');
+    }
+    function tDisc(cx, cy, r, col) {
+      tXY(cx, cy);
+      a('        move.w #' + r + ',px_w');
+      a('        move.w #' + col + ',px_col');
+      a('        jsr disc_px');
+    }
     var buildKeys = [
       [1, 0x01, 'H', 10, 5, 'se_m_house'],
       [2, 0x02, 'V', 8, 0, 'se_m_woodcutter'],
@@ -136062,6 +138571,246 @@ dbLines(buf, 20));
     a('        lsl.w #3,d1');
     a('        subi.w #4,d1');
     a('        bra sprite_set');
+    /* --- rajzolt csempék (v9.4.28): a karakteres map_draw helyett
+       minden cella 8x8 pixeles, primitívekből rajzolt csempe.
+       A rét alapját az egész térképre egy blitter-téglalap adja,
+       a csempék erre rajzolnak; egy cella újrarajzolásakor
+       (építés/bontás) se_base=1 előbb a fűalapot is felteszi,
+       így a régi kép teljesen felülíródik. A változat (se_var)
+       a cella pozíciójából jön, nem véletlenből, ezért az
+       újrarajzolt cella ugyanúgy néz ki, mint induláskor. --- */
+    a('se_draw_map: move.w #0,se_base');
+    a('        move.w #' + ox + ',bl_x');
+    a('        move.w #' + (oy * 8) + ',bl_y');
+    a('        move.w #' + (mw / 2) + ',bl_w');
+    a('        move.w #' + (mh * 8) + ',bl_h');
+    a('        move.w #5,bl_col');
+    a('        jsr blit_rect');
+    a('        move.w #0,se_my');
+    a('se_dm_yl: move.w #0,se_mx');
+    a('se_dm_xl: move.w se_mx,d0');
+    a('        addi.w #' + ox + ',d0');
+    a('        move.w d0,se_tx');
+    a('        move.w se_my,d0');
+    a('        addi.w #' + oy + ',d0');
+    a('        move.w d0,se_ty');
+    a('        jsr se_tile');
+    a('        addq.w #1,se_mx');
+    a('        cmpi.w #' + mw + ',se_mx');
+    a('        blt se_dm_xl');
+    a('        addq.w #1,se_my');
+    a('        cmpi.w #' + mh + ',se_my');
+    a('        blt se_dm_yl');
+    a('        rts');
+    a('se_tile_cursor: move.w se_cx,se_tx');
+    a('        move.w se_cy,se_ty');
+    a('        move.w #1,se_base');
+    a('        jsr se_tile');
+    a('        move.w #0,se_base');
+    a('        rts');
+    a('se_tile: move.w se_tx,d0');
+    a('        move.w se_ty,d1');
+    a('        jsr map_get');
+    a('        move.w d0,se_tch');
+    a('        move.w se_tx,d0');
+    a('        lsl.w #3,d0');
+    a('        move.w d0,se_px');
+    a('        move.w se_ty,d0');
+    a('        lsl.w #3,d0');
+    a('        move.w d0,se_py');
+    a('        move.w se_tx,d0');
+    a('        add.w se_tx,d0');
+    a('        add.w se_tx,d0');
+    a('        move.w se_ty,d1');
+    a('        lsl.w #2,d1');
+    a('        add.w se_ty,d1');
+    a('        add.w d0,d1');
+    a('        andi.w #3,d1');
+    a('        move.w d1,se_var');
+    a('        tst.w se_base');
+    a('        beq se_t_nobase');
+    tRect(0, 0, 8, 8, 5);
+    a('se_t_nobase: cmpi.w #84,se_tch');       /* T erdő */
+    a('        beq se_t_forest');
+    a('        cmpi.w #94,se_tch');           /* ^ hegy */
+    a('        beq se_t_mountain');
+    a('        cmpi.w #46,se_tch');           /* . virágos rét */
+    a('        beq se_t_flower');
+    a('        cmpi.w #126,se_tch');          /* ~ folyó */
+    a('        beq se_t_river');
+    a('        cmpi.w #43,se_tch');           /* + út */
+    a('        beq se_t_road');
+    a('        cmpi.w #72,se_tch');           /* H ház */
+    a('        beq se_t_house');
+    a('        cmpi.w #86,se_tch');           /* V favágó */
+    a('        beq se_t_woodcutter');
+    a('        cmpi.w #75,se_tch');           /* K kőbánya */
+    a('        beq se_t_quarry');
+    a('        cmpi.w #70,se_tch');           /* F farm */
+    a('        beq se_t_farm');
+    /* rét: lime fűcsomók, pozíció szerinti változatban */
+    a('se_t_meadow: cmpi.w #1,se_var');
+    a('        beq se_t_meadow1');
+    a('        cmpi.w #2,se_var');
+    a('        beq se_t_meadow2');
+    a('        cmpi.w #3,se_var');
+    a('        beq se_t_meadow3');
+    tHline(1, 6, 2, 12); tPlot(1, 5, 12);
+    a('        rts');
+    a('se_t_meadow1:');
+    tHline(5, 3, 2, 12); tPlot(6, 2, 12);
+    a('        rts');
+    a('se_t_meadow2:');
+    tHline(2, 4, 2, 12); tPlot(3, 3, 12);
+    a('        rts');
+    a('se_t_meadow3:');
+    tHline(5, 6, 2, 12); tPlot(5, 5, 12); tPlot(1, 1, 12);
+    a('        rts');
+    /* virágos rét: két plusz alakú virág, színe változatonként forog */
+    a('se_t_flower: cmpi.w #1,se_var');
+    a('        beq se_t_flc1');
+    a('        cmpi.w #2,se_var');
+    a('        beq se_t_flc2');
+    a('        cmpi.w #3,se_var');
+    a('        beq se_t_flc3');
+    a('        move.w #11,se_fcol');
+    a('        move.w #7,se_fcol2');
+    a('        bra se_t_flgo');
+    a('se_t_flc1: move.w #7,se_fcol');
+    a('        move.w #11,se_fcol2');
+    a('        bra se_t_flgo');
+    a('se_t_flc2: move.w #14,se_fcol');
+    a('        move.w #9,se_fcol2');
+    a('        bra se_t_flgo');
+    a('se_t_flc3: move.w #9,se_fcol');
+    a('        move.w #14,se_fcol2');
+    a('se_t_flgo:');
+    tHline(0, 7, 2, 12); tPlot(7, 6, 12);
+    tHline(1, 3, 3, 'se_fcol'); tPlot(2, 2, 'se_fcol');
+    tPlot(2, 3, 14); tPlot(2, 4, 12);
+    tHline(5, 5, 3, 'se_fcol2'); tPlot(6, 4, 'se_fcol2');
+    tPlot(6, 5, 7); tPlot(6, 6, 12);
+    tPlot(4, 1, 'se_fcol2');
+    a('        rts');
+    /* erdő: törzs + réteges lombkorona; sötét lomb, fenyő és
+       világos gyümölcsfa változat váltakozik */
+    a('se_t_forest: cmpi.w #1,se_var');
+    a('        beq se_t_pine');
+    a('        cmpi.w #3,se_var');
+    a('        beq se_t_fruittree');
+    tRect(3, 6, 2, 2, 13);
+    tDisc(4, 3, 3, 15);
+    tDisc(4, 3, 2, 5);
+    tHline(2, 2, 2, 12);
+    a('        rts');
+    a('se_t_pine:');
+    tRect(3, 6, 2, 2, 13);
+    tTrap(4, 0, 7, 1, 7, 15);
+    tHline(3, 2, 2, 5); tHline(2, 4, 3, 5); tPlot(4, 0, 12);
+    a('        rts');
+    a('se_t_fruittree:');
+    tRect(3, 6, 2, 2, 13);
+    tTrap(4, 1, 5, 3, 8, 12);
+    tTrap(5, 3, 3, 2, 4, 5);
+    tHline(1, 5, 6, 15);
+    tPlot(2, 3, 7); tPlot(5, 4, 7); tPlot(3, 2, 4);
+    a('        rts');
+    /* hegy: ditherelt szikla, árnyékos jobb oldal, hósapka;
+       minden második csúcs alacsonyabb */
+    a('se_t_mountain: move.w se_var,d0');
+    a('        andi.w #1,d0');
+    a('        bne se_t_lowpeak');
+    tTrap(4, 0, 8, 1, 8, 15, 6);
+    tTrap(5, 3, 5, 1, 4, 15);
+    tTrap(4, 0, 2, 1, 3, 14);
+    tPlot(2, 6, 14);
+    a('        rts');
+    a('se_t_lowpeak:');
+    tTrap(4, 2, 6, 2, 8, 15, 6);
+    tTrap(5, 4, 4, 1, 4, 15);
+    tTrap(4, 2, 2, 2, 3, 14);
+    a('        rts');
+    /* folyó: kék sáv fűparttal, cián hullámvonalak, fehér hab */
+    a('se_t_river:');
+    tRect(1, 0, 6, 8, 6);
+    a('        move.w se_var,d0');
+    a('        andi.w #1,d0');
+    a('        bne se_t_river1');
+    tHline(2, 2, 3, 10); tHline(3, 5, 3, 10);
+    tPlot(5, 1, 14); tPlot(2, 6, 14);
+    a('        bra se_t_riverdone');
+    a('se_t_river1:');
+    tHline(3, 1, 3, 10); tHline(2, 4, 3, 10);
+    tPlot(2, 3, 14); tPlot(5, 6, 14);
+    a('se_t_riverdone:');
+    tPlot(0, 3, 13); tPlot(7, 6, 13);
+    a('        rts');
+    /* út: homokszínű, ditherelt ösvény-kereszt kövekkel */
+    a('se_t_road:');
+    tRect(3, 0, 2, 8, 7, 14);
+    tRect(0, 3, 8, 2, 7, 14);
+    a('        move.w se_var,d0');
+    a('        andi.w #1,d0');
+    a('        bne se_t_road1');
+    tPlot(3, 1, 13); tPlot(1, 3, 13); tPlot(6, 4, 13); tPlot(4, 6, 13);
+    a('        bra se_t_roaddone');
+    a('se_t_road1:');
+    tPlot(4, 0, 13); tPlot(5, 3, 13); tPlot(3, 4, 13); tPlot(3, 7, 13);
+    a('se_t_roaddone:');
+    tPlot(0, 0, 12); tPlot(7, 7, 12);
+    a('        rts');
+    /* ház: fehér fal, piros tető narancs fénnyel, kémény füsttel,
+       barna ajtó, világító ablakok */
+    a('se_t_house:');
+    tHline(1, 7, 6, 15, 5);
+    tRect(1, 4, 6, 3, 14);
+    tTrap(4, 0, 4, 2, 8, 4);
+    tTrap(5, 1, 3, 1, 4, 8);
+    tHline(3, 0, 2, 8);
+    tRect(6, 0, 1, 2, 13); tPlot(7, 0, 14);
+    tHline(1, 4, 6, 13);
+    tRect(3, 5, 2, 2, 13); tPlot(4, 6, 7);
+    tRect(1, 5, 1, 2, 7); tRect(6, 5, 1, 2, 7);
+    a('        rts');
+    /* favágó: rönkház zöld nádtetővel, rönkrakás és tuskó baltával */
+    a('se_t_woodcutter:');
+    tHline(1, 7, 6, 15, 5);
+    tRect(1, 4, 6, 3, 13);
+    tHline(1, 5, 6, 15); tHline(1, 6, 6, 8);
+    tTrap(4, 1, 3, 2, 8, 8);
+    tHline(3, 1, 2, 13);
+    tRect(3, 5, 2, 2, 15); tPlot(5, 5, 7);
+    tPlot(0, 6, 8); tPlot(0, 5, 14);
+    tPlot(7, 6, 13); tLine(7, 4, 7, 5, 14); tPlot(6, 4, 14);
+    a('        rts');
+    /* kőbánya: daru függő kőtömbbel, kőtömbök, sziklás talaj */
+    a('se_t_quarry:');
+    tRect(0, 6, 8, 2, 15); tPlot(1, 7, 14); tPlot(6, 6, 14);
+    tRect(4, 4, 3, 2, 14); tHline(4, 5, 3, 15); tPlot(5, 4, 15);
+    tRect(0, 5, 2, 1, 15); tPlot(1, 5, 14);
+    tRect(7, 0, 1, 6, 13);
+    tHline(2, 0, 6, 13);
+    tLine(7, 2, 4, 0, 13);
+    tPlot(2, 1, 14); tPlot(2, 2, 14);
+    tRect(1, 3, 3, 2, 14); tHline(1, 4, 3, 15); tPlot(2, 3, 15);
+    a('        rts');
+    /* farm: barna szántóföld lime terménysorokkal, búzapöttyökkel,
+       egyik változaton madárijesztővel */
+    a('se_t_farm:');
+    tRect(0, 0, 8, 8, 13);
+    tHline(0, 0, 8, 12); tHline(0, 2, 8, 12);
+    tHline(0, 4, 8, 12); tHline(0, 6, 8, 12);
+    a('        tst.w se_var');
+    a('        beq se_t_scarecrow');
+    tPlot(1, 0, 7); tPlot(6, 2, 7); tPlot(2, 4, 7); tPlot(5, 6, 7);
+    tPlot(4, 1, 7); tPlot(3, 5, 7);
+    a('        rts');
+    a('se_t_scarecrow:');
+    tPlot(1, 0, 7); tPlot(6, 2, 7); tPlot(2, 6, 7);
+    tPlot(4, 2, 7);
+    tHline(3, 3, 3, 8);
+    tPlot(4, 4, 15); tPlot(4, 5, 15);
+    a('        rts');
     /* --- termelés, fogyasztás, népesség, események --- */
     a('se_cycle: addq.w #1,se_day');
     a('        move.w se_wood_rate,d0');
@@ -136292,6 +139041,7 @@ dbLines(buf, 20));
     a('        move.w se_cy,d1');
     a('        move.w se_bch,d2');
     a('        jsr map_set');
+    a('        jsr se_tile_cursor');
     a('        jsr sfx_hit');
     a('        move.l se_bmsg,se_msgptr');
     a('        cmpi.w #2,se_bkey');           /* termelő út nélkül? */
@@ -136348,6 +139098,7 @@ dbLines(buf, 20));
     a('        move.w se_cy,d1');
     a('        move.w #32,d2');
     a('        jsr map_set');
+    a('        jsr se_tile_cursor');
     a('        jsr sfx_noise');
     a('        move.l se_bmsg,se_msgptr');
     a('        move.w #1,se_dirty');
@@ -136385,7 +139136,7 @@ dbLines(buf, 20));
     a('        move.w #' + ox + ',d2');
     a('        move.w #' + oy + ',d3');
     a('        jsr map_load');
-    a('        jsr map_draw');
+    a('        jsr se_draw_map');
     a('        move.w #' + (ox + 12) + ',se_cx');
     a('        move.w #' + (oy + 10) + ',se_cy');
     a('        move.w #0,se_cd');
@@ -136477,6 +139228,17 @@ dbLines(buf, 20));
     a('se_acnt: dc.w 0');
     a('se_aroad: dc.w 0');
     a('se_rate: dc.w 0');
+    a('se_tx: dc.w 0');
+    a('se_ty: dc.w 0');
+    a('se_px: dc.w 0');
+    a('se_py: dc.w 0');
+    a('se_tch: dc.w 0');
+    a('se_var: dc.w 0');
+    a('se_base: dc.w 0');
+    a('se_mx: dc.w 0');
+    a('se_my: dc.w 0');
+    a('se_fcol: dc.w 11');
+    a('se_fcol2: dc.w 7');
     a('se_dirty: dc.w 1');
     a('se_pace: dc.w ' + Math.max(2, pace(P.speed, 10)));
     a('        even');

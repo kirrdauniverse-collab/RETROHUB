@@ -80,6 +80,8 @@ assert.ok(ami.SYS.includes('$DFF00C') && ami.SYS.includes('bootblock') &&
 const src = ami.TEMPLATES.fps_mc.build({}).source;
 for (const needle of ['$4200', 'copper_scroll_val', 'blit_bob', 'blit_rect',
                       'music_tick', 'mel_table', 'sprite_set', '$DFF058',
+                      'plot_px', 'hline_px', 'rect_px', 'trap_px',
+                      'line_px', 'disc_px', 'music_vol', 'saw_data',
                       '$DFF0B6', 'scroll_set']) {
   assert.ok(src.includes(needle), 'motor elem hiányzik: ' + needle); checks++;
 }

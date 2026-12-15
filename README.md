@@ -1,8 +1,8 @@
-# RETROHUB v9.4.27
+# RETROHUB v9.4.28
 
 **Egyfájlos retro emulátor-platform** — 23 gép, 9 emulátormag, 14 profilgép, egységes menürendszer (RHGEN), gépenkénti virtuális billentyűzet, beépített AI. Minden egyetlen HTML-fájlban, teljesen offline.
 
-A kanonikus alap a `RETROHUB.html` (v9.4.12 aranyváltozatból továbbfejlesztve, jelenleg v9.4.27), részletek: [ARANYVALTOZAT.md](ARANYVALTOZAT.md).
+A kanonikus alap a `RETROHUB.html` (v9.4.12 aranyváltozatból továbbfejlesztve, jelenleg v9.4.28), részletek: [ARANYVALTOZAT.md](ARANYVALTOZAT.md).
 
 ## Gyorsindítás
 
