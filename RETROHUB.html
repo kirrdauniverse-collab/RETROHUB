@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>RETROHUB v9.4.22 — Retro emulátor platform AI támogatással</title>
+<title>RETROHUB v9.4.23 — Retro emulátor platform AI támogatással</title>
 <style>
 :root{--bg:#0b0f0b;--panel:#101810;--line:#2a5a2a;--fg:#5dff7a;--dim:#2f9a45;--hi:#d8ffe0;--warn:#ffb000;--glow:0 0 6px rgba(93,255,122,.55);--screen:#031003;
 box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -301,7 +301,7 @@ footer > span:last-of-type{display:none}
 #rh-kb-grid .kb-key.stuck{background:var(--hi);color:var(--screen)}
 
 /* RHMS AI párbeszédablak */
-#rh-ai-modal{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:900;display:flex;align-items:center;justify-content:center}
+#rh-ai-modal{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:2147483000;display:flex;align-items:center;justify-content:center}
 #rh-ai-modal .box{background:var(--panel);border:2px solid var(--line);border-radius:10px;max-width:680px;width:94%;max-height:88vh;overflow:auto;padding:12px;color:var(--fg)}
 #rh-ai-modal h3{margin:0 0 8px;color:var(--hi)}
 #rh-ai-modal .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:4px 0}
@@ -1882,7 +1882,7 @@ $('ai-go').onclick = () => { const t = $('ai-prompt').value.trim(); if (t) { $('
 $('ai-prompt').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $('ai-go').click(); } });
 $('ai-stop').onclick = () => { if (aiAbort) aiAbort.abort(); };
 $('ai-new').onclick = () => { aiHist = []; $('ai-chat').innerHTML = ''; };
-if (window.claude && claude.use) { if (!aiProv.some(p => p.type === 'shell')) { aiProv.unshift({ name: 'Claude (beépített, saját fiókod)', type: 'shell', url: '', key: '', model: 'claude', models: [] }); aiSel = 0; } } else { aiProv = aiProv.filter(function (p) { return p.type !== 'shell'; }); if (aiSel >= aiProv.length) aiSel = 0; if (!aiProv.length) { aiProv.push({ name: 'Pollinations (ingyenes, kulcs nélküli)', type: 'openai', url: 'https://text.pollinations.ai/openai', key: '', model: 'openai', models: ['openai', 'mistral', 'llama'] }); aiSel = 0; } const __shopt = document.querySelector('#ai-type option[value="shell"]'); if (__shopt) { __shopt.disabled = true; __shopt.textContent = 'Claude (beépített) — csak AI-elemző felületen'; } }
+if (window.claude && claude.use) { if (!aiProv.some(p => p.type === 'shell')) { aiProv.unshift({ name: 'Claude (beépített, saját fiókod)', type: 'shell', url: '', key: '', model: 'claude', models: [] }); aiSel = 0; } } else { aiProv = aiProv.filter(function (p) { return p.type !== 'shell'; }); if (aiSel >= aiProv.length) aiSel = 0; if (!aiProv.length) { aiProv.push({ name: 'Pollinations (ingyenes, kulcs nélküli)', type: 'openai', url: 'https://gen.pollinations.ai/v1', key: '', model: 'openai', models: ['openai', 'mistral', 'llama'] }); aiSel = 0; } const __shopt = document.querySelector('#ai-type option[value="shell"]'); if (__shopt) { __shopt.disabled = true; __shopt.textContent = 'Claude (beépített) — csak AI-elemző felületen'; } }
 aiRender();
 
 // ===== Z80 assembler (kétmenetes, címkék, kifejezések, ORG/EQU/DB/DW/DS/INCLUDE) =====
@@ -79787,31 +79787,96 @@ function ScriptedAmigaEmulator() {
 </script>
 <script>
 /* ================================================================
-   RETROHUB v9 — RHMS AI (globális AI-szolgáltató réteg)
-   Előre beállított szolgáltatók, kulcskezelés (localStorage),
-   modelllista-lekérés és chat OpenAI-kompatibilis végpontokkal.
+   RETROHUB v9.4.23 — RHMS AI (globális AI-szolgáltató réteg)
+   StoryAlive modellválasztó rutin átvétele (külön projekt, lényeg):
+   szolgáltatónkénti maszkolt kulcs, tartós localStorage-tárolás,
+   élő modellista statikus tartalékkal, modellbesorolás
+   (szöveg/kód/kép/látás), kategóriánkénti teszt angol képrompttal,
+   őszinte hiba — néma fallback és szöveges „siker” kép helyett tilos.
+   Pollinations: kulccsal gen.pollinations.ai/v1 az elsődleges;
+   a régi text.pollinations.ai (Classic) csak kulcs nélkül, ismert
+   aliasnál tartalék. Google képi (banana) modellek
+   generateContent+IMAGE úton, csak imagen-* megy :predict-re.
+   Puter kép: csupasz modellnév txt2img-nek.
+   Kulcs soha nem kerül a repóba: csak a böngésző localStorage-ába.
    ================================================================ */
 (function () {
   'use strict';
   const LS = 'rh-ai-v1';
 
+  /* kind: openai = OpenAI-kompatibilis /chat/completions + /models
+           google = generativelanguage generateContent
+           puter  = Puter.js SDK (bejelentkezés, kulcs nélkül)
+     fb: statikus tartalék modellista (élő lekérés hibájánál, őszintén jelezve) */
   const PRESETS = [
-    { id: 'pollinations', n: 'Pollinations (ingyenes, kulcs nélküli)', base: 'https://text.pollinations.ai/openai', model: 'openai', mdl: 'https://text.pollinations.ai/models' },
-    { id: 'openai', n: 'OpenAI', base: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
-    { id: 'openrouter', n: 'OpenRouter', base: 'https://openrouter.ai/api/v1', model: 'openai/gpt-4o-mini' },
-    { id: 'ollama', n: 'Ollama (helyi)', base: 'http://localhost:11434/v1', model: 'llama3.2' },
-    { id: 'lmstudio', n: 'LM Studio (helyi)', base: 'http://localhost:1234/v1', model: 'local-model' },
-    { id: 'egyeni', n: 'Egyéni (OpenAI-kompatibilis)', base: '', model: '' }
+    { id: 'pollinations', n: 'Pollinations (gen; kulcs nélkül Classic tartalék)', kind: 'openai',
+      base: 'https://gen.pollinations.ai/v1', model: 'openai',
+      fb: ['openai', 'openai-fast', 'mistral', 'llama', 'deepseek', 'qwen-coder', 'flux', 'turbo'] },
+    { id: 'openrouter', n: 'OpenRouter', kind: 'openai',
+      base: 'https://openrouter.ai/api/v1', model: 'google/gemma-4-26b-a4b-it:free',
+      fb: ['google/gemma-4-26b-a4b-it:free', 'openai/gpt-4o-mini', 'openai/gpt-4o', 'anthropic/claude-sonnet-4', 'google/gemini-2.5-flash', 'deepseek/deepseek-chat', 'meta-llama/llama-3.3-70b-instruct'] },
+    { id: 'google', n: 'Google Gemini', kind: 'google',
+      base: 'https://generativelanguage.googleapis.com', model: 'gemini-2.5-flash',
+      fb: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash', 'gemini-2.5-flash-image', 'imagen-4.0-generate-001'] },
+    { id: 'mistral', n: 'Mistral', kind: 'openai',
+      base: 'https://api.mistral.ai/v1', model: 'mistral-small-latest',
+      fb: ['mistral-small-latest', 'mistral-medium-latest', 'mistral-large-latest', 'codestral-latest', 'pixtral-12b-2409'] },
+    { id: 'deepseek', n: 'DeepSeek', kind: 'openai',
+      base: 'https://api.deepseek.com', model: 'deepseek-chat',
+      fb: ['deepseek-chat', 'deepseek-reasoner'] },
+    { id: 'kimi', n: 'Kimi (Moonshot)', kind: 'openai',
+      base: 'https://api.moonshot.ai/v1', model: 'moonshot-v1-8k',
+      fb: ['moonshot-v1-8k', 'moonshot-v1-32k', 'kimi-k2-0711-preview'] },
+    { id: 'glm', n: 'GLM (Z.AI)', kind: 'openai',
+      base: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4-flash',
+      fb: ['glm-4-flash', 'glm-4-plus', 'glm-4v-flash', 'cogview-3-flash'] },
+    { id: 'together', n: 'Together', kind: 'openai',
+      base: 'https://api.together.xyz/v1', model: 'meta-llama/Llama-3.3-70B-Instruct-Turbo',
+      fb: ['meta-llama/Llama-3.3-70B-Instruct-Turbo', 'deepseek-ai/DeepSeek-V3', 'Qwen/Qwen2.5-Coder-32B-Instruct', 'black-forest-labs/FLUX.1-schnell'] },
+    { id: 'openai', n: 'OpenAI', kind: 'openai',
+      base: 'https://api.openai.com/v1', model: 'gpt-4o-mini',
+      fb: ['gpt-4o-mini', 'gpt-4o', 'gpt-image-1'] },
+    { id: 'puter', n: 'Puter (bejelentkezéssel, kulcs nélkül)', kind: 'puter',
+      base: '', model: 'gpt-4o-mini',
+      fb: ['gpt-4o-mini', 'claude-sonnet-4', 'gemini-2.5-flash', 'flux'] },
+    { id: 'ollama', n: 'Ollama (helyi)', kind: 'openai',
+      base: 'http://localhost:11434/v1', model: 'llama3.2',
+      fb: ['llama3.2', 'qwen2.5-coder', 'llava'] },
+    { id: 'lmstudio', n: 'LM Studio (helyi)', kind: 'openai',
+      base: 'http://localhost:1234/v1', model: 'local-model',
+      fb: ['local-model'] },
+    { id: 'egyeni', n: 'Egyéni (OpenAI-kompatibilis)', kind: 'openai', base: '', model: '', fb: [] }
   ];
+
+  /* Classic (text.pollinations.ai) csak ezeket az aliasokat ismeri;
+     ismeretlen modellnévvel kulcs nélkül is a gen végpontra megyünk,
+     hogy a hiba őszinte legyen, ne csendes alias-400. */
+  const CLASSIC_ALIASES = ['openai', 'openai-fast', 'mistral', 'llama', 'deepseek', 'qwen-coder', 'openai-large', 'unity'];
+  const CLASSIC_BASE = 'https://text.pollinations.ai';
+
+  /* v9.4.13: gépenkénti rendszerpromptok — a RETROHUB.html SYS táblájának
+     visszavezetése; a ZX81 bejegyzés a zx81-tudasbazis.json tartalma. */
+  const SYS = {
+    zx81: 'You write Sinclair ZX81 BASIC programs for a 16 KB machine. Reply ONLY with the listing, line numbers included, one statement per line, UPPERCASE, no accents (A-Z, 0-9 and . , - + * / = < > ( ) ? : ; " $ only). Screen 32x24 monochrome, PRINT AT row,col with rows 0-21 only (rows 22-23 scroll), PLOT/UNPLOT on a 64x44 grid with y=0 at the BOTTOM, block graphics and inverse characters for shading, no sound. Available: PRINT, LET, IF..THEN (no ELSE), FOR..NEXT, GOTO, GOSUB/RETURN, INPUT, PAUSE, CLS, RND, INT, PEEK, POKE, INKEY$, CHR$, CODE, LEN, STR$, VAL, DIM. String variables are single letter plus $. Movement keys 5/6/7/8 with INKEY$; erase the hero before redrawing. Keep lines short and the program small enough for 16 KB with the display file. Traps: invalid character codes in the display file freeze strict emulators; CDFLAG must stay 64 (SLOW) in saved .p files; keyboard must be read via LAST_K/INKEY$, never by polling IN A,(254) which restarts VSYNC; table indexes must be range-checked or the print loop runs forever.',
+    c64: 'You write Commodore 64 BASIC V2 programs. Reply ONLY with the BASIC listing, line numbers included, no explanation.',
+    c16: 'You write Commodore 16 / Plus/4 BASIC 3.5 programs. Reply ONLY with the listing, line numbers included.',
+    ht: 'You write TRS-80 Level II BASIC programs for a 64x16 text screen. Reply ONLY with the listing, line numbers included.',
+    tvc: 'You write Videoton TVC BASIC programs. Reply ONLY with the listing, line numbers included.',
+    primo: 'You write Primo BASIC programs. Reply ONLY with the listing, line numbers included.',
+    ent: 'You write Enterprise BASIC programs. Reply ONLY with the listing, line numbers included.',
+    amiga: 'You write short AmigaBASIC programs. Reply ONLY with the listing, line numbers included.'
+  };
 
   const RHAI = {
     PRESETS: PRESETS,
+    SYS: SYS,
+    CLASSIC_ALIASES: CLASSIC_ALIASES,
     prov: 'pollinations',
     night: true,
     _cfg: {}
   };
 
-  /* ---------- tárolás ---------- */
+  /* ---------- tárolás (tartós, csak localStorage) ---------- */
   function load() {
     try {
       const j = JSON.parse(localStorage.getItem(LS) || '{}');
@@ -79830,9 +79895,13 @@ function ScriptedAmigaEmulator() {
   RHAI.cfgOf = function (id) {
     const p = PRESETS.find(x => x.id === id) || PRESETS[0];
     const o = RHAI._cfg[id] || {};
+    let base = o.base || p.base || '';
+    /* migráció: a v9.4.22-ig mentett régi Pollinations Classic cím
+       nem ragadhat be — kulccsal a gen végpont az elsődleges. */
+    if (p.id === 'pollinations' && /text\.pollinations\.ai/.test(base)) base = p.base;
     return {
-      id: p.id, n: p.n,
-      base: o.base || p.base || '',
+      id: p.id, n: p.n, kind: p.kind || 'openai', fb: p.fb || [],
+      base: base,
       key: o.key || '',
       model: o.model || p.model || ''
     };
@@ -79842,79 +79911,286 @@ function ScriptedAmigaEmulator() {
     persist();
   };
   RHAI.resetCfg = function () { RHAI._cfg = {}; persist(); };
+  RHAI.persist = persist;
 
-  /* ---------- segédek ---------- */
-  function headers(c) {
-    const h = { 'Content-Type': 'application/json' };
-    if (c.key) h['Authorization'] = 'Bearer ' + c.key;
-    return h;
-  }
-
-  /* ---------- modelllista (sosem blokkol) ---------- */
-  RHAI.listModels = async function () {
-    const c = RHAI.cfgOf(RHAI.prov);
-    const urls = [];
-    if (c.id === 'pollinations') urls.push(c.mdl || 'https://text.pollinations.ai/models');
-    if (c.base) urls.push(c.base.replace(/\/$/, '') + '/models');
-    let lastErr = null;
-    for (const u of urls) {
-      try {
-        const mlc = new AbortController(); const mlt = setTimeout(() => mlc.abort(), 15000);
-        let r; try { r = await fetch(u, { headers: c.key ? { 'Authorization': 'Bearer ' + c.key } : {}, signal: mlc.signal }); } finally { clearTimeout(mlt); }
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        const j = await r.json();
-        let models = [];
-        if (Array.isArray(j)) {
-          models = j.map(m => (typeof m === 'string' ? m : (m.name || m.id || m.model))).filter(Boolean);
-        } else if (j && Array.isArray(j.data)) {
-          models = j.data.map(m => (typeof m === 'string' ? m : (m.id || m.name))).filter(Boolean);
-        } else if (j && Array.isArray(j.models)) {
-          models = j.models.map(m => (typeof m === 'string' ? m : (m.name || m.id))).filter(Boolean);
-        }
-        if (!models.length) throw new Error('üres modelllista');
-        return { models: models, src: u.indexOf('pollinations.ai/models') >= 0 ? 'pollinations' : 'API' };
-      } catch (e) { lastErr = e; }
+  /* ---------- modellbesorolás ---------- */
+  /* Visszaadja a kategóriák listáját: szoveg, kod, kep, latas,
+     hang, beagyazas, egyeb. Egy modell több kategóriában is lehet
+     (pl. gemini-2.5-flash: szoveg+latas; qwen-coder: szoveg+kod). */
+  RHAI.classify = function (id, meta) {
+    const s = String(id || '').toLowerCase();
+    const cats = [];
+    const arch = meta && meta.architecture;
+    const inMod = (arch && arch.input_modalities) || (meta && meta.input_modalities) || [];
+    const outMod = (arch && arch.output_modalities) || (meta && meta.output_modalities) || [];
+    if (/embed/.test(s)) cats.push('beagyazas');
+    if (/whisper|tts|speech|audio|voice|music|lyria/.test(s)) cats.push('hang');
+    if (/imagen|image|flux|dall-?e|sdxl|stable-?diffusion|seedream|cogview|banana|txt2img|kontext/.test(s) || /^(flux|turbo)$/.test(s) &&
+        !/vision|image-to-text|img2txt/.test(s)) cats.push('kep');
+    if (/vision|-vl\b|vl-|llava|pixtral|gpt-4o|gpt-4\.1|gpt-5|gemini|claude|glm-4v|qwen.*vl|internvl|minicpm-v/.test(s) &&
+        cats.indexOf('kep') < 0) cats.push('latas');
+    if (/coder|codestral|code-|-code\b|starcoder|deepseek-coder/.test(s)) cats.push('kod');
+    if (inMod.indexOf('image') >= 0 && cats.indexOf('latas') < 0 && cats.indexOf('kep') < 0) cats.push('latas');
+    if (outMod.indexOf('image') >= 0 && cats.indexOf('kep') < 0) cats.push('kep');
+    if (!cats.length || cats.indexOf('kod') >= 0 || cats.indexOf('latas') >= 0) {
+      if (cats.indexOf('szoveg') < 0 && cats.indexOf('kep') < 0 &&
+          cats.indexOf('beagyazas') < 0 && cats.indexOf('hang') < 0) cats.unshift('szoveg');
     }
-    throw new Error(lastErr ? lastErr.message : 'nem elérhető modelllista');
+    return cats.length ? cats : ['egyeb'];
+  };
+  RHAI.CAT_LABEL = { szoveg: 'Szöveg', kod: 'Kód', kep: 'Kép', latas: 'Látás',
+                     hang: 'Hang', beagyazas: 'Beágyazás', egyeb: 'Egyéb' };
+
+  /* ---------- végpontválasztás (tesztelhető, tiszta függvény) ---------- */
+  RHAI.endpointFor = function (c, purpose) {
+    const base = String(c.base || '').replace(/\/$/, '');
+    if (c.kind === 'google') {
+      if (purpose === 'models') return base + '/v1beta/models?pageSize=200';
+      if (purpose === 'image') {
+        return /^imagen-/i.test(c.model)
+          ? base + '/v1beta/models/' + encodeURIComponent(c.model) + ':predict'
+          : base + '/v1beta/models/' + encodeURIComponent(c.model) + ':generateContent';
+      }
+      return base + '/v1beta/models/' + encodeURIComponent(c.model) + ':generateContent';
+    }
+    if (c.id === 'pollinations') {
+      const classic = !c.key && CLASSIC_ALIASES.indexOf(c.model) >= 0;
+      if (purpose === 'models') {
+        return c.key ? 'https://gen.pollinations.ai/v1/models'
+                     : CLASSIC_BASE + '/models';
+      }
+      if (purpose === 'image') return 'https://gen.pollinations.ai/v1/images/generations';
+      return classic ? CLASSIC_BASE + '/openai'
+                     : 'https://gen.pollinations.ai/v1/chat/completions';
+    }
+    if (purpose === 'models') return base + '/models';
+    if (purpose === 'image') return base + '/images/generations';
+    return base + '/chat/completions';
   };
 
-  /* ---------- chat (egyetlen válasz szöveg) ---------- */
+  function headers(c) {
+    const h = { 'Content-Type': 'application/json' };
+    if (c.key) {
+      if (c.kind === 'google') h['x-goog-api-key'] = c.key;
+      else h['Authorization'] = 'Bearer ' + c.key;
+    }
+    return h;
+  }
+  async function fetchT(url, opts, ms) {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), ms || 30000);
+    try { return await fetch(url, Object.assign({}, opts, { signal: ctl.signal })); }
+    finally { clearTimeout(t); }
+  }
+  async function errOf(r) {
+    const t = await r.text().catch(() => '');
+    let msg = '';
+    try { const j = JSON.parse(t); msg = (j.error && (j.error.message || j.error)) || j.message || ''; } catch (e) {}
+    return new Error('HTTP ' + r.status + (msg ? ': ' + String(msg).slice(0, 160) : ''));
+  }
+
+  /* ---------- élő modellista, őszinte statikus tartalékkal ---------- */
+  /* Siker: {models, detailed, src:'élő API', live:true}
+     Hiba:  {models: statikus, detailed, src:'statikus tartalék',
+             live:false, error:'HTTP 429 …'} — sosem dob, sosem hallgat. */
+  RHAI.listModels = async function (provId) {
+    const c = RHAI.cfgOf(provId || RHAI.prov);
+    const detailed = ids => ids.map(m => (typeof m === 'string'
+      ? { id: m, cats: RHAI.classify(m) }
+      : { id: m.id, cats: RHAI.classify(m.id, m.meta) }));
+    try {
+      if (c.kind === 'puter') throw new Error('Puter: nincs kulcsos modellista-végpont (bejelentkezéses SDK)');
+      if (!c.base && c.id !== 'pollinations') throw new Error('nincs megadva API-cím');
+      const r = await fetchT(RHAI.endpointFor(c, 'models'),
+        { headers: headers(c) }, 20000);
+      if (!r.ok) throw await errOf(r);
+      const j = await r.json();
+      let raw = [];
+      if (Array.isArray(j)) raw = j;
+      else if (j && Array.isArray(j.data)) raw = j.data;
+      else if (j && Array.isArray(j.models)) raw = j.models;
+      let items = raw.map(m => {
+        if (typeof m === 'string') return { id: m };
+        let id = m.id || m.name || m.model || '';
+        if (c.kind === 'google') id = String(id).replace(/^models\//, '');
+        return { id: id, meta: m };
+      }).filter(m => m.id);
+      if (c.kind === 'google') {
+        items = items.filter(m => {
+          const mm = (m.meta && m.meta.supportedGenerationMethods) || [];
+          return !mm.length || mm.indexOf('generateContent') >= 0 || mm.indexOf('predict') >= 0;
+        });
+      }
+      if (!items.length) throw new Error('üres modelllista');
+      const det = detailed(items);
+      return { models: det.map(d => d.id), detailed: det, src: 'élő API', live: true };
+    } catch (e) {
+      const msg = (e && e.name === 'AbortError') ? 'Időtúllépés' : (e && e.message || String(e));
+      const det = detailed(c.fb || []);
+      return { models: det.map(d => d.id), detailed: det,
+               src: 'statikus tartalék', live: false, error: msg };
+    }
+  };
+
+  /* ---------- chat egyetlen szolgáltatóval (nincs néma váltás) ---------- */
+  async function chatDirect(c, prompt, system, history, ms, imageB64) {
+    if (c.kind === 'puter') {
+      if (typeof window === 'undefined' || !window.puter || !window.puter.ai) {
+        throw new Error('Puter SDK nincs betöltve — a Puter csak bejelentkezéses böngésző-SDK-val megy');
+      }
+      const msgs = [];
+      if (system) msgs.push({ role: 'system', content: system });
+      (history || []).forEach(h => msgs.push(h));
+      msgs.push({ role: 'user', content: prompt });
+      const r = await window.puter.ai.chat(msgs, c.model ? { model: c.model } : undefined);
+      const txt = typeof r === 'string' ? r
+        : (r && r.message && typeof r.message.content === 'string' ? r.message.content : '');
+      if (!txt) throw new Error('üres válasz (Puter)');
+      return txt;
+    }
+    if (!c.base && c.id !== 'pollinations') throw new Error('nincs beállított szolgáltató-cím');
+    let body;
+    if (c.kind === 'google') {
+      const parts = [{ text: prompt }];
+      if (imageB64) parts.push({ inline_data: { mime_type: 'image/png', data: imageB64 } });
+      body = {
+        contents: (history || []).map(h => ({
+          role: h.role === 'assistant' ? 'model' : 'user', parts: [{ text: h.content }]
+        })).concat([{ role: 'user', parts: parts }])
+      };
+      if (system) body.system_instruction = { parts: [{ text: system }] };
+    } else {
+      const msgs = [];
+      if (system) msgs.push({ role: 'system', content: system });
+      (history || []).forEach(h => msgs.push(h));
+      if (imageB64) {
+        msgs.push({ role: 'user', content: [
+          { type: 'text', text: prompt },
+          { type: 'image_url', image_url: { url: 'data:image/png;base64,' + imageB64 } }
+        ] });
+      } else msgs.push({ role: 'user', content: prompt });
+      body = { model: c.model || 'openai', messages: msgs, temperature: 0.6 };
+    }
+    const r = await fetchT(RHAI.endpointFor(c, 'chat'), {
+      method: 'POST', headers: headers(c), body: JSON.stringify(body)
+    }, ms || 120000);
+    if (!r.ok) throw await errOf(r);
+    const j = await r.json();
+    let txt = '';
+    if (c.kind === 'google') {
+      txt = ((j.candidates && j.candidates[0] && j.candidates[0].content &&
+              j.candidates[0].content.parts) || [])
+        .map(x => x.text || '').join('');
+    } else {
+      txt = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+      if (Array.isArray(txt)) txt = txt.map(x => x.text || '').join('');
+    }
+    if (!txt) throw new Error('üres válasz');
+    /* Pollinations gen egyenleghiánynál HTTP 200-zal, szövegben üzen —
+       ez nem válasz, hanem hiba (élő teszt 2026-12-15). */
+    if (c.id === 'pollinations' &&
+        /needs about \$|insufficient (balance|credits)|not enough balance/i.test(txt)) {
+      throw new Error('Pollinations egyenleghiány: ' + String(txt).trim().slice(0, 120));
+    }
+    return txt;
+  }
+  RHAI.chatDirect = function (prompt, system, history, ms) {
+    return chatDirect(RHAI.cfgOf(RHAI.prov), prompt, system, history, ms);
+  };
+
+  /* chat: éjszakai módban a meglévő tartalék-lánc (aktív → Pollinations)
+     megmarad a generáláshoz, de a modellteszt sosem használja. */
   RHAI.chat = async function (prompt, system, history, ms) {
-    const tryChain = RHAI.night
+    const chain = RHAI.night
       ? [RHAI.prov, 'pollinations'].filter((v, i, a) => a.indexOf(v) === i)
       : [RHAI.prov];
     let lastErr = null;
-    for (const pid of tryChain) {
-      const c = RHAI.cfgOf(pid);
-      if (!c.base) continue;
-      try {
-        const msgs = [];
-        if (system) msgs.push({ role: 'system', content: system });
-        (history || []).forEach(h => msgs.push(h));
-        msgs.push({ role: 'user', content: prompt });
-        const chc = new AbortController(); const cht = setTimeout(() => chc.abort(), ms || 120000);
-        let r; try {
-          r = await fetch(c.base.replace(/\/$/, '') + '/chat/completions', {
-            method: 'POST',
-            headers: headers(c),
-            signal: chc.signal,
-            body: JSON.stringify({ model: c.model || 'openai', messages: msgs, temperature: 0.6 })
-          });
-        } finally { clearTimeout(cht); }
-        if (!r.ok) {
-          const t = await r.text().catch(() => '');
-          throw new Error('HTTP ' + r.status + (t ? ': ' + t.slice(0, 120) : ''));
-        }
-        const j = await r.json();
-        const txt = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
-        if (!txt) throw new Error('üres válasz');
-        return txt;
-      } catch (e) { lastErr = (e && e.name === 'AbortError') ? new Error('Időtúllépés / megszakítva') : e; }
+    for (const pid of chain) {
+      try { return await chatDirect(RHAI.cfgOf(pid), prompt, system, history, ms); }
+      catch (e) { lastErr = (e && e.name === 'AbortError') ? new Error('Időtúllépés / megszakítva') : e; }
     }
     throw new Error(lastErr ? lastErr.message : 'nincs beállított szolgáltató');
   };
 
-  window.RHAI = RHAI;
+  /* ---------- képgenerálás: csak valódi kép számít sikernek ---------- */
+  RHAI.generateImage = async function (promptEn, provId) {
+    const c = RHAI.cfgOf(provId || RHAI.prov);
+    if (c.kind === 'puter') {
+      if (typeof window === 'undefined' || !window.puter || !window.puter.ai ||
+          !window.puter.ai.txt2img) throw new Error('Puter SDK nincs betöltve');
+      /* csupasz modellnév, előtag nélkül (StoryAlive-tapasztalat) */
+      const bare = String(c.model || '').split('/').pop();
+      const img = await window.puter.ai.txt2img(promptEn, bare ? { model: bare } : undefined);
+      const src = img && (img.src || img.url);
+      if (!src) throw new Error('Puter: nem érkezett kép (szöveges válasz nem siker)');
+      return { url: src, model: bare };
+    }
+    if (['pollinations', 'openai', 'together', 'glm'].indexOf(c.id) < 0 && c.kind !== 'google') {
+      throw new Error(c.n + ': nincs ismert képgeneráló útvonal ehhez a szolgáltatóhoz');
+    }
+    let body;
+    if (c.kind === 'google') {
+      body = /^imagen-/i.test(c.model)
+        ? { instances: [{ prompt: promptEn }], parameters: { sampleCount: 1 } }
+        : { contents: [{ role: 'user', parts: [{ text: promptEn }] }],
+            generationConfig: { responseModalities: ['IMAGE'] } };
+    } else {
+      body = { model: c.model, prompt: promptEn, n: 1 };
+    }
+    const r = await fetchT(RHAI.endpointFor(c, 'image'), {
+      method: 'POST', headers: headers(c), body: JSON.stringify(body)
+    }, 180000);
+    if (!r.ok) throw await errOf(r);
+    const j = await r.json();
+    if (c.kind === 'google') {
+      if (/^imagen-/i.test(c.model)) {
+        const b64 = j.predictions && j.predictions[0] && j.predictions[0].bytesBase64Encoded;
+        if (!b64) throw new Error('Google Imagen: nem érkezett képadat');
+        return { url: 'data:image/png;base64,' + b64, model: c.model };
+      }
+      const parts = (j.candidates && j.candidates[0] && j.candidates[0].content &&
+                     j.candidates[0].content.parts) || [];
+      const im = parts.find(p => p.inlineData && p.inlineData.data) ||
+                 parts.find(p => p.inline_data && p.inline_data.data);
+      if (!im) throw new Error('Google: szöveges válasz érkezett kép helyett — ez nem siker');
+      const d = im.inlineData || im.inline_data;
+      return { url: 'data:' + (d.mimeType || d.mime_type || 'image/png') + ';base64,' + d.data,
+               model: c.model };
+    }
+    const d0 = j.data && j.data[0];
+    if (d0 && d0.b64_json) return { url: 'data:image/png;base64,' + d0.b64_json, model: c.model };
+    if (d0 && d0.url) return { url: d0.url, model: c.model };
+    throw new Error(c.n + ': nem érkezett képadat (szöveges válasz nem siker)');
+  };
+
+  /* ---------- kategóriánkénti modellteszt ---------- */
+  /* Tesztpromptok: képnél angolul, a címke magyarul (StoryAlive-rutin).
+     Mindig az aktív szolgáltató+modell, tartalék-lánc nélkül. */
+  const TINY_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==';
+  RHAI.TESTS = {
+    szoveg: { label: 'Szövegteszt', prompt: 'Reply with the single word: OK' },
+    kod: { label: 'Kódteszt', prompt: 'Write a one-line BASIC statement that prints HELLO. Reply with code only.' },
+    kep: { label: 'Képteszt', prompt: 'A small red retro home computer on a wooden desk, pixel art, plain background' },
+    latas: { label: 'Látásteszt', prompt: 'What is in this image? Answer in one short sentence.' }
+  };
+  RHAI.testModel = async function (cat) {
+    const c = RHAI.cfgOf(RHAI.prov);
+    const t = RHAI.TESTS[cat];
+    if (!t) throw new Error('ismeretlen tesztkategória: ' + cat);
+    if (cat === 'kep') {
+      const r = await RHAI.generateImage(t.prompt);
+      return { ok: true, cat: cat, label: t.label, model: c.model,
+               detail: 'valódi kép érkezett (' + r.url.slice(0, 30) + '…)', image: r.url };
+    }
+    const txt = await chatDirect(c, t.prompt,
+      'You are a test endpoint. Be brief.', [], 60000,
+      cat === 'latas' ? TINY_PNG : null);
+    return { ok: true, cat: cat, label: t.label, model: c.model,
+             detail: String(txt).trim().slice(0, 120) };
+  };
+
+  if (typeof window !== 'undefined') window.RHAI = RHAI;
+  if (typeof module !== 'undefined' && module.exports) module.exports = RHAI;
 })();
 
 </script>
@@ -80913,29 +81189,65 @@ function ScriptedAmigaEmulator() {
     return RH._c16map[String(ch).toUpperCase()] || RH._c16map[ch] || null;
   };
 
-  /* ---------- GLOBÁLIS AI-PÁRBESZÉDABLAK (🤖) ---------- */
+  /* ---------- GLOBÁLIS AI-PÁRBESZÉDABLAK (🤖) ----------
+     v9.4.23: StoryAlive modellválasztó rutin — szolgáltatónkénti
+     maszkolt kulcs (tartós localStorage), élő modellista őszinte
+     statikus tartalékkal, kategóriaszűrő, kategóriánkénti teszt.
+     Az ablak minden fölött nyílik (z-index a CSS-ben). */
   window.RHAIopen = function () {
     let modal = Q('#rh-ai-modal');
     if (modal) { modal.remove(); return; }
     const c = AI.cfgOf(AI.prov);
+    let detailed = (c.fb || []).map(id => ({ id: id, cats: AI.classify(id) }));
+
     const provSel = document.createElement('select'); provSel.style.flex = '1';
     AI.PRESETS.forEach(p => {
       const o = document.createElement('option'); o.value = p.id; o.textContent = p.n;
       if (p.id === AI.prov) o.selected = true; provSel.append(o);
     });
     const urlIn = document.createElement('input'); urlIn.type = 'text'; urlIn.style.width = '100%'; urlIn.value = c.base || ''; urlIn.placeholder = 'API-cím (pl. https://api.openai.com/v1)';
-    const keyIn = document.createElement('input'); keyIn.type = 'password'; keyIn.style.width = '100%'; keyIn.value = c.key || ''; keyIn.placeholder = 'API-kulcs (csak a böngészőben marad)';
-    const modelIn = document.createElement('input'); modelIn.type = 'text'; modelIn.value = c.model || ''; modelIn.placeholder = 'modellnév (kézzel is beírható)'; modelIn.style.flex = '1';
-    const dl2 = document.createElement('datalist'); dl2.id = 'rh9-models';
-    modelIn.setAttribute('list', 'rh9-models');
+    const keyIn = document.createElement('input'); keyIn.type = 'password'; keyIn.autocomplete = 'off';
+    keyIn.style.flex = '1'; keyIn.value = c.key || ''; keyIn.placeholder = 'API-kulcs (maszkolt; csak a böngésző localStorage-ában marad)';
+    const keyEye = document.createElement('button'); keyEye.type = 'button'; keyEye.textContent = '👁';
+    keyEye.title = 'Kulcs megjelenítése / elrejtése';
+    keyEye.onclick = () => { keyIn.type = keyIn.type === 'password' ? 'text' : 'password'; };
+    const catSel = document.createElement('select');
+    [['', 'Minden kategória'], ['szoveg', 'Szöveg'], ['kod', 'Kód'], ['kep', 'Kép'], ['latas', 'Látás']]
+      .forEach(([v, t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; catSel.append(o); });
+    const modelSel = document.createElement('select'); modelSel.style.flex = '1'; modelSel.size = 6;
+    const modelIn = document.createElement('input'); modelIn.type = 'text'; modelIn.value = c.model || '';
+    modelIn.placeholder = 'modellnév (kézzel is beírható)'; modelIn.style.flex = '1';
     const remember = document.createElement('input'); remember.type = 'checkbox'; remember.checked = true;
     const night = document.createElement('input'); night.type = 'checkbox'; night.checked = AI.night;
     const info = document.createElement('div'); info.className = 'help'; info.textContent = 'Aktív: ' + c.n;
+    const testOut = document.createElement('div'); testOut.className = 'rh-ai-log'; testOut.textContent = 'Modellteszt eredménye itt jelenik meg.';
+
+    function fillModels() {
+      const cat = catSel.value;
+      const list = detailed.filter(d => !cat || d.cats.indexOf(cat) >= 0);
+      modelSel.innerHTML = '';
+      list.forEach(d => {
+        const o = document.createElement('option'); o.value = d.id;
+        o.textContent = d.id + '  [' + d.cats.map(x => AI.CAT_LABEL[x] || x).join(', ') + ']';
+        if (d.id === modelIn.value) o.selected = true;
+        modelSel.append(o);
+      });
+      return list.length;
+    }
+    fillModels();
+    catSel.addEventListener('change', () => {
+      info.textContent = 'Szűrt modellek: ' + fillModels() + ' db' +
+        (catSel.value ? ' (' + AI.CAT_LABEL[catSel.value] + ')' : '');
+    });
+    modelSel.addEventListener('change', () => { modelIn.value = modelSel.value; });
 
     function applyProv() {
       const cc = AI.cfgOf(provSel.value);
       urlIn.value = cc.base || ''; keyIn.value = cc.key || ''; modelIn.value = cc.model || '';
-      info.textContent = 'Aktív: ' + cc.n;
+      detailed = (cc.fb || []).map(id => ({ id: id, cats: AI.classify(id) }));
+      fillModels();
+      info.textContent = 'Aktív: ' + cc.n + ' — statikus tartaléklista (' + detailed.length +
+        ' modell); az élő listához: ⟳ Modellek';
     }
     provSel.addEventListener('change', applyProv);
 
@@ -80943,53 +81255,78 @@ function ScriptedAmigaEmulator() {
       AI.setCfg(provSel.value, { base: urlIn.value.trim(), key: remember.checked ? keyIn.value : '', model: modelIn.value.trim() });
       AI.prov = provSel.value;
       AI.night = night.checked;
-      info.textContent = 'Mentve. Aktív: ' + AI.cfgOf(AI.prov).n;
+      if (AI.persist) AI.persist();
+      info.textContent = 'Mentve. Aktív: ' + AI.cfgOf(AI.prov).n + ' / ' + AI.cfgOf(AI.prov).model;
       RHGEN.log('AI-szolgáltató mentve: ' + AI.cfgOf(AI.prov).n);
     }
 
-    const modBtn = document.createElement('button'); modBtn.textContent = '⟳ Modellek';
+    const modBtn = document.createElement('button'); modBtn.textContent = '⟳ Modellek (élő lista)';
     modBtn.onclick = async () => {
       save();
-      info.textContent = 'Modelllista lekérése…';
-      try {
-        const r = await AI.listModels();
-        dl2.innerHTML = '';
-        r.models.forEach(m => { const o = document.createElement('option'); o.value = m; dl2.append(o); });
-        info.textContent = 'Modellek (' + r.models.length + ' db, forrás: ' + r.src + ')';
-        RHGEN.log('modelllista OK: ' + r.models.length + ' modell');
-      } catch (e) {
-        info.textContent = 'HIBA: ' + e.message + ' — a modellnév kézzel is beírható.';
-        RHGEN.log('modelllista hiba: ' + e.message);
+      info.textContent = 'Élő modelllista lekérése…';
+      const r = await AI.listModels();
+      detailed = r.detailed;
+      const shown = fillModels();
+      if (r.live) {
+        info.textContent = 'Élő modelllista: ' + r.models.length + ' modell (' + shown + ' látszik a szűrővel)';
+        RHGEN.log('modelllista OK (élő): ' + r.models.length + ' modell');
+      } else {
+        info.textContent = 'HIBA az élő listánál: ' + r.error + ' — statikus tartaléklista látható (' +
+          r.models.length + ' modell), a modellnév kézzel is beírható.';
+        RHGEN.log('modelllista hiba: ' + r.error + ' (statikus tartalék)');
       }
     };
 
-    const testBtn = document.createElement('button'); testBtn.textContent = '🧪 Kapcsolat-teszt';
-    testBtn.onclick = async () => {
-      save();
-      info.textContent = 'Teszt…';
-      try {
-        const r = await AI.chat('Say OK', 'You are a test endpoint. Reply with the single word OK.', []);
-        info.textContent = 'Sikeres kapcsolat: ' + r.trim().slice(0, 40);
-      } catch (e) { info.textContent = 'Teszt hiba: ' + e.message; }
-    };
+    function testButton(cat) {
+      const b = document.createElement('button');
+      b.textContent = '🧪 ' + AI.TESTS[cat].label;
+      b.onclick = async () => {
+        save();
+        testOut.textContent = AI.TESTS[cat].label + ' fut (' + AI.cfgOf(AI.prov).n +
+          ' / ' + modelIn.value + ')…';
+        try {
+          const r = await AI.testModel(cat);
+          testOut.textContent = '✓ ' + r.label + ' OK — ' + r.detail;
+          if (r.image) {
+            const im = document.createElement('img');
+            im.src = r.image; im.alt = 'Képteszt eredménye';
+            im.style.cssText = 'max-width:220px;display:block;margin-top:6px';
+            testOut.appendChild(im);
+          }
+        } catch (e) {
+          testOut.textContent = '✗ ' + AI.TESTS[cat].label + ' HIBA: ' + e.message;
+        }
+      };
+      return b;
+    }
 
     const box = document.createElement('div'); box.className = 'box';
-    box.innerHTML = '<h3>🤖 RETROHUB AI — globális beállítások</h3>';
+    box.innerHTML = '<h3>🤖 RETROHUB AI — modellválasztó (v9.4.23)</h3>';
     const r1 = document.createElement('div'); r1.className = 'row'; r1.append(provSel);
     const r2 = document.createElement('div'); r2.className = 'row'; r2.append(urlIn);
-    const r3 = document.createElement('div'); r3.className = 'row'; r3.append(keyIn);
-    const r4 = document.createElement('div'); r4.className = 'row'; r4.append(modelIn, dl2, modBtn);
+    const r3 = document.createElement('div'); r3.className = 'row'; r3.append(keyIn, keyEye);
+    const r4 = document.createElement('div'); r4.className = 'row'; r4.append(catSel, modBtn);
+    const r4b = document.createElement('div'); r4b.className = 'row'; r4b.append(modelSel);
+    const r4c = document.createElement('div'); r4c.className = 'row'; r4c.append(modelIn);
     const r5 = document.createElement('div'); r5.className = 'row';
-    const lab1 = document.createElement('label'); lab1.append(remember, ' kulcs megjegyzése (localStorage)');
-    const lab2 = document.createElement('label'); lab2.append(night, ' 🌙 éjszakai mód (tartalék-lánccal)');
+    const lab1 = document.createElement('label'); lab1.append(remember, ' kulcs megjegyzése (localStorage, tartós)');
+    const lab2 = document.createElement('label'); lab2.append(night, ' 🌙 éjszakai mód (generálási tartalék-lánc; a teszt sosem vált)');
     r5.append(lab1, lab2);
+    const rT = document.createElement('div'); rT.className = 'btn-row';
+    rT.append(testButton('szoveg'), testButton('kod'), testButton('kep'), testButton('latas'));
     const r6 = document.createElement('div'); r6.className = 'btn-row';
     const saveBtn = document.createElement('button'); saveBtn.className = 'primary'; saveBtn.textContent = '💾 Mentés és bezárás';
     saveBtn.onclick = () => { save(); modal.remove(); };
     const closeBtn = document.createElement('button'); closeBtn.textContent = 'Bezárás'; closeBtn.onclick = () => modal.remove();
-    r6.append(saveBtn, testBtn, closeBtn);
-    box.append(r1, r2, r3, r4, r5, r6, info,
-      (() => { const p = document.createElement('p'); p.className = 'help'; p.textContent = 'Pollinations ingyenes és kulcs nélküli — alapértelmezés. Helyi szervereknél (Ollama: OLLAMA_ORIGINS=* ollama serve; LM Studio: CORS engedélyezése) a böngésző CORS-engedélyt kér. A lista lekérésének kudarca sosem blokkol: a modellnév kézzel is beírható.'; return p; })());
+    r6.append(saveBtn, closeBtn);
+    box.append(r1, r2, r3, r4, r4b, r4c, r5, rT, testOut, r6, info,
+      (() => { const p = document.createElement('p'); p.className = 'help';
+        p.textContent = 'Pollinations: kulccsal a gen.pollinations.ai/v1 az elsődleges; kulcs nélkül ismert aliasnál a régi Classic a tartalék. ' +
+          'Google képi modellek generateContent+IMAGE úton mennek, csak imagen-* :predict-re. ' +
+          'A kulcs maszkolt, csak ebben a böngészőben (localStorage) marad, a repóba sosem kerül. ' +
+          'Helyi szervereknél (Ollama: OLLAMA_ORIGINS=* ollama serve; LM Studio: CORS) a böngésző engedélyt kér. ' +
+          'Az élő lista hibája sosem blokkol és sosem néma: hibaüzenet + statikus tartaléklista, kézi modellnév továbbra is megy.';
+        return p; })());
     modal = document.createElement('div'); modal.id = 'rh-ai-modal';
     modal.appendChild(box);
     modal.addEventListener('click', e => { if (e.target === modal) modal.remove(); });
@@ -83365,7 +83702,7 @@ AI_PRESETS.push(
   { name:'Google (Gemini)', type:'gemini', url:'https://generativelanguage.googleapis.com', model:'gemini-2.0-flash' },
   { name:'Mistral', type:'openai', url:'https://api.mistral.ai/v1', model:'mistral-small-latest' },
   { name:'Together', type:'openai', url:'https://api.together.xyz/v1', model:'' },
-  { name:'Pollinations (kulcs nélkül is)', type:'pollinations', url:'https://text.pollinations.ai', model:'openai' },
+  { name:'Pollinations (gen; kulcs nélkül Classic tartalék)', type:'pollinations', url:'https://gen.pollinations.ai/v1', model:'openai' },
   { name:'Huggingface (router)', type:'openai', url:'https://router.huggingface.co/v1', model:'' },
   { name:'Puter (bejelentkezéssel, kulcs nélkül)', type:'puter', url:'', model:'' }
 );
@@ -83384,9 +83721,10 @@ llm = async function(system, msgs, maxTok){
     return ((j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || []).map(function(x){ return x.text || ''; }).join('');
   }
   if (p.type === 'pollinations') {
-    var u = (p.url||'https://text.pollinations.ai').replace(/\/+$/,'');
+    var alias = ['openai','openai-fast','mistral','llama','deepseek','qwen-coder','openai-large','unity'].indexOf(p.model || 'openai') >= 0;
+    var u = (!p.key && alias) ? 'https://text.pollinations.ai/openai' : 'https://gen.pollinations.ai/v1/chat/completions';
     var h = {'Content-Type':'application/json'}; if (p.key) h.Authorization = 'Bearer ' + p.key;
-    var j2 = await jfetch(u + '/openai', { method:'POST', headers:h, signal:sig, body: JSON.stringify({ model: p.model || 'openai', messages: [{role:'system',content:system}].concat(msgs.map(function(m){ return {role:m.role,content:m.text}; })) }) }, 600000);
+    var j2 = await jfetch(u, { method:'POST', headers:h, signal:sig, body: JSON.stringify({ model: p.model || 'openai', messages: [{role:'system',content:system}].concat(msgs.map(function(m){ return {role:m.role,content:m.text}; })) }) }, 600000);
     return j2.choices[0].message.content || '';
   }
   if (p.type === 'puter') {
@@ -83403,7 +83741,7 @@ llm = async function(system, msgs, maxTok){
 function aiCat(id){ if (!id) return 'egyéb'; if (id.indexOf('/') > 0) return id.split('/')[0]; var m = /^(gemini|gpt|o\d|claude|mistral|deepseek|qwen|llama|phi|gemma|command)/i.exec(id); return m ? m[1].toLowerCase() : 'egyéb'; }
 function aiIsFree(p, m){ if (m.free) return true; if (m.pricing) { try { return +m.pricing.prompt === 0 && +m.pricing.completion === 0; } catch(e){} } return false; }
 async function aiFetchModels(p){
-  if (p.type === 'pollinations') { const j = await jfetch('https://text.pollinations.ai/models', {}, 60000); const arr = Array.isArray(j) ? j : (j.models || []); return arr.map(function(m){ var id = typeof m === 'string' ? m : (m.name || m.id || ''); return { id: id, cat: aiCat(id), free: true, pricing: null, desc: (typeof m === 'object' && (m.description || m.uncensored !== undefined)) ? (m.description || '') : '' }; }); }
+  if (p.type === 'pollinations') { const j = await jfetch(p.key ? 'https://gen.pollinations.ai/v1/models' : 'https://text.pollinations.ai/models', p.key ? { headers: { Authorization: 'Bearer ' + p.key } } : {}, 60000); const arr = Array.isArray(j) ? j : (j.data || j.models || []); return arr.map(function(m){ var id = typeof m === 'string' ? m : (m.name || m.id || ''); return { id: id, cat: aiCat(id), free: true, pricing: null, desc: (typeof m === 'object' && (m.description || m.uncensored !== undefined)) ? (m.description || '') : '' }; }); }
   if (p.type === 'gemini') { const root = (p.url||'https://generativelanguage.googleapis.com').replace(/\/+$/,''); const j = await jfetch(root + '/v1beta/models?pageSize=200&key=' + encodeURIComponent(p.key || ''), {}, 60000); return (j.models || []).filter(function(m){ return (m.supportedGenerationMethods || []).indexOf('generateContent') >= 0; }).map(function(m){ var id = m.name.replace(/^models\//, ''); return { id: id, cat: aiCat(id), free: false, pricing: null, desc: m.displayName || '' }; }); }
   if (p.type === 'puter') {
     var out = [];

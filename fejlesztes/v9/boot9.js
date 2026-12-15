@@ -183,29 +183,65 @@
     return RH._c16map[String(ch).toUpperCase()] || RH._c16map[ch] || null;
   };
 
-  /* ---------- GLOBÁLIS AI-PÁRBESZÉDABLAK (🤖) ---------- */
+  /* ---------- GLOBÁLIS AI-PÁRBESZÉDABLAK (🤖) ----------
+     v9.4.23: StoryAlive modellválasztó rutin — szolgáltatónkénti
+     maszkolt kulcs (tartós localStorage), élő modellista őszinte
+     statikus tartalékkal, kategóriaszűrő, kategóriánkénti teszt.
+     Az ablak minden fölött nyílik (z-index a CSS-ben). */
   window.RHAIopen = function () {
     let modal = Q('#rh-ai-modal');
     if (modal) { modal.remove(); return; }
     const c = AI.cfgOf(AI.prov);
+    let detailed = (c.fb || []).map(id => ({ id: id, cats: AI.classify(id) }));
+
     const provSel = document.createElement('select'); provSel.style.flex = '1';
     AI.PRESETS.forEach(p => {
       const o = document.createElement('option'); o.value = p.id; o.textContent = p.n;
       if (p.id === AI.prov) o.selected = true; provSel.append(o);
     });
     const urlIn = document.createElement('input'); urlIn.type = 'text'; urlIn.style.width = '100%'; urlIn.value = c.base || ''; urlIn.placeholder = 'API-cím (pl. https://api.openai.com/v1)';
-    const keyIn = document.createElement('input'); keyIn.type = 'password'; keyIn.style.width = '100%'; keyIn.value = c.key || ''; keyIn.placeholder = 'API-kulcs (csak a böngészőben marad)';
-    const modelIn = document.createElement('input'); modelIn.type = 'text'; modelIn.value = c.model || ''; modelIn.placeholder = 'modellnév (kézzel is beírható)'; modelIn.style.flex = '1';
-    const dl2 = document.createElement('datalist'); dl2.id = 'rh9-models';
-    modelIn.setAttribute('list', 'rh9-models');
+    const keyIn = document.createElement('input'); keyIn.type = 'password'; keyIn.autocomplete = 'off';
+    keyIn.style.flex = '1'; keyIn.value = c.key || ''; keyIn.placeholder = 'API-kulcs (maszkolt; csak a böngésző localStorage-ában marad)';
+    const keyEye = document.createElement('button'); keyEye.type = 'button'; keyEye.textContent = '👁';
+    keyEye.title = 'Kulcs megjelenítése / elrejtése';
+    keyEye.onclick = () => { keyIn.type = keyIn.type === 'password' ? 'text' : 'password'; };
+    const catSel = document.createElement('select');
+    [['', 'Minden kategória'], ['szoveg', 'Szöveg'], ['kod', 'Kód'], ['kep', 'Kép'], ['latas', 'Látás']]
+      .forEach(([v, t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; catSel.append(o); });
+    const modelSel = document.createElement('select'); modelSel.style.flex = '1'; modelSel.size = 6;
+    const modelIn = document.createElement('input'); modelIn.type = 'text'; modelIn.value = c.model || '';
+    modelIn.placeholder = 'modellnév (kézzel is beírható)'; modelIn.style.flex = '1';
     const remember = document.createElement('input'); remember.type = 'checkbox'; remember.checked = true;
     const night = document.createElement('input'); night.type = 'checkbox'; night.checked = AI.night;
     const info = document.createElement('div'); info.className = 'help'; info.textContent = 'Aktív: ' + c.n;
+    const testOut = document.createElement('div'); testOut.className = 'rh-ai-log'; testOut.textContent = 'Modellteszt eredménye itt jelenik meg.';
+
+    function fillModels() {
+      const cat = catSel.value;
+      const list = detailed.filter(d => !cat || d.cats.indexOf(cat) >= 0);
+      modelSel.innerHTML = '';
+      list.forEach(d => {
+        const o = document.createElement('option'); o.value = d.id;
+        o.textContent = d.id + '  [' + d.cats.map(x => AI.CAT_LABEL[x] || x).join(', ') + ']';
+        if (d.id === modelIn.value) o.selected = true;
+        modelSel.append(o);
+      });
+      return list.length;
+    }
+    fillModels();
+    catSel.addEventListener('change', () => {
+      info.textContent = 'Szűrt modellek: ' + fillModels() + ' db' +
+        (catSel.value ? ' (' + AI.CAT_LABEL[catSel.value] + ')' : '');
+    });
+    modelSel.addEventListener('change', () => { modelIn.value = modelSel.value; });
 
     function applyProv() {
       const cc = AI.cfgOf(provSel.value);
       urlIn.value = cc.base || ''; keyIn.value = cc.key || ''; modelIn.value = cc.model || '';
-      info.textContent = 'Aktív: ' + cc.n;
+      detailed = (cc.fb || []).map(id => ({ id: id, cats: AI.classify(id) }));
+      fillModels();
+      info.textContent = 'Aktív: ' + cc.n + ' — statikus tartaléklista (' + detailed.length +
+        ' modell); az élő listához: ⟳ Modellek';
     }
     provSel.addEventListener('change', applyProv);
 
@@ -213,53 +249,78 @@
       AI.setCfg(provSel.value, { base: urlIn.value.trim(), key: remember.checked ? keyIn.value : '', model: modelIn.value.trim() });
       AI.prov = provSel.value;
       AI.night = night.checked;
-      info.textContent = 'Mentve. Aktív: ' + AI.cfgOf(AI.prov).n;
+      if (AI.persist) AI.persist();
+      info.textContent = 'Mentve. Aktív: ' + AI.cfgOf(AI.prov).n + ' / ' + AI.cfgOf(AI.prov).model;
       RHGEN.log('AI-szolgáltató mentve: ' + AI.cfgOf(AI.prov).n);
     }
 
-    const modBtn = document.createElement('button'); modBtn.textContent = '⟳ Modellek';
+    const modBtn = document.createElement('button'); modBtn.textContent = '⟳ Modellek (élő lista)';
     modBtn.onclick = async () => {
       save();
-      info.textContent = 'Modelllista lekérése…';
-      try {
-        const r = await AI.listModels();
-        dl2.innerHTML = '';
-        r.models.forEach(m => { const o = document.createElement('option'); o.value = m; dl2.append(o); });
-        info.textContent = 'Modellek (' + r.models.length + ' db, forrás: ' + r.src + ')';
-        RHGEN.log('modelllista OK: ' + r.models.length + ' modell');
-      } catch (e) {
-        info.textContent = 'HIBA: ' + e.message + ' — a modellnév kézzel is beírható.';
-        RHGEN.log('modelllista hiba: ' + e.message);
+      info.textContent = 'Élő modelllista lekérése…';
+      const r = await AI.listModels();
+      detailed = r.detailed;
+      const shown = fillModels();
+      if (r.live) {
+        info.textContent = 'Élő modelllista: ' + r.models.length + ' modell (' + shown + ' látszik a szűrővel)';
+        RHGEN.log('modelllista OK (élő): ' + r.models.length + ' modell');
+      } else {
+        info.textContent = 'HIBA az élő listánál: ' + r.error + ' — statikus tartaléklista látható (' +
+          r.models.length + ' modell), a modellnév kézzel is beírható.';
+        RHGEN.log('modelllista hiba: ' + r.error + ' (statikus tartalék)');
       }
     };
 
-    const testBtn = document.createElement('button'); testBtn.textContent = '🧪 Kapcsolat-teszt';
-    testBtn.onclick = async () => {
-      save();
-      info.textContent = 'Teszt…';
-      try {
-        const r = await AI.chat('Say OK', 'You are a test endpoint. Reply with the single word OK.', []);
-        info.textContent = 'Sikeres kapcsolat: ' + r.trim().slice(0, 40);
-      } catch (e) { info.textContent = 'Teszt hiba: ' + e.message; }
-    };
+    function testButton(cat) {
+      const b = document.createElement('button');
+      b.textContent = '🧪 ' + AI.TESTS[cat].label;
+      b.onclick = async () => {
+        save();
+        testOut.textContent = AI.TESTS[cat].label + ' fut (' + AI.cfgOf(AI.prov).n +
+          ' / ' + modelIn.value + ')…';
+        try {
+          const r = await AI.testModel(cat);
+          testOut.textContent = '✓ ' + r.label + ' OK — ' + r.detail;
+          if (r.image) {
+            const im = document.createElement('img');
+            im.src = r.image; im.alt = 'Képteszt eredménye';
+            im.style.cssText = 'max-width:220px;display:block;margin-top:6px';
+            testOut.appendChild(im);
+          }
+        } catch (e) {
+          testOut.textContent = '✗ ' + AI.TESTS[cat].label + ' HIBA: ' + e.message;
+        }
+      };
+      return b;
+    }
 
     const box = document.createElement('div'); box.className = 'box';
-    box.innerHTML = '<h3>🤖 RETROHUB AI — globális beállítások</h3>';
+    box.innerHTML = '<h3>🤖 RETROHUB AI — modellválasztó (v9.4.23)</h3>';
     const r1 = document.createElement('div'); r1.className = 'row'; r1.append(provSel);
     const r2 = document.createElement('div'); r2.className = 'row'; r2.append(urlIn);
-    const r3 = document.createElement('div'); r3.className = 'row'; r3.append(keyIn);
-    const r4 = document.createElement('div'); r4.className = 'row'; r4.append(modelIn, dl2, modBtn);
+    const r3 = document.createElement('div'); r3.className = 'row'; r3.append(keyIn, keyEye);
+    const r4 = document.createElement('div'); r4.className = 'row'; r4.append(catSel, modBtn);
+    const r4b = document.createElement('div'); r4b.className = 'row'; r4b.append(modelSel);
+    const r4c = document.createElement('div'); r4c.className = 'row'; r4c.append(modelIn);
     const r5 = document.createElement('div'); r5.className = 'row';
-    const lab1 = document.createElement('label'); lab1.append(remember, ' kulcs megjegyzése (localStorage)');
-    const lab2 = document.createElement('label'); lab2.append(night, ' 🌙 éjszakai mód (tartalék-lánccal)');
+    const lab1 = document.createElement('label'); lab1.append(remember, ' kulcs megjegyzése (localStorage, tartós)');
+    const lab2 = document.createElement('label'); lab2.append(night, ' 🌙 éjszakai mód (generálási tartalék-lánc; a teszt sosem vált)');
     r5.append(lab1, lab2);
+    const rT = document.createElement('div'); rT.className = 'btn-row';
+    rT.append(testButton('szoveg'), testButton('kod'), testButton('kep'), testButton('latas'));
     const r6 = document.createElement('div'); r6.className = 'btn-row';
     const saveBtn = document.createElement('button'); saveBtn.className = 'primary'; saveBtn.textContent = '💾 Mentés és bezárás';
     saveBtn.onclick = () => { save(); modal.remove(); };
     const closeBtn = document.createElement('button'); closeBtn.textContent = 'Bezárás'; closeBtn.onclick = () => modal.remove();
-    r6.append(saveBtn, testBtn, closeBtn);
-    box.append(r1, r2, r3, r4, r5, r6, info,
-      (() => { const p = document.createElement('p'); p.className = 'help'; p.textContent = 'Pollinations ingyenes és kulcs nélküli — alapértelmezés. Helyi szervereknél (Ollama: OLLAMA_ORIGINS=* ollama serve; LM Studio: CORS engedélyezése) a böngésző CORS-engedélyt kér. A lista lekérésének kudarca sosem blokkol: a modellnév kézzel is beírható.'; return p; })());
+    r6.append(saveBtn, closeBtn);
+    box.append(r1, r2, r3, r4, r4b, r4c, r5, rT, testOut, r6, info,
+      (() => { const p = document.createElement('p'); p.className = 'help';
+        p.textContent = 'Pollinations: kulccsal a gen.pollinations.ai/v1 az elsődleges; kulcs nélkül ismert aliasnál a régi Classic a tartalék. ' +
+          'Google képi modellek generateContent+IMAGE úton mennek, csak imagen-* :predict-re. ' +
+          'A kulcs maszkolt, csak ebben a böngészőben (localStorage) marad, a repóba sosem kerül. ' +
+          'Helyi szervereknél (Ollama: OLLAMA_ORIGINS=* ollama serve; LM Studio: CORS) a böngésző engedélyt kér. ' +
+          'Az élő lista hibája sosem blokkol és sosem néma: hibaüzenet + statikus tartaléklista, kézi modellnév továbbra is megy.';
+        return p; })());
     modal = document.createElement('div'); modal.id = 'rh-ai-modal';
     modal.appendChild(box);
     modal.addEventListener('click', e => { if (e.target === modal) modal.remove(); });

@@ -38,7 +38,7 @@
 #rh-kb-grid .kb-key.stuck{background:var(--hi);color:var(--screen)}
 
 /* RHMS AI párbeszédablak */
-#rh-ai-modal{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:900;display:flex;align-items:center;justify-content:center}
+#rh-ai-modal{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:2147483000;display:flex;align-items:center;justify-content:center}
 #rh-ai-modal .box{background:var(--panel);border:2px solid var(--line);border-radius:10px;max-width:680px;width:94%;max-height:88vh;overflow:auto;padding:12px;color:var(--fg)}
 #rh-ai-modal h3{margin:0 0 8px;color:var(--hi)}
 #rh-ai-modal .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:4px 0}
