@@ -1,0 +1,1 @@
+Készíts gépi kódú első személyű FPS játékot Commodore 16-ra, egy elhagyott űrállomáson. Legyen benne: változatos falak, fegyveres idegenek akik rám lőnek, látható kéz és fegyver, fegyverváltás, felvehető tárgyak, konkrét küldetéscél, betöltőkép, csillagos háttér és beállításképernyő. Kapcsold be az összes felsorolt funkciót!

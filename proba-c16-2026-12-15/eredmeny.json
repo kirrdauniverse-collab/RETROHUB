@@ -1,0 +1,8 @@
+{
+  "template": "fps_mc",
+  "kind": "template",
+  "size": 4752,
+  "mcSize": 4738,
+  "roundsUsed": 1,
+  "reply": "```c16-template\n{\"template\":\"fps\",\"title\":\"NEON ŰRÁLLOMÁS\",\"time\":240,\"difficulty\":5,\"options\":{\"wallVariety\":true,\"aliens\":true,\"handWeapon\":true,\"weaponSwitch\":true,\"pickups\":true,\"goal\":{\"text\":\"KAPCSOLD BE A MENEKÜLŐ TORNATUSZT (3 DOKK-EGYSÉG)\",\"kills\":0,\"pickups\":3,\"exit\":true},\"splitScreen\":\"versus\",\"background\":\"stars\",\"loadingScreen\":\"castle\",\"sprites\":true,\"instructions\":true,\"settings\":true}}\n```"
+}

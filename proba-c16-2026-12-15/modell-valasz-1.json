@@ -1,0 +1,31 @@
+{
+  "status": 200,
+  "time": 5.17,
+  "model": "gpt-5.4-nano-2026-03-17",
+  "usage": {
+    "completion_tokens": 134,
+    "completion_tokens_details": {
+      "accepted_prediction_tokens": 0,
+      "audio_tokens": 0,
+      "reasoning_tokens": 0,
+      "rejected_prediction_tokens": 0
+    },
+    "latency_checkpoint": {
+      "engine_tbt_ms": 7,
+      "engine_ttft_ms": 64,
+      "engine_ttlt_ms": 1070,
+      "pre_inference_ms": 130,
+      "service_tbt_ms": 7,
+      "service_ttft_ms": 609,
+      "service_ttlt_ms": 1608,
+      "user_visible_ttft_ms": 479
+    },
+    "prompt_tokens": 2014,
+    "prompt_tokens_details": {
+      "audio_tokens": 0,
+      "cached_tokens": 0
+    },
+    "total_tokens": 2148
+  },
+  "content": "```c16-template\n{\"template\":\"fps\",\"title\":\"NEON ŰRÁLLOMÁS\",\"time\":240,\"difficulty\":5,\"options\":{\"wallVariety\":true,\"aliens\":true,\"handWeapon\":true,\"weaponSwitch\":true,\"pickups\":true,\"goal\":{\"text\":\"KAPCSOLD BE A MENEKÜLŐ TORNATUSZT (3 DOKK-EGYSÉG)\",\"kills\":0,\"pickups\":3,\"exit\":true},\"splitScreen\":\"versus\",\"background\":\"stars\",\"loadingScreen\":\"castle\",\"sprites\":true,\"instructions\":true,\"settings\":true}}\n```"
+}
