@@ -4298,15 +4298,10 @@
 
   function panel(el, row, btn, help, log) {
     var fr = document.createDocumentFragment();
-    fr.append(el('h3', null, 'C64 AI játékkészítő (generálási kör)'));
-    fr.append(help('A modell (🤖 AI gombnál állítható: Pollinations/OpenRouter online, ' +
-      'Ollama/LM Studio offline) sablont vagy 6502 assemblyt ír; a beépített fordító ' +
-      '.prg fájlt készít (64K RAM, 10 SYS2061). C64-en minden váz ' +
-      'gépi kód: VIC-II szín, hardver sprite, SID hang, joystick port 2. ' +
-      'Fordítási hibánál a hiba ' +
-      'visszamegy a modellnek javításra, legfeljebb 3 körben.'));
+    fr.append(el('h3', null, 'C64 AI játékkészítő'));
+    fr.append(help('Modell: 🤖 AI gomb. Sablon/assembly → .prg fájl. Hiba esetén max. 3 javítási kör.'));
     var ta = el('textarea'); ta.rows = 3;
-    ta.placeholder = 'Kérés (pl.: készíts FPS labirintust idegenekkel, vagy autós szimulátort, vagy telepes építőt)';
+    ta.placeholder = 'Kérés (pl.: FPS labirintus idegenekkel, telepes építő)';
     var out = el('div', 'rh-ai-log', 'Készen áll.');
     var last = null;
     function download(bytes, name) {

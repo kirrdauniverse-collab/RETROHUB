@@ -9455,14 +9455,10 @@ dbLines(buf, 20));
   /* ---------------- panel ---------------- */
   function panel(el, row, btn, help, log) {
     var fr = document.createDocumentFragment();
-    fr.append(el('h3', null, 'TVC AI játékkészítő (generálási kör)'));
-    fr.append(help('A modell (🤖 AI gombnál állítható: Pollinations/OpenRouter online, ' +
-      'Ollama/LM Studio offline) sablont vagy Z80 assemblyt ír; a beépített fordító ' +
-      '.cas kazettafájlt készít (valódi géphez .wav is letölthető). TVC-n minden váz ' +
-      'gépi kód: 4 színű palettagrafika és hanggenerátor. Fordítási hibánál a hiba ' +
-      'visszamegy a modellnek javításra, legfeljebb 3 körben.'));
+    fr.append(el('h3', null, 'TVC AI játékkészítő'));
+    fr.append(help('Modell: 🤖 AI gomb. Sablon/assembly → .cas fájl (valódi géphez .wav is). Hiba esetén max. 3 javítási kör.'));
     var ta = el('textarea'); ta.rows = 3;
-    ta.placeholder = 'Kérés (pl.: készíts FPS labirintust sötét hangulattal, vagy autós szimulátort, vagy telepes építőt)';
+    ta.placeholder = 'Kérés (pl.: FPS labirintus sötét hangulattal, telepes építő)';
     var out = el('div', 'rh-ai-log', 'Készen áll.');
     var last = null;
     function download(bytes, name) {

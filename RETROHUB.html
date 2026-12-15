@@ -86506,12 +86506,10 @@ donkey.desc = 'Donkey Kong stílusú mászás guruló hordókkal, 3-5 gerenda';
   /* ---------------- panel a FEJLESZTÉS > AI programozó fülre ---------------- */
   function panel(el, row, btn, help, log) {
     var fr = document.createDocumentFragment();
-    fr.append(el('h3', null, 'ZX81 AI játékkészítő (generálási kör)'));
-    fr.append(help('A modell (🤖 AI gombnál állítható: Pollinations/OpenRouter online, Ollama/LM Studio offline) ' +
-      'sablont, BASIC-et vagy Z80 assemblyt ír; a beépített fordító .p fájlt készít és betölti az emulátorba. ' +
-      'Fordítási hibánál a hiba visszamegy a modellnek javításra, legfeljebb 3 körben.'));
+    fr.append(el('h3', null, 'ZX81 AI játékkészítő'));
+    fr.append(help('Modell: 🤖 AI gomb. Sablon/BASIC/assembly → .p fájl, betöltve. Hiba esetén max. 3 javítási kör.'));
     var ta = el('textarea'); ta.rows = 3;
-    ta.placeholder = 'Kérés (pl.: készíts Pac-Man játékot nehéz szellemmel, vagy vonatszimulátort 5 állomással, vagy labirintust 45 másodperccel)';
+    ta.placeholder = 'Kérés (pl.: Pac-Man nehéz szellemmel, labirintus 45 másodperccel)';
     var out = el('div', 'rh-ai-log', 'Készen áll.');
     var last = null;
     fr.append(ta, row(
@@ -101708,13 +101706,10 @@ function tplBoksz(p0) {
   /* ---------------- panel ---------------- */
   function panel(el, row, btn, help, log) {
     var fr = document.createDocumentFragment();
-    fr.append(el('h3', null, 'Spectrum AI játékkészítő (generálási kör)'));
-    fr.append(help('A modell (🤖 AI gombnál állítható: Pollinations/OpenRouter online, ' +
-      'Ollama/LM Studio offline) sablont, BASIC-et vagy Z80 assemblyt ír; a beépített ' +
-      'fordító .tap fájlt készít és betölti az emulátorba. Fordítási hibánál a hiba ' +
-      'visszamegy a modellnek javításra, legfeljebb 3 körben.'));
+    fr.append(el('h3', null, 'Spectrum AI játékkészítő'));
+    fr.append(help('Modell: 🤖 AI gomb. Sablon/BASIC/assembly → .tap fájl, betöltve. Hiba esetén max. 3 javítási kör.'));
     var ta = el('textarea'); ta.rows = 3;
-    ta.placeholder = 'Kérés (pl.: készíts platformjátékot nehéz pályával, vagy autós szimulátort 800 méterrel, vagy labirintust 60 másodperccel)';
+    ta.placeholder = 'Kérés (pl.: platformjáték nehéz pályával, labirintus 60 másodperccel)';
     var out = el('div', 'rh-ai-log', 'Készen áll.');
     var last = null;
     fr.append(ta, row(
@@ -116612,14 +116607,10 @@ dbLines(buf, 20));
   /* ---------------- panel ---------------- */
   function panel(el, row, btn, help, log) {
     var fr = document.createDocumentFragment();
-    fr.append(el('h3', null, 'TVC AI játékkészítő (generálási kör)'));
-    fr.append(help('A modell (🤖 AI gombnál állítható: Pollinations/OpenRouter online, ' +
-      'Ollama/LM Studio offline) sablont vagy Z80 assemblyt ír; a beépített fordító ' +
-      '.cas kazettafájlt készít (valódi géphez .wav is letölthető). TVC-n minden váz ' +
-      'gépi kód: 4 színű palettagrafika és hanggenerátor. Fordítási hibánál a hiba ' +
-      'visszamegy a modellnek javításra, legfeljebb 3 körben.'));
+    fr.append(el('h3', null, 'TVC AI játékkészítő'));
+    fr.append(help('Modell: 🤖 AI gomb. Sablon/assembly → .cas fájl (valódi géphez .wav is). Hiba esetén max. 3 javítási kör.'));
     var ta = el('textarea'); ta.rows = 3;
-    ta.placeholder = 'Kérés (pl.: készíts FPS labirintust sötét hangulattal, vagy autós szimulátort, vagy telepes építőt)';
+    ta.placeholder = 'Kérés (pl.: FPS labirintus sötét hangulattal, telepes építő)';
     var out = el('div', 'rh-ai-log', 'Készen áll.');
     var last = null;
     function download(bytes, name) {
@@ -120911,14 +120902,10 @@ dbLines(buf, 20));
 
   function panel(el, row, btn, help, log) {
     var fr = document.createDocumentFragment();
-    fr.append(el('h3', null, 'C16 AI játékkészítő (generálási kör)'));
-    fr.append(help('A modell (🤖 AI gombnál állítható: Pollinations/OpenRouter online, ' +
-      'Ollama/LM Studio offline) sablont vagy 6502 assemblyt ír; a beépített fordító ' +
-      '.prg fájlt készít (C16 16K és Plus/4 64K gépen is fut). C16-on minden váz ' +
-      'gépi kód: TED 121 szín és TED hang. Fordítási hibánál a hiba ' +
-      'visszamegy a modellnek javításra, legfeljebb 3 körben.'));
+    fr.append(el('h3', null, 'C16 AI játékkészítő'));
+    fr.append(help('Modell: 🤖 AI gomb. Sablon/assembly → .prg fájl (C16 és Plus/4). Hiba esetén max. 3 javítási kör.'));
     var ta = el('textarea'); ta.rows = 3;
-    ta.placeholder = 'Kérés (pl.: készíts FPS labirintust idegenekkel, vagy autós szimulátort, vagy telepes építőt)';
+    ta.placeholder = 'Kérés (pl.: FPS labirintus idegenekkel, telepes építő)';
     var out = el('div', 'rh-ai-log', 'Készen áll.');
     var last = null;
     function download(bytes, name) {
@@ -125271,15 +125258,10 @@ dbLines(buf, 20));
 
   function panel(el, row, btn, help, log) {
     var fr = document.createDocumentFragment();
-    fr.append(el('h3', null, 'C64 AI játékkészítő (generálási kör)'));
-    fr.append(help('A modell (🤖 AI gombnál állítható: Pollinations/OpenRouter online, ' +
-      'Ollama/LM Studio offline) sablont vagy 6502 assemblyt ír; a beépített fordító ' +
-      '.prg fájlt készít (64K RAM, 10 SYS2061). C64-en minden váz ' +
-      'gépi kód: VIC-II szín, hardver sprite, SID hang, joystick port 2. ' +
-      'Fordítási hibánál a hiba ' +
-      'visszamegy a modellnek javításra, legfeljebb 3 körben.'));
+    fr.append(el('h3', null, 'C64 AI játékkészítő'));
+    fr.append(help('Modell: 🤖 AI gomb. Sablon/assembly → .prg fájl. Hiba esetén max. 3 javítási kör.'));
     var ta = el('textarea'); ta.rows = 3;
-    ta.placeholder = 'Kérés (pl.: készíts FPS labirintust idegenekkel, vagy autós szimulátort, vagy telepes építőt)';
+    ta.placeholder = 'Kérés (pl.: FPS labirintus idegenekkel, telepes építő)';
     var out = el('div', 'rh-ai-log', 'Készen áll.');
     var last = null;
     function download(bytes, name) {

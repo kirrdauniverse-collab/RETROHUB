@@ -5124,13 +5124,10 @@ function tplBoksz(p0) {
   /* ---------------- panel ---------------- */
   function panel(el, row, btn, help, log) {
     var fr = document.createDocumentFragment();
-    fr.append(el('h3', null, 'Spectrum AI játékkészítő (generálási kör)'));
-    fr.append(help('A modell (🤖 AI gombnál állítható: Pollinations/OpenRouter online, ' +
-      'Ollama/LM Studio offline) sablont, BASIC-et vagy Z80 assemblyt ír; a beépített ' +
-      'fordító .tap fájlt készít és betölti az emulátorba. Fordítási hibánál a hiba ' +
-      'visszamegy a modellnek javításra, legfeljebb 3 körben.'));
+    fr.append(el('h3', null, 'Spectrum AI játékkészítő'));
+    fr.append(help('Modell: 🤖 AI gomb. Sablon/BASIC/assembly → .tap fájl, betöltve. Hiba esetén max. 3 javítási kör.'));
     var ta = el('textarea'); ta.rows = 3;
-    ta.placeholder = 'Kérés (pl.: készíts platformjátékot nehéz pályával, vagy autós szimulátort 800 méterrel, vagy labirintust 60 másodperccel)';
+    ta.placeholder = 'Kérés (pl.: platformjáték nehéz pályával, labirintus 60 másodperccel)';
     var out = el('div', 'rh-ai-log', 'Készen áll.');
     var last = null;
     fr.append(ta, row(

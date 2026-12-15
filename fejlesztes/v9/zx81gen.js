@@ -2676,12 +2676,10 @@ donkey.desc = 'Donkey Kong stílusú mászás guruló hordókkal, 3-5 gerenda';
   /* ---------------- panel a FEJLESZTÉS > AI programozó fülre ---------------- */
   function panel(el, row, btn, help, log) {
     var fr = document.createDocumentFragment();
-    fr.append(el('h3', null, 'ZX81 AI játékkészítő (generálási kör)'));
-    fr.append(help('A modell (🤖 AI gombnál állítható: Pollinations/OpenRouter online, Ollama/LM Studio offline) ' +
-      'sablont, BASIC-et vagy Z80 assemblyt ír; a beépített fordító .p fájlt készít és betölti az emulátorba. ' +
-      'Fordítási hibánál a hiba visszamegy a modellnek javításra, legfeljebb 3 körben.'));
+    fr.append(el('h3', null, 'ZX81 AI játékkészítő'));
+    fr.append(help('Modell: 🤖 AI gomb. Sablon/BASIC/assembly → .p fájl, betöltve. Hiba esetén max. 3 javítási kör.'));
     var ta = el('textarea'); ta.rows = 3;
-    ta.placeholder = 'Kérés (pl.: készíts Pac-Man játékot nehéz szellemmel, vagy vonatszimulátort 5 állomással, vagy labirintust 45 másodperccel)';
+    ta.placeholder = 'Kérés (pl.: Pac-Man nehéz szellemmel, labirintus 45 másodperccel)';
     var out = el('div', 'rh-ai-log', 'Készen áll.');
     var last = null;
     fr.append(ta, row(
