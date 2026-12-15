@@ -500,7 +500,7 @@ body.rh-joymode #crt{cursor:crosshair}
 <div class="row"><label><input checked="" id="opt-autoload" type="checkbox"/> TAP/TZX megnyitáskor automatikus LOAD ""</label></div>
 <div class="btn-row"><button id="tape-play">▶ Kazetta</button><button id="tape-stop">■</button><button id="tape-rew">⏮</button></div>
 <div class="btn-row"><button id="btn-save-sna">💾 SNA</button><button id="btn-save-scr">💾 SCR</button></div>
-<p class="help">A SNA/Z80 128K pillanatképek betöltése automatikusan 128K módra vált (ha a ROM be van töltve a Hardver menüben). A TAP-ok CODE blokkjait a Fejlesztés → Memória menüben kezelheted.</p>
+<p class="help">128K SNA/Z80: automatikus 128K mód (ROM a Hardver menüben). TAP CODE blokkok: Fejlesztés → Memória.</p>
 </section>
 <section class="tool" id="tool-hw">
 <div class="row"><label>Gép:</label><select id="hw-model"><option value="48">ZX Spectrum 48K</option><option value="16">ZX Spectrum 16K</option><option value="128">ZX Spectrum 128K</option></select></div>
@@ -517,12 +517,12 @@ body.rh-joymode #crt{cursor:crosshair}
 <div class="btn-row"><button id="trd-new">Új lemez</button><button id="trd-save">💾 TRD</button></div>
 <div class="log" id="trd-list" style="height:110px;color:var(--hi)"></div>
 <div class="btn-row"><button id="trd-tomem">→ Memóriába</button><button id="trd-totap">→ TAP</button><button id="trd-add">+ Memóriából (cím,hossz a Memória fülön)</button></div>
-<p class="help"><b>Őszinte állapot:</b> a TRD lemezképeket fájlszinten kezeli (listázás, kimentés, hozzáadás) – a TR-DOS/Beta Disk és az Interface 1 (microdrive, RS232) hardveres emulációjához a saját ROM-juk és egy lemezvezérlő-emuláció kellene, ez még nincs benne.</p>
-<div class="jbox" style="margin-top:8px"><h4>🕹 Joystick / vezérlés (billentyűk definiálása)</h4><div id="rh-joycfg-hw"></div><small style="color:var(--dim)">A joystick mód (🕹 az ikonsoron) bekapcsolásakor ezek a fizikai billentyűk vezérlik a gépet. Egy sorra kattintva új billentyű vehető fel. (v9.4.2: innen állítható, a régi bal-oldali panel megszűnt.)</small></div>
+<p class="help"><b>TRD:</b> csak fájlszintű kezelés; TR-DOS/Interface 1 hardveremuláció nincs.</p>
+<div class="jbox" style="margin-top:8px"><h4>🕹 Joystick / vezérlés (billentyűk definiálása)</h4><div id="rh-joycfg-hw"></div><small style="color:var(--dim)">Joystick mód (🕹 ikonsor): ezek a fizikai billentyűk vezérelnek. Sorra kattintva új billentyű vehető fel.</small></div>
 </div>
-<h4 style="margin:10px 0 4px;color:var(--hi);font-size:.8em">Vezérlés <span style="color:var(--dim);font-weight:normal">(v9.4.7 — a VEZÉRLÉS csoport funkciói)</span></h4>
+<h4 style="margin:10px 0 4px;color:var(--hi);font-size:.8em">Vezérlés</h4>
 <div class="btn-row"><button id="hw-joypad">🕹 Joystick-pad ki/be</button><button id="hw-gamepad">🎮 Gamepad-teszt</button></div>
-<p class="help">A joystick-pad a képernyő jobb alsó sarkában jelenik meg; a fizikai gamepad-t gombjai és tengelyei a naplóba íródnak.</p></section>
+<p class="help">Joystick-pad: képernyő jobb alsó sarka. Gamepad: naplóba íródik.</p></section>
 <section class="tool" id="tool-dev">
 <div class="tabs" id="dev-tabs"><button data-tab="basic">BASIC</button><button data-tab="asm">Assembler</button><button data-tab="mem">Memória</button><button data-tab="ai">AI programozó</button><button data-tab="studio">Játékstúdió</button></div>
 <div class="tab" id="dev-basic">
@@ -532,13 +532,13 @@ body.rh-joymode #crt{cursor:crosshair}
 30 PRINT "HELLO WORLD ";i
 40 NEXT i</textarea>
 <div class="btn-row" style="margin-top:6px"><button class="primary" id="btn-basic-run">▶ Beillesztés + RUN</button><button id="btn-basic-ins">Csak beillesztés</button><button id="btn-basic-tap">💾 TAP</button><button id="btn-load-kbd">LOAD ""</button></div>
-<p class="help">A program tokenizálva (1 bájt/kulcsszó, számok mellett 5 bájtos belső alak) kerül a PROG területre, a rendszerváltozók a ROM MAKE-ROOM módján igazodnak. Kulcsszavak NAGYBETŰVEL (vagy egész szóként kisbetűvel), változók kisbetűvel: <code>total</code>. UDG: <code>\a</code>…<code>\u</code>.</p>
+<p class="help">Kulcsszavak NAGYBETŰVEL (vagy egész szóként kisbetűvel), változók kisbetűvel: <code>total</code>. UDG: <code>\a</code>…<code>\u</code>.</p>
 </div>
 <div class="tab" id="dev-asm">
 <textarea id="as-src" spellcheck="false" style="height:200px"></textarea>
 <div class="btn-row" style="margin-top:6px"><button id="as-build">Fordít</button><button class="primary" id="as-run">▶ Fordít + futtat</button><button id="as-test">Tesztel</button></div>
 <pre class="help" id="as-out" style="white-space:pre-wrap;color:var(--fg)"></pre>
-<p class="help">A „zxlib" automatikusan betöltődik (API: lásd a Játékstúdió). A belépési pont a <code>game_start</code> címke.</p>
+<p class="help">zxlib: automatikusan betöltődik (API: Játékstúdió). Belépési pont: <code>game_start</code>.</p>
 </div>
 <div class="tab" id="dev-mem">
 <div class="row"><label>Cím (hexa):</label><input id="mem-addr" style="width:70px" type="text" value="8000"/><button id="mem-pp" title="-0x1000">⏪</button><button id="mem-p" title="-0x100">◄</button><button id="mem-n" title="+0x100">►</button><button id="mem-nn" title="+0x1000">⏩</button><label><input id="mem-live" type="checkbox"/> élő</label></div>
@@ -573,8 +573,8 @@ body.rh-joymode #crt{cursor:crosshair}
 <div class="row"><label><input checked="" id="ai-autorun" type="checkbox"/> futtatás + önjavítás</label><label><input id="ai-vision" type="checkbox"/> képernyőkép küldése</label></div>
 <textarea id="ai-prompt" placeholder="Haver, dobj már össze egy GTA 5 gamét a Spectrumra, amíg elszívok egy cigit! (Ctrl+Enter = küldés)" spellcheck="false" style="height:70px"></textarea>
 <div class="btn-row" style="margin-top:6px"><button class="primary" id="ai-go">🚀 Mehet</button><button disabled="" id="ai-stop">■ Stop</button><button id="ai-new">Új beszélgetés</button></div>
-<p class="help">A „Claude (beépített)” szolgáltató a megnyitó saját Claude-fiókját használja (első híváskor engedélyt kér). A külső API-k (OpenAI, OpenRouter, Groq, Ollama, Pollinations…) böngészőből is működnek — a 🤖 fejléc-gombbal (globális RHMS AI) konfigurálhatók; a Pollinations kulcs nélkül is elérhető.</p><div class="log" id="ai-chat" style="height:200px;color:var(--hi)"></div>
-<p class="help">A kulcs csak a böngésződ localStorage-ában él, közvetlenül a szolgáltatónak megy. Az Anthropic-hívás használatalapú díjas. Ollama: <code>OLLAMA_ORIGINS=*</code>, kis kontextusnál emeld a <code>num_ctx</code>-et. A kép küldéséhez látó (vision) modell kell.</p>
+<p class="help">„Claude (beépített)”: saját Claude-fiók (első híváskor engedélyt kér). Külső API-k: 🤖 fejléc-gomb; Pollinations kulcs nélkül is megy.</p><div class="log" id="ai-chat" style="height:200px;color:var(--hi)"></div>
+<p class="help">Kulcs: csak localStorage, közvetlenül a szolgáltatónak. Anthropic: használatalapú díj. Ollama: <code>OLLAMA_ORIGINS=*</code>, kis kontextusnál <code>num_ctx</code> emelendő. Képhez vision modell kell.</p>
 </div>
 <div class="tab" id="dev-studio">
 <div class="btn-row" id="st-nav"><button id="st-n1">1</button><button id="st-n2">2</button><button id="st-n3">3</button><button id="st-n4">4</button><button id="st-n5">5</button></div>
@@ -601,10 +601,10 @@ body.rh-joymode #crt{cursor:crosshair}
 <button id="st-save4">Mentés + újrateszt</button></div>
 <div id="st5" style="display:none"><div class="row"><label>Név (TAP):</label><input id="st-name" style="width:110px" type="text" value="jatek"/></div>
 <div class="btn-row"><button class="primary" id="st-launch">▶ Beillesztés az emulátorba</button><button id="st-showscr">🖼 Töltőkép</button><button id="st-tap">💾 TAP</button><button id="st-sna">💾 SNA</button><button id="st-asmsave">💾 ASM</button></div>
-<p class="help">A TAP: BASIC töltő + <b>SCREEN$</b> (a töltőkép betöltés közben látszik) + CODE blokk. A „Kazetta"/„Gyors kazettabetöltés" beállítással valós időben is lejátszhatod.</p></div>
+<p class="help">TAP: BASIC töltő + <b>SCREEN$</b> + CODE blokk. Valós idejű lejátszás: „Kazetta”/„Gyors kazettabetöltés”.</p></div>
 <div class="btn-row"><button disabled="" id="st-stop">■ Stop</button><button id="st-projsave">💾 Projekt</button><label style="margin:0">betöltés: <input accept=".json" id="st-projload" style="width:150px" type="file"/></label><button id="st-new">Új</button></div>
 <div class="log" id="st-log" style="height:130px;color:var(--hi)"></div>
-<p class="help">A stúdió az „AI programozó" panelen kiválasztott szolgáltatót/modellt használja. Erős modell (Claude vagy hasonló) kell hozzá: a Z80-kód sok javítási körrel készül, amit a beépített assembler és tesztelő futtat.</p>
+<p class="help">Szolgáltató/modell: „AI programozó” panel. Erős modell ajánlott (sok javítási kör).</p>
 </div>
 </section>
 <section class="tool" id="tool-paint">
@@ -654,7 +654,7 @@ body.rh-joymode #crt{cursor:crosshair}
 <div class="grid2"><div class="fld">Mintavétel (Hz)<select id="sm-rate"><option>4000</option><option>6000</option><option selected="">8000</option><option>10000</option><option>12000</option></select></div><div class="fld">1 bites mód<select id="sm-mode"><option value="sd">sigma-delta (jobb)</option><option value="thr">küszöb</option></select></div><div class="fld">Max hossz (mp)<input id="sm-max" type="text" value="12"/></div><div class="fld">Kezdet (mp)<input id="sm-start" type="text" value="0"/></div></div>
 <div class="btn-row" style="margin-top:6px"><button id="sm-orig">▶ Eredeti</button><button id="sm-prev">▶ 1 bites</button><button id="sm-run">▶ Lejátszás a Spectrumon</button><button id="sm-tap">💾 TAP (CODE+BASIC)</button><button id="sm-asm">💾 ASM</button></div>
 <div class="help" id="sm-info"></div>
-<p class="help">A hangfájl (WAV, MP3, OGG – amit a böngésző dekódol) 1 bites mintává alakul, és egy időzített Z80-rutin játssza le a hangszórón. 8 kHz-en kb. 1 KB/mp, így 12 mp ≈ 12 KB.</p>
+<p class="help">Hangfájl (WAV/MP3/OGG) → 1 bites minta, Z80-rutin játssza le. 8 kHz ≈ 1 KB/mp.</p>
 </div>
 </section>
 <section class="tool" id="tool-log"><div class="log" id="log" style="height:60vh"></div></section>
@@ -680,7 +680,7 @@ body.rh-joymode #crt{cursor:crosshair}
 <canvas id="z81-ppx" width="512" height="352"></canvas>
 <div class="btn-row"><button class="primary" id="z81-ppapply">Képernyőre ▶</button><button id="z81-pphroff">Réteg ki</button><button id="z81-ppcap">◀ Képernyőről</button><button class="pp-plot" id="z81-ppprint">→ BASIC (PRINT AT)</button><button class="pp-plot" id="z81-ppplot">→ BASIC (PLOT)</button><button id="z81-ppscr">SCR mentés</button><button id="z81-pppng">PNG mentés</button><button id="z81-pptochars" title="A rajz 32×24 karakterekké alakítva a Karakterrajzban">→ Karakterrajz</button></div>
 <div class="row"><label>Kép importálása:</label><input type="file" id="z81-ppimg" accept="image/*"><label>küszöb</label><input type="range" id="z81-ppthr" min="40" max="215" value="128"><label><input type="checkbox" id="z81-ppdither"> raszter (dither)</label></div></section><section class="z81tool" id="z81t-chars">
- <p class="help"><b>Karakterrajz</b> (szövegmódú képernyő-szerkesztő; a pixeles rajzhoz használd a Paint fület): a ZX81 nem tud pixeles grafikát, ezért a kép 32×24 karaktercellából áll (betűk, számok, blokkgrafika). A hi-res mód nincs bekötve. ROM nélkül a betűképek közelítőek.</p>
+ <p class="help"><b>Karakterrajz</b>: 32×24 karaktercella (betűk, számok, blokkgrafika); pixeles rajzhoz Paint fül. Hi-res nincs bekötve; ROM nélkül a betűképek közelítőek.</p>
  <div class="row"><label>Eszköz:</label><select id="z81-ch-ex"></select> <select id="z81-ptool"><option value="pen">Toll</option><option value="erase">Radír</option><option value="fill">Kitöltés</option><option value="pick">Mintavétel</option></select><label><input type="checkbox" id="z81-pinv"> inverz</label><button id="z81-pclear">Törlés</button></div>
  <canvas id="z81-ppal" width="448" height="112"></canvas><br>
  <canvas id="z81-pcv" width="512" height="384"></canvas>
@@ -695,16 +695,16 @@ body.rh-joymode #crt{cursor:crosshair}
 <div class="row"><b>Zongora / dobpadok</b><label><input type="checkbox" id="z81-rec"> felvétel a szólamba</label><select id="z81-recch"><option>A</option><option>B</option><option>C</option></select><label>hossz</label><select id="z81-reclen"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>6</option><option>8</option></select><button id="z81-instat">@ hangszer beszúrása</button></div>
 <div id="z81-piano" class="piano"></div>
 <div class="btn-row"><button data-d="K">KICK</button><button data-d="S">SNARE</button><button data-d="H">HI-HAT</button><button data-d="T">TOM</button><button data-d="C">CLAP</button></div>
-<details class="panel" id="z81-trkbox"><summary><b>Tracker — lépésrács + élő felvétel (v9.4.0)</b></summary>
+<details class="panel" id="z81-trkbox"><summary><b>Tracker — lépésrács + élő felvétel</b></summary>
 <div class="row"><label>Sáv:</label><select id="z81-trkch"><option>A</option><option>B</option><option>C</option></select><label>Oktáv:</label><select id="z81-trkoct"><option>2</option><option>3</option><option selected>4</option><option>5</option></select><label>Lépések:</label><select id="z81-trksteps"><option>32</option><option selected>64</option><option>96</option><option>128</option></select><label><input type="checkbox" id="z81-trkrec" checked> felvétel lejátszás közben</label></div>
 <div class="btn-row"><button class="primary" id="z81-trk-play">▶ Lejátszás + kursor</button><button id="z81-trk-stop">■</button><button id="z81-trk-clear">Sáv törlése</button><span class="help" id="z81-trk-info"></span></div>
 <div style="max-height:260px;overflow:auto"><table class="trk" id="z81-trkgrid"></table></div>
-<p class="help">A rács az A:/B:/C: szólamokat tükrözi: egy cella = egy egység. Kattintással kijelölöd a sort (üres cellára kattintva kijelöl, teli cellára töröl). A zongora és a dobpad gombjai a kijelölt sorra (lejátszás közben az aktuális lépésre) írnak, ha a „felvétel” be van pipálva — így a dobritmust lejátszva zongorázhatsz mellé, és a tracker rögzíti a sávba. Minden szerkesztés visszakerül a szöveges jelölésbe (A:/B:/C: sorok), tehát az exportok és a ZX81-en való lejátszás azonnal látják.</p>
-</details></section><section class="z81tool" id="z81t-ai"><p class="help">AI programozó a ZX81-hez. A szolgáltató itt és a Spectrum „Fejlesztés → AI” fülén is állítható — a kettő közös (mindkettő ugyanazt a listát használja). A válasz kódja automatikusan a megfelelő szerkesztőbe kerül.</p>
+<p class="help">Egy cella = egy egység (A:/B:/C:). Kattintás: sor kijelölése / cella törlése. Zongora/dobpad a kijelölt sorra ír („felvétel” esetén lejátszás közben is). Szerkesztés → szöveges jelölés frissül.</p>
+</details></section><section class="z81tool" id="z81t-ai"><p class="help">Szolgáltató: itt és a Spectrum „Fejlesztés → AI” fülén közös. A válasz kódja a megfelelő szerkesztőbe kerül.</p>
 <div class="row"><label>Új szolgáltató:</label><select id="z81ai-preset" style="flex:1"></select><button id="z81ai-add">＋ Hozzáad</button></div><div class="row"><label>Szolgáltató:</label><select id="z81ai-prov" style="flex:1"></select><button id="z81ai-refresh" title="Frissítés">⟳</button></div>
 <div class="row"><input id="z81ai-model" list="z81ai-models" placeholder="modell" style="flex:1" type="text"/><datalist id="z81ai-models"></datalist><button id="z81ai-list">Modellek</button></div>
 <div class="row"><input id="z81ai-key" placeholder="API kulcs (beépített/helyi modellnél nem kell)" style="flex:1" type="password"/><span id="z81ai-provname" style="color:var(--dim)"></span></div>
-<div class="help" id="z81ai-note">Ha a lista üres: adj hozzá szolgáltatót a „Fejlesztés → AI” fülön (＋ Hozzáad), vagy adj meg modellnevet kézzel. A kulcs csak ebben a böngészőben marad meg, ha ott a „megjegyzés” be van pipálva.</div>
+<div class="help" id="z81ai-note">Üres lista: szolgáltató hozzáadása a „Fejlesztés → AI” fülön, vagy kézi modellnév. Kulcs csak ebben a böngészőben marad („megjegyzés” esetén).</div>
 <div class="row"><label>Cél:</label><select id="z81-ai-lang"><option value="basic">BASIC</option><option value="asm">Assembly</option><option value="forth">Forth</option><option value="hex">Gépi kód (hex)</option></select>
 <label><input type="checkbox" id="z81-ai-auto" checked> futtatás</label><label><input type="checkbox" id="z81-ai-fix" checked> önjavítás (max 3)</label></div>
 <div class="log z81ai" id="z81-ai-chat"></div><textarea id="z81-ai-in" rows="3" class="mono" placeholder="Mit írjak? (Enter = küldés, Shift+Enter = új sor)"></textarea>
@@ -715,7 +715,7 @@ body.rh-joymode #crt{cursor:crosshair}
 <div class="row"><label>Keresés:</label><input id="z81-memfind" size="22" placeholder="hex: A9 3F … vagy szöveg"><button id="z81-memfindbtn">Keres</button><span id="z81-memfound"></span></div>
 <div class="row"><label>Írás:</label><input id="z81-memwa" size="5" value="4082"><select id="z81-memwm"><option value="hex">hex bájtok</option><option value="text">ZX81 szöveg (kisbetű = inverz)</option></select><input id="z81-memwv" size="24"><button id="z81-memwbtn">Beír</button></div>
 <div class="row"><label>Kitöltés (cím, hossz, érték – hex):</label><input id="z81-memfa" size="5" value="4082"><input id="z81-memfn" size="5" value="10"><input id="z81-memfv" size="3" value="00"><button id="z81-memfbtn">Kitölt</button></div></section><section class="z81tool" id="z81t-sysv"><p class="help">Rendszerváltozók élő nézete (16384 = 0x4000-től), 250 ms-onként frissül. A hex mező szerkeszthető: a teljes értéknél azonnal ír a memóriába (kisebb-nagyobb bájtsorrenddel: 16 bites értékek hexában, természetes sorrendben).</p>
-<div class="help" id="z81-svmap"></div><div id="z81-svtab" class="svtab"></div></section><section class="z81tool" id="z81t-files"><p class="help"><b>Megnyitás:</b> .p / .81 (nyers memóriakép 0x4009-től), .p81 (névvel), .t81, .z81, .scr, ROM (8 KB), képek (PNG/JPG a Paint-be). A betöltő a program hosszát az E_LINE mezőből veszi, mint a valódi LOAD.</p>
+<div class="help" id="z81-svmap"></div><div id="z81-svtab" class="svtab"></div></section><section class="z81tool" id="z81t-files"><p class="help"><b>Megnyitás:</b> .p / .81 (nyers memóriakép 0x4009-től), .p81 (névvel), .t81, .z81, .scr, ROM (8 KB), képek (PNG/JPG a Paint-be). Hossz: E_LINE mezőből (mint a valódi LOAD).</p>
 <div class="row"><button id="z81-romopen">ROM betöltése…</button><span>(8 KB-os ZX81 ROM, bármilyen kiterjesztéssel; a böngésző megjegyzi)</span></div>
 <div class="row"><input type="file" id="z81-open"></div>
 <div class="row"><label>Betöltés módja:</label><select id="z81-loadmode"><option value="fast">Gyors (memóriába, mint a LOAD)</option><option value="tape" selected>Szalag (valódi ROM LOAD "")</option></select>
@@ -725,17 +725,17 @@ body.rh-joymode #crt{cursor:crosshair}
 <div class="row"><label>Név:</label><input id="z81-fname" value="PROGRAM" size="14"><label>„Pillanatkép” gomb formátuma:</label><select id="z81-savefmt"><option value="p">.p</option><option value="81">.81</option><option value="p81">.p81</option><option value="t81">.t81</option><option value="z81">.z81</option><option value="tzx">.tzx</option><option value="wav">.wav</option><option value="scr">.scr</option><option value="png">.png</option></select></div>
 <div class="btn-row"><button data-fmt="p">Mentés .p</button><button data-fmt="81">.81</button><button data-fmt="p81">.p81 (névvel)</button><button data-fmt="t81">.t81</button><button data-fmt="z81">.z81 (pillanatkép)</button><button data-fmt="tzx">.tzx</button><button data-fmt="wav">.wav</button><button data-fmt="scr">.scr</button><button data-fmt="png">.png</button></div>
 <div class="btn-row"><button id="z81-t81add">+ programot a .t81 szalagra</button><button id="z81-t81clr">Szalag törlése</button><span id="z81-t81cnt"></span></div>
-<p class="help">Ellenőrzött szerkezetek: <b>.p/.81</b> = nyers memóriakép 0x4009-től (hossz = E_LINE − 0x4009); <b>.p81</b> = név (utolsó karakter 0x80-nal) + adat; <b>.t81</b> (EightyOne) = „EO81” + { név[32] · hossz[16, ASCII] · adat }; <b>.z81</b> (EightyOne pillanatkép) = szöveges [CPU]/[ZX81]/[CONFIG]/[MEMORY] szakaszok, RLE-s memóriával; <b>.tzx</b> = ZX81-es általánosított adatblokk; <b>.wav</b> = szalaghang (4 impulzus = 0, 9 = 1; beolvasásnál automatikus dekódolás). <b>.scr</b> = 256×192, 1 bit/pixel, soronként 32 bájt, MSB = bal szél. A több programot tartalmazó fájlokból (T81/TZX/WAV) lista készül. <b>.4TT/.4TB</b>: Forth-forrás / blokkfájl a Forth fülre; az <b>.img</b> lemezkép nem csatolható.</p></section><section class="z81tool" id="z81t-hw">
+<p class="help">Formátumok: <b>.p/.81</b> = nyers memóriakép 0x4009-től (hossz = E_LINE − 0x4009); <b>.p81</b> = név (utolsó karakter 0x80-nal) + adat; <b>.t81</b> (EightyOne) = „EO81” + { név[32] · hossz[16, ASCII] · adat }; <b>.z81</b> (EightyOne pillanatkép) = szöveges [CPU]/[ZX81]/[CONFIG]/[MEMORY] szakaszok, RLE-s memóriával; <b>.tzx</b> = ZX81-es általánosított adatblokk; <b>.wav</b> = szalaghang (4 impulzus = 0, 9 = 1; beolvasásnál automatikus dekódolás). <b>.scr</b> = 256×192, 1 bit/pixel, soronként 32 bájt, MSB = bal szél. A több programot tartalmazó fájlokból (T81/TZX/WAV) lista készül. <b>.4TT/.4TB</b>: Forth-forrás / blokkfájl a Forth fülre; az <b>.img</b> lemezkép nem csatolható.</p></section><section class="z81tool" id="z81t-hw">
       <div class="row"><label>RAM:</label><select id="z81-ram"><option value="1">1 KB</option><option value="2">2 KB</option><option value="4">4 KB</option><option value="8">8 KB</option><option value="16" selected>16 KB</option><option value="32">32 KB</option><option value="64">64 KB</option></select></div>
       <div class="row"><label>ZX81 ROM (8 KB):</label><input type="file" id="z81-rom" style="width:180px"></div>
-      <div class="row"><button id="z81-rom-clear">Mentett ROM törlése</button></div><p class="help">A betöltött ROM-ot ez a böngésző megjegyzi (localStorage), így nem kell minden alkalommal újra kiválasztani. Az 1 KB-os m&oacute;d a legkisebb mem&oacute;ria: a BASIC-program csak nagyon r&ouml;vid lehet. A ROM be van &aacute;gyazva, &iacute;gy offline is fut; ha saj&aacute;t, jogtiszta p&eacute;ld&aacute;nyod van, azt is bet&ouml;ltheted.</p>
+      <div class="row"><button id="z81-rom-clear">Mentett ROM törlése</button></div><p class="help">ROM: beágyazott, offline is fut; saját példány is betölthető, a böngésző megjegyzi (localStorage). 1 KB módban csak nagyon rövid BASIC fér el.</p>
     <div class="row"><label>HRG / UDG hardver:</label><select id="z81-hrg"><option value="wrx8">WRX hi-res, 8K RAM @0x2000</option><option value="wrx1">WRX hi-res, 1K RAM @0x2000 (tükrözve)</option><option value="udg8">CHR$/UDG RAM, 8K @0x2000</option><option value="udg1">CHR$/UDG RAM, 1K @0x2000</option><option value="ram8">8K RAM @0x2000, csak CPU (SHADOW, pl. .z81 import)</option><option value="none">Nincs (csak a ROM karakterkészlete)</option></select></div>
-<div class="help">A HI-RES technikák nem mind hardver nélküliek. A WRX (és a CHR$128/UDG) a képpontokat a videó-lehívás közben RAM-ból olvassa (WRX: az I:R cím, I ≥ 0x20; UDG: az I regiszter által mutatott karakterkészlet), ehhez RAM kell a 0x2000–0x3FFF tartományban (WRX-kártya, 8–16K RAM, vagy módosított RAM-pack). Hardver nélkül csak a ROM 64 karaktere és a PLOT/blokkgrafika marad. Itt a kártya emulált; ha a program a RAMTOP-ot is átállítja, használd a Fájlok fülön a SOFT módot.</div>
+<div class="help">WRX/CHR$128/UDG: RAM kell 0x2000–0x3FFF tartományban (WRX-kártya, 8–16K RAM vagy módosított RAM-pack). Hardver nélkül: ROM-karakterkészlet + PLOT/blokkgrafika. RAMTOP-átállító programhoz: Fájlok fül, SOFT mód.</div>
 <div class="row"><label>Képfrissítés:</label><select id="z81-hz"><option value="50">50 Hz (PAL)</option><option value="60">60 Hz (NTSC)</option></select><label><input type="checkbox" id="z81-ay" checked> AY hang (ZON X-81)</label><label><input type="checkbox" id="z81-beep"> VSYNC-hang</label></div>
 <div class="row"><button id="z81-memtest">Memória-teszt</button><button id="z81-meminfo-btn">Állapot frissítése</button></div><div class="help" id="z81-meminfo"></div>
-<div class="jbox" style="margin-top:8px"><h4>🕹 Joystick / vezérlés (billentyűk definiálása)</h4><div id="rh-joycfg-z81"></div><small style="color:var(--dim)">A joystick mód (🕹 az ikonsoron) bekapcsolásakor ezek a fizikai billentyűk vezérlik a gépet. Egy sorra kattintva új billentyű vehető fel. (v9.4.2: innen állítható, a régi bal-oldali panel megszűnt.)</small></div>
+<div class="jbox" style="margin-top:8px"><h4>🕹 Joystick / vezérlés (billentyűk definiálása)</h4><div id="rh-joycfg-z81"></div><small style="color:var(--dim)">Joystick mód (🕹 ikonsor): ezek a fizikai billentyűk vezérelnek. Sorra kattintva új billentyű vehető fel.</small></div>
 <div class="jbox" style="margin-top:8px"><h4>⚙ Gépvezérlés</h4><div class="btn-row"><button data-act="st-reset">⟲ Reset</button><button data-act="st-hard">⏻ Hideg indítás</button><button data-act="st-nmi">⚡ NMI</button><button data-act="st-snap">💾 Pillanatkép</button></div></div></section><section class="z81tool" id="z81t-ctrl">
-      <p class="help">Újraindítás: ↻ a képernyő alatt. A „Begépel” mező a billentyűket üti le (a ZX81-en egy gomb egy egész kulcsszó, tehát PRINT-hez a P billentyű kell, nem a P-R-I-N-T). A szimbólumok SHIFT-tel mennek. Fizikai billentyűzeten: Backspace = RUBOUT, nyilak = SHIFT+5…8.</p>
+      <p class="help">Újraindítás: ↻ a képernyő alatt. „Begépel”: egy gomb = egy kulcsszó (PRINT = P billentyű). Szimbólumok SHIFT-tel. Backspace = RUBOUT, nyilak = SHIFT+5…8.</p>
     </section><section class="z81tool" id="z81t-log"><div class="log" style="height:40vh" id="z81-log"></div></section></div></div>
  </div>
 </main>
