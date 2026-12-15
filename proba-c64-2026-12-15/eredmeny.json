@@ -1,0 +1,8 @@
+{
+  "template": "fps_mc",
+  "kind": "template",
+  "size": 4264,
+  "mcSize": 4250,
+  "roundsUsed": 1,
+  "reply": "```c64-template\n{\"template\":\"fps\",\"title\":\"ELHAGYOTT ŰRÁLLOMÁS\",\"time\":360,\"difficulty\":4,\"options\":{\"wallVariety\":true,\"aliens\":4,\"handWeapon\":true,\"weaponSwitch\":true,\"pickups\":true,\"goal\":{\"text\":\"Keresd meg az URANJELES RENDSZERKULCSOT és menj a KILÉPŐ KAPUHOZ!\",\"kills\":6,\"pickups\":4,\"exit\":true},\"splitScreen\":\"versus\"}}\n```"
+}
