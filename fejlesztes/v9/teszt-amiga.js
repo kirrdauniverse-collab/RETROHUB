@@ -1,17 +1,16 @@
-/* RHAMIGAGEN teszt: mind a 9 gépi kódú 68000 váz fordul több
+/* RHAMIGAGEN teszt: mind a 21 gépi kódú 68000 váz fordul több
    paraméterezéssel és opciókkal, ADF/bootblock szerkezet és
    checksum ellenőrzése, compileReply utak, assembler hibák.
    Futtatás: node fejlesztes/v9/teszt-amiga.js
-   Emulátoros bizonyíték: fs-uae A500 + KS 1.3 képernyőképek
-   (screenshots/amiga/), cím- és játékképernyő mind a 9 vázra,
-   SPACE-indítás és QAOP mozgás xdotool billentyűkkel,
-   számológép 12+34=46 gépeléssel. */
+   Szimulátoros bizonyíték: ami-sim.py (68000+chipset) képernyőképek
+   (screenshots/amiga/), cím- és játékképernyő a vázakra,
+   billentyű-script mozgással; korábbi fs-uae bizonyítás a 9 vázra. */
 'use strict';
 const assert = require('assert');
 const ami = require('./amigagen.js');
 
 const names = Object.keys(ami.TEMPLATES);
-assert.strictEqual(names.length, 9, '9 Amiga váz kell (bizonyított részhalmaz)');
+assert.strictEqual(names.length, 21, '21 Amiga váz kell (teljes műfajkészlet)');
 let totalMc = 0, checks = 0, builds = 0;
 for (const k of names) {
   for (const p of [{},
@@ -22,7 +21,13 @@ for (const k of names) {
                                 twoPlayer: true, bonusLevel: true,
                                 coins: true, wavePattern: 'sine',
                                 collectibles: true, enemies: true,
-                                goal: { stars: 2 }, instructions: true } },
+                                goal: { stars: 2 }, instructions: true,
+                                music: true, aliens: 6, weapon: 2,
+                                pickups: true, minimap: true,
+                                traffic: 4, barrels: 5, monsters: 6,
+                                treasure: true, levels: 3, encounters: 3,
+                                theme: 'castle', cargo: 5, vehicles: 2,
+                                events: true, fuel: 90, bombs: true } },
                    { options: { loadingScreen: { theme: 'castle', text: 'BETOLTES' },
                                 background: 'checker' } },
                    { autostart: true }]) {
@@ -52,7 +57,9 @@ r = ami.compileReply('{"template":"calculator"}');
 assert.strictEqual(r.template, 'szamologep_mc'); checks++;
 assert.throws(() => ami.compileReply('{"template":"snake","engine":"basic"}'),
   /csak gépi kód/); checks++;
-assert.throws(() => ami.compileReply('{"template":"fps"}'),
+r = ami.compileReply('{"template":"fps","options":{"aliens":5,"minimap":true}}');
+assert.strictEqual(r.template, 'fps_mc'); checks++;
+assert.throws(() => ami.compileReply('{"template":"xyz_nincs"}'),
   /Ismeretlen sablon/); checks++;
 r = ami.compileReply('```asm\nstart move.w #$7fff,$dff09a\nloop bra loop\n```');
 assert.strictEqual(r.kind, 'asm'); checks++;
@@ -69,5 +76,13 @@ assert.throws(() => ami.assemble(' add.w $40000,$40002', 0x30000),
 assert.ok(ami.SYS.includes('AMIGA 500 KNOWLEDGE')); checks++;
 assert.ok(ami.SYS.includes('$DFF00C') && ami.SYS.includes('bootblock') &&
           ami.SYS.includes('JOY1DAT') && ami.SYS.includes('copper')); checks++;
+/* motor: 4 bitplane, copper gradiens/scroll, blitter, Paula zene, sprite */
+const src = ami.TEMPLATES.fps_mc.build({}).source;
+for (const needle of ['$4200', 'copper_scroll_val', 'blit_bob', 'blit_rect',
+                      'music_tick', 'mel_table', 'sprite_set', '$DFF058',
+                      '$DFF0B6', 'scroll_set']) {
+  assert.ok(src.includes(needle), 'motor elem hiányzik: ' + needle); checks++;
+}
+assert.ok(ami.SYS.includes('21') && ami.SYS.includes('blitter')); checks++;
 console.log('Összesen', names.length, 'váz, átlag gépi kód',
   Math.round(totalMc / builds), 'bájt,', checks, 'ellenőrzés. MINDEN TESZT OK');

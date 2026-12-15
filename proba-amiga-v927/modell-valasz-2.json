@@ -1,0 +1,29 @@
+{
+  "status": 200,
+  "time": 11.37,
+  "content": "```amiga-template\n{\"template\":\"dungeon\",\"title\":\"SOTET VAR\",\"time\":300,\"difficulty\":3,\"options\":{\"loadingScreen\":true,\"background\":\"stars\",\"settings\":true,\"sprites\":true,\"music\":true,\"monsters\":6,\"treasure\":true,\"levels\":5}}\n```",
+  "model": "nvidia/nemotron-3.5-super-vl:free",
+  "usage": {
+    "prompt_tokens": 2853,
+    "completion_tokens": 795,
+    "total_tokens": 3648,
+    "cost": 0,
+    "is_byok": false,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 0,
+      "audio_tokens": 0,
+      "video_tokens": 0
+    },
+    "cost_details": {
+      "upstream_inference_cost": 0,
+      "upstream_inference_prompt_cost": 0,
+      "upstream_inference_completions_cost": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 723,
+      "image_tokens": 0,
+      "audio_tokens": 0
+    }
+  }
+}

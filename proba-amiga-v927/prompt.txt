@@ -1,0 +1,1 @@
+Készíts Amiga 500 kazamata játékot sok szörnnyel, kinccsel, kulccsal és zárt ajtóval, több szinttel, betöltőképernyővel, csillagos háttérrel, beállításképernyővel, sprite-tal és zenével. A címe legyen SOTET VAR.

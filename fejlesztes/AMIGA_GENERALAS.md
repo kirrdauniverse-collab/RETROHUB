@@ -1,10 +1,12 @@
-# Amiga AI-generálási kör (RHAMIGAGEN) — v9.4.26
+# Amiga AI-generálási kör (RHAMIGAGEN) — v9.4.27
 
 A ZX81 → Spectrum → TVC → C16 → C64 felfelé portolás elve szerint az
-Amiga (A500) a következő platform. Őszintén: a 21 RETROHUB-műfajból
-**9 bizonyított részhalmaz** készült el ebben a lépcsőben, nem mind a 21.
+Amiga (A500) a következő platform. A v9.4.26-os 9 vázas részhalmaz
+után a v9.4.27 **mind a 21 RETROHUB-műfajt** tartalmazza gépi kódú
+(68000) vázként, és a motor az Amiga hardverét használja ki, nem
+csak karakterrácsot rajzol.
 
-## Mit tud
+## Mit tud a motor
 
 - Saját kétmenetes **68000 assembler** (`fejlesztes/v9/amigagen.js`):
   move/movea/moveq/lea/pea, ALU (+a/i/q), mulu/muls/divu/divs,
@@ -15,57 +17,111 @@ Amiga (A500) a következő platform. Őszintén: a 21 RETROHUB-műfajból
   komplemens checksum, a bootkód trackdisk TD_READ + exec DoIO
   segítségével a payloadot $30000 chip RAM-ba tölti és elindítja.
   AmigaDOS fájlrendszer nincs a lemezen — bekapcsoláskor indul.
-- Közös 68000 motor: copper 320×256 PAL kijelző 2 bitplane-nel,
-  40×32 karakterrács saját 8×8 fonttal (ASCII 32–95, ékezet nélkül),
-  raszter színsáv, Paula 0. csatorna négyszögjel effektek és
-  győzelmi dallam, CIA billentyűzet (QAOP + SPACE + nyilak + ESC +
-  RETURN, nyers kódok), joystick port 2 (JOY1DAT + tűz $BFE001),
-  cím- és végképernyő, HUD, térkép-segédek, háttérminták,
-  beállításképernyő, hardver sprite a címképernyőn.
+- **Denise 4 bitplane, 16 szín** (320×256 PAL, 40×32 karakterrács
+  saját 8×8 fonttal, ASCII 32–95, ékezet nélkül; bitplane chip
+  RAM-ban $50000–$57800). A karakterek színe tartalom szerint
+  változik (fal, platform, csillag, pénz, szörny, fa, víz…).
+- **Copper**: raszter-gradiens a háttérszínen teljes magasságban,
+  HUD alatti finom-scroll split (BPLCON1, `scroll_set`), alsó
+  státuszsáv, betöltő szivárvány (loadingScreen opció).
+- **Blitter**: `blit_rect` téglalap-kitöltés mind a 4 síkon és
+  `blit_bob` cookie-cut BOB (16 px széles, 4 sík, maszkkal) —
+  az FPS perspektíva-falai, a thirdperson útja és a repulos
+  repülője blitterrel rajzolódik.
+- **Hardver sprite** címképernyőn (sprites opció) és játékban
+  (`sprite_set`/`sprite_hide`): FPS célkereszt, tycoon/settlers
+  kurzor.
+- **Paula 4 csatorna**: effektek a 0. csatornán (sfx_hit/bad/win,
+  zaj-effekt), zene az 1–3. csatornán (dallam + basszus + arp,
+  `music` opció, alapból be, wait_vbl-ben léptetve).
+- CIA billentyűzet (QAOP + SPACE + nyilak + ESC + RETURN, nyers
+  kódok; a `key_down` segéd d0-felülírási hibája javítva) és
+  joystick port 2 (JOY1DAT + tűz $BFE001), cím- és végképernyő,
+  HUD, térkép-segédek, háttérminták, beállításképernyő.
 - Panel az Amiga oldalon: generálás RHAI-n keresztül 3 körös
-  javítási körrel, `.adf` letöltés, labirintus sablon gomb,
-  DF0-behelyezési kísérlet a beépített magba őszinte visszajelzéssel.
+  javítási körrel, `.adf` letöltés, sablonválasztó mind a 21
+  vázra, DF0-behelyezési kísérlet a beépített magba őszinte
+  visszajelzéssel.
 - A modell `amiga-template` JSON-t vagy 68000 `asm` blokkot adhat;
   `engine:"basic"` őszinte hibával elutasítva, ismeretlen műfaj
-  (pl. fps) hibát ad a meglévő sablonok listájával.
+  hibát ad a meglévő sablonok listájával.
 
-## A 9 váz
+## A 21 váz
 
-labirintus (pontok, üldöző szellem, kijárat), galaga (űrhajós
-lövöldözős), pacman (3 szellem, erő-csillag), snake, breakout,
-autos (görgő út), sokoban (doboztolás), platform (gravitáció,
-csillagok, zászló), szamologep (billentyűzetes számológép).
+Korábbi 9: labirintus, galaga, pacman, snake, breakout, autos,
+sokoban, platform, szamologep.
+
+v9.4.27-ben portolt 12 (felfelé, a Spectrum/C64 műfajkészletből):
+
+- **fps**: belső nézetes folyosó, blitter perspektíva, idegenek
+  útvonalkereséssel, sprite célkereszt, minimap; opciók aliens,
+  weapon (pistol/shotgun/laser), pickups, minimap, goal.
+- **thirdperson**: hátulnézetes sávos út, közeledő forgalom,
+  copper scroll-lengés; opciók traffic, coins, weapon, distance.
+- **donkey**: gerendák, létrák, guruló hordók, ugrás, hercegnő;
+  opciók barrels, ladders.
+- **repulos**: oldalnézetes repülős, blitter BOB repülő, görgetett
+  terep finom scrollal, bombázás; opciók enemies, fuel, bombs,
+  distance.
+- **dungeon**: kazamata, üldöző szörnyek, kard, kulcs + zárt ajtó,
+  kincs, ital, szintek; opciók monsters, treasure, levels.
+- **rpg**: világ térkép városokkal, véletlen harc menüvel, XP,
+  szintlépés; opciók goal, encounters.
+- **kaland**: szöveges kaland 6 helyszínnel, választások, tárgyak,
+  troll, kincs; opciók theme, rooms.
+- **vonatos**: vonat sínpályán, váltók, állomási rakomány;
+  opciók cargo, speed.
+- **openttd**: közlekedési tycoon építéssel és vonat-bevétellel;
+  opciók goal, vehicles.
+- **settlers**: település-építő erőforrás-láncokkal és
+  eseményekkel; opciók goal, resources, events.
+- **naptar**: naptár app szökőévvel, napjelöléssel; year, month.
+- **szovegszerkeszto**: szövegszerkesztő gépeléssel, kurzorral,
+  számlálókkal; opció text.
 
 Globális opciók minden vázra: `loadingScreen`, `background`
-(stars/checker/grid/dots), `settings`, `sprites`. Vázspecifikus
-opciók pl. galaga: twoPlayer, bonusLevel, coins, wavePattern sine;
-platform: instructions, collectibles, enemies, goal.
+(stars/checker/grid/dots), `settings`, `sprites`, `music`.
 
 ## Bizonyíték (2026-12-15)
 
-- `node fejlesztes/v9/teszt-amiga.js`: 9 váz × 6 paraméterezés,
+- `node fejlesztes/v9/teszt-amiga.js`: 21 váz × 6 paraméterezés,
   ADF méret/DOS jel/checksum/gyökérmutató, compileReply utak,
-  assembler regressziók — 68 ellenőrzés zöld.
-- fs-uae 3.1.66, A500, Kickstart 1.3: mind a 9 váz cím- és
-  játékképernyője lefotózva (`screenshots/amiga/contact-*.png`).
-- Billentyűzet xdotool-lal: SPACE-indítás, labirintus QAOP mozgás
-  pontgyűjtéssel (SCORE 10), számológép gépelés 12+34=46.
-- Külső modell: OpenRouter free modell 2. körben érvényes sablont
-  adott, az ADF fs-uae-ben fut (`proba-amiga-2026-12-15/`).
-  Pollinations egyenleg üres volt, őszintén rögzítve.
+  assembler regressziók, motor-elemek (4 bitplane, copper scroll,
+  blitter, Paula zene, sprite) — 152 ellenőrzés zöld.
+- Regresszió: modellválasztó 71, C64 21 váz, C16 21 váz, TVC
+  21 váz, Spectrum MC 21 váz, ZX81 MC — mind zöld.
+- Szimulátor (`fejlesztes/v9/ami-sim.py`, saját 68000 + chipset
+  szimulátor: copper/bitplane/sprite/blitter/Paula-regiszterek,
+  CIA billentyűzet, joystick): mind a 21 váz cím- és
+  játékképernyője billentyű-scripttel
+  (`screenshots/amiga-v927/contact-*.png`), mozgás/pontgyűjtés,
+  BOB repülő, zene periodus-írások mind a 4 Paula-csatornán.
+  A v9.4.26-os 9 váz fs-uae A500 + Kickstart 1.3 bizonyítása
+  (`screenshots/amiga/`) továbbra is érvényes a bootblockra.
+- Külső modell: OpenRouter free modell 2. körben érvényes
+  dungeon sablont adott (SOTET VAR, monsters 6, levels 5, zene,
+  sprite, betöltő, beállítás), az ADF szimulátorban fut
+  (`proba-amiga-v927/`, `screenshots/amiga-v927/ai-sotet-var.png`).
+  Az első kör válasza kódblokk nélküli volt, a javítási kör
+  hibajelzése után javított — ez a generálási kör bizonyítéka.
 
 ## Őszinte korlátok
 
-- Csak 9/21 műfaj; hiányzik többek között fps, thirdperson,
-  openttd, settlers, kaland, donkey, dungeon, rpg, vonatos,
-  repulos, naptar, szovegszerkeszto. Következő lépcső ezek portolása.
 - A vázak paraméterezett motorok, nem szabad kódgenerálás és nem
   megértés; az asm út létezik, de modell által írt szabad asm
   emulátorban nem bizonyított.
-- Karaktergrafika 40×32 rács, ékezetek nem jelennek meg.
-- Valódi Amiga hardveren nem tesztelt; Paula hang füllel nem
-  ellenőrzött; valódi joystickkal nem próbált (a dekódolás a SAE
-  forrásból levezetett, billentyűzet bizonyított).
+- Karaktergrafika 40×32 rács, ékezetek nem jelennek meg; az FPS
+  és thirdperson grafikája blitter-téglalapokból áll, nem
+  textúrázott 3D. A célkereszt/kurzor a motor űrhajó-sprite-ja.
+- A finom scroll az egész játékteret tolja (nincs külön
+  réteg-scroll/dual playfield); a repulos/thirdperson jelenet
+  újrarajzolása valós gépen 50 fps-re nincs mérve.
+- Valódi Amiga hardveren a v9.4.27 nem tesztelt; Paula hang
+  füllel nem ellenőrzött; valódi joystickkal nem próbált (a
+  dekódolás a SAE forrásból levezetett, billentyűzet bizonyított).
 - A RETROHUB beépített SAE magjában böngészős futtatás nem
   bizonyított (headless Chrome WebGL korlát); a panel DF0-kódja
   megvan, élő próba Sanyi gépén hátravan.
+- OpenTTD vonatai csak vízszintesen követik a sínt; settlersben
+  az út-kapcsoltság építéskor dől el; naptár jelölései egy évre
+  élnek; szerkesztőben nincs mentés.

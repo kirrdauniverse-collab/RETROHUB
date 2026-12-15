@@ -226,7 +226,7 @@
     if (mid === 'c16' && window.RHC16) fr.append(window.RHC16.panel(el, row, btn, help, log));
     /* v9.4.22: C64 AI-generálási kör (RHC64), 21 gépi kódú játékváz, VIC-II sprite + SID + joystick, .prg */
     if (mid === 'c64' && window.RHC64) fr.append(window.RHC64.panel(el, row, btn, help, log));
-    /* v9.4.26: Amiga AI-generálási kör (RHAMIGAGEN), 9 gépi kódú 68000 játékváz, copper + Paula + joystick, bootblock .adf */
+    /* v9.4.27: Amiga AI-generálási kör (RHAMIGAGEN), 21 gépi kódú 68000 játékváz, 4 bitplane/16 szín, copper gradiens+scroll, blitter BOB, sprite, 4 csatornás Paula zene, joystick, bootblock .adf */
     if (mid === 'amiga' && window.RHAMIGAGEN) fr.append(window.RHAMIGAGEN.panel(el, row, btn, help, log));
     return fr;
   }
