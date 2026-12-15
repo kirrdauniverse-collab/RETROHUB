@@ -141,5 +141,14 @@ function eq(a, b, msg) { assert.strictEqual(a, b, msg); n++; }
   eq(saved.cfg.mistral.key, 'alkulcs2', 'kulcs tartósan mentve (localStorage)');
   eq(AI.cfgOf('mistral').key, 'alkulcs2', 'kulcs visszaolvasva');
 
+  /* --- modellkereső szűrés --- */
+  const det = [{ id: 'openai/gpt-4o-mini', cats: ['szoveg', 'latas'] },
+               { id: 'qwen/qwen2.5-coder', cats: ['szoveg', 'kod'] },
+               { id: 'flux', cats: ['kep'] }];
+  eq(AI.filterModels(det, 'QWEN', '').length, 1, 'kereső névrészlet, kisbetű-érzéketlen');
+  eq(AI.filterModels(det, '', 'kod').length, 1, 'kereső kategória');
+  eq(AI.filterModels(det, 'gpt', 'kep').length, 0, 'kereső kombinált szűrő');
+  eq(AI.filterModels(det, '', '').length, 3, 'kereső üres szűrő = minden');
+
   console.log('MODELLVALASZTO TESZT OK — ' + n + ' ellenőrzés');
 })().catch(e => { console.error('TESZT HIBA:', e.message); process.exit(1); });

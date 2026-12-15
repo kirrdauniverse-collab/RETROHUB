@@ -153,6 +153,14 @@
   RHAI.CAT_LABEL = { szoveg: 'Szöveg', kod: 'Kód', kep: 'Kép', latas: 'Látás',
                      hang: 'Hang', beagyazas: 'Beágyazás', egyeb: 'Egyéb' };
 
+  /* modellkereső: névrészlet + kategória szerinti szűrés (v9.4.23+) */
+  RHAI.filterModels = function (detailed, query, cat) {
+    const q = String(query || '').trim().toLowerCase();
+    return (detailed || []).filter(d =>
+      (!cat || d.cats.indexOf(cat) >= 0) &&
+      (!q || d.id.toLowerCase().indexOf(q) >= 0));
+  };
+
   /* ---------- végpontválasztás (tesztelhető, tiszta függvény) ---------- */
   RHAI.endpointFor = function (c, purpose) {
     const base = String(c.base || '').replace(/\/$/, '');

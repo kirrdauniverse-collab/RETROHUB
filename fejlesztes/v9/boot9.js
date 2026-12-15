@@ -208,6 +208,8 @@
     const catSel = document.createElement('select');
     [['', 'Minden kategória'], ['szoveg', 'Szöveg'], ['kod', 'Kód'], ['kep', 'Kép'], ['latas', 'Látás']]
       .forEach(([v, t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; catSel.append(o); });
+    const searchIn = document.createElement('input'); searchIn.type = 'text';
+    searchIn.placeholder = '🔎 modellkereső (névrészlet)'; searchIn.style.flex = '1';
     const modelSel = document.createElement('select'); modelSel.style.flex = '1'; modelSel.size = 6;
     const modelIn = document.createElement('input'); modelIn.type = 'text'; modelIn.value = c.model || '';
     modelIn.placeholder = 'modellnév (kézzel is beírható)'; modelIn.style.flex = '1';
@@ -218,7 +220,7 @@
 
     function fillModels() {
       const cat = catSel.value;
-      const list = detailed.filter(d => !cat || d.cats.indexOf(cat) >= 0);
+      const list = AI.filterModels(detailed, searchIn.value, cat);
       modelSel.innerHTML = '';
       list.forEach(d => {
         const o = document.createElement('option'); o.value = d.id;
@@ -229,6 +231,9 @@
       return list.length;
     }
     fillModels();
+    searchIn.addEventListener('input', () => {
+      info.textContent = 'Találat: ' + fillModels() + ' modell';
+    });
     catSel.addEventListener('change', () => {
       info.textContent = 'Szűrt modellek: ' + fillModels() + ' db' +
         (catSel.value ? ' (' + AI.CAT_LABEL[catSel.value] + ')' : '');
@@ -299,7 +304,7 @@
     const r1 = document.createElement('div'); r1.className = 'row'; r1.append(provSel);
     const r2 = document.createElement('div'); r2.className = 'row'; r2.append(urlIn);
     const r3 = document.createElement('div'); r3.className = 'row'; r3.append(keyIn, keyEye);
-    const r4 = document.createElement('div'); r4.className = 'row'; r4.append(catSel, modBtn);
+    const r4 = document.createElement('div'); r4.className = 'row'; r4.append(catSel, searchIn, modBtn);
     const r4b = document.createElement('div'); r4b.className = 'row'; r4b.append(modelSel);
     const r4c = document.createElement('div'); r4c.className = 'row'; r4c.append(modelIn);
     const r5 = document.createElement('div'); r5.className = 'row';
