@@ -32,6 +32,10 @@ for (const k of names) {
       '4109', k + ' SYS4109 stub');
     assert.ok(r.mcSize > 1000, k + ' gépi kód méret');
     assert.ok(0x100D + r.mcSize <= 0x4000, k + ' C16 16K RAM-ba fér');
+    /* kód nem érhet bele a RAM-karakterkészletbe ($3800) */
+    assert.ok(0x100D + r.mcSize < 0x3800, k + ' kód a charset terület alatt marad');
+    for (const frag of ['charset_init:', 'glyph_160:', 'title_anim:', 'beep_ctrl', 'sta $fd30'])
+      assert.ok(r.asm.includes(frag), k + ' hardverkihasználás: ' + frag);
     assert.strictEqual(r.size, r.prg.length, k + ' PRG méret');
     totalMc += r.mcSize;
   }
@@ -52,5 +56,6 @@ r = c16.compileReply('```asm\nstart sei\n lda #$32\n sta $ff19\nloop jmp loop\n`
 assert.strictEqual(r.kind, 'asm');
 assert.ok(c16.SYS.includes('COMMODORE 16 / PLUS/4 KNOWLEDGE'));
 assert.ok(c16.SYS.includes('$FD30') && c16.SYS.includes('SYS4109'));
+assert.ok(c16.SYS.includes('RAM $3800') && c16.SYS.includes('Joystick port 2'));
 console.log('Összesen', names.length, 'váz, átlag gépi kód',
   Math.round(totalMc / (names.length * 5)), 'bájt. MINDEN TESZT OK');

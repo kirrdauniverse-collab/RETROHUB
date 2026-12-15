@@ -32,6 +32,10 @@ for (const k of names) {
       '2061', k + ' SYS2061 stub');
     assert.ok(r.mcSize > 1000, k + ' gépi kód méret');
     assert.ok(0x080D + r.mcSize <= 0xA000, k + ' C64 RAM-ba fér ($A000 alatt)');
+    /* kód nem érhet bele a sprite-adatba ($3000) és a RAM-karakterkészletbe ($3800) */
+    assert.ok(0x080D + r.mcSize < 0x3000, k + ' kód a sprite/charset terület alatt marad');
+    for (const frag of ['charset_init:', 'glyph_160:', 'irq_handler:', 'title_anim:', 'beep_wave'])
+      assert.ok(r.asm.includes(frag), k + ' hardverkihasználás: ' + frag);
     assert.strictEqual(r.size, r.prg.length, k + ' PRG méret');
     totalMc += r.mcSize;
   }
@@ -52,5 +56,6 @@ r = c64.compileReply('```asm\nstart sei\n lda #$32\n sta $d020\nloop jmp loop\n`
 assert.strictEqual(r.kind, 'asm');
 assert.ok(c64.SYS.includes('COMMODORE 64 KNOWLEDGE'));
 assert.ok(c64.SYS.includes('$DC00') && c64.SYS.includes('SYS2061') && c64.SYS.includes('$D400') && c64.SYS.includes('sprite'));
+assert.ok(c64.SYS.includes('RAM charset') && c64.SYS.includes('Raster IRQ') && c64.SYS.includes('port 1'));
 console.log('Összesen', names.length, 'váz, átlag gépi kód',
   Math.round(totalMc / (names.length * 5)), 'bájt. MINDEN TESZT OK');

@@ -3,6 +3,8 @@
    Felfelé portolás ZX81/Spectrum/TVC/C16 után (Sanyi szabálya):
    ugyanazok a műfajok gépi kódú vázként, a C64 erősségeivel:
    - VIC-II: 40x25 szöveg, képernyő $0400, színmemória $D800,
+     egyedi csempegrafikák RAM-karakterkészletben ($3800, ROM-másolat
+     + UDG-felülírás), raszter-megszakításos keretosztás a HUD sávjánál,
      keret $D020, háttér $D021, 8 hardver sprite ($D000-$D02E,
      mutatók $07F8-tól, adat $3000-től) — cím-/végképernyőn
      két nagyított sprite (űrhajó + idegen) látszik
@@ -34,6 +36,44 @@
   var VICCOL = [0, 6, 2, 4, 5, 3, 7, 1];
   function vicCol(c) { return VICCOL[c & 7]; }
 
+  /* Egyedi csempegrafikák (UDG) a ROM karakterkészlet RAM-másolatában.
+     Csak szimbólumkódokat definiálunk újra (fal, pont, csillag, érme...),
+     a betűk/számok változatlanok, így minden váz azonnal gazdagabb lesz,
+     a szövegkiírás pedig nem sérül. */
+  var GLYPHS = {
+    160: [0xFF,0x88,0x88,0xFF,0x22,0x22,0xFF,0x00], /* téglafal */
+    46:  [0x00,0x00,0x00,0x18,0x18,0x00,0x00,0x00], /* pont */
+    42:  [0x10,0x54,0x38,0xFE,0x38,0x54,0x10,0x00], /* csillag */
+    36:  [0x3C,0x42,0x5A,0x5A,0x42,0x42,0x3C,0x00], /* érme */
+    43:  [0x18,0x18,0x7E,0x7E,0x18,0x18,0x00,0x00], /* kereszt/pickup */
+    61:  [0x00,0xFF,0x24,0x24,0xFF,0x00,0x00,0x00], /* sín */
+    93:  [0x66,0x66,0xFF,0x66,0x66,0xFF,0x66,0x66], /* létra */
+    100: [0xFF,0x00,0x24,0x00,0x48,0x00,0x00,0x00], /* talaj */
+    30:  [0x18,0x3C,0x7E,0xFF,0x18,0x18,0x18,0x00], /* fa/nyíl */
+    102: [0xAA,0x55,0xAA,0x55,0xAA,0x55,0xAA,0x55], /* árnyékolás */
+    35:  [0x66,0x66,0xFF,0x66,0x66,0xFF,0x66,0x00], /* kerítés */
+    64:  [0x3C,0x42,0xA5,0x81,0xA5,0x99,0x42,0x3C]  /* idegen arc */
+  };
+  function glyphPatchAsm(base) {
+    var out = [];
+    Object.keys(GLYPHS).forEach(function (code) {
+      var dest = base + (+code) * 8;
+      out.push('        ldx #7',
+        'glyph_' + code + ':',
+        '        lda glyph_d' + code + ',x',
+        '        sta $' + dest.toString(16) + ',x',
+        '        dex', '        bpl glyph_' + code);
+    });
+    return out;
+  }
+  function glyphDataAsm() {
+    var out = [];
+    Object.keys(GLYPHS).forEach(function (code) {
+      out.push('glyph_d' + code + ': db ' + GLYPHS[code].join(','));
+    });
+    return out;
+  }
+
   function params(p, defTitle) {
     p = p || {};
     return {
@@ -45,6 +85,7 @@
       border: col(p.border, 1), paper: col(p.paper, 0),
       ink: col(p.ink, 7), accent: col(p.accent, 6),
       wall: col(p.wall, 4), sky: col(p.sky, 1), ground: col(p.ground, 4),
+      autostart: !!p.autostart, /* teszt/bemutató: címképernyő átugrása */
       raw: p
     };
   }
@@ -412,6 +453,14 @@
   };
   /* joystick port 2 ($DC00 bitek, aktív alacsony) = Q/A/O/P/SPACE */
   var JOY = { Q:0x01, A:0x02, O:0x04, P:0x08, SPACE:0x10 };
+  /* joystick port 1 ($DC01 bitek) a 2. játékosnak: 8/5/4/6/0 */
+  var JOY1 = { '8':0x01, '5':0x02, '4':0x04, '6':0x08, '0':0x10 };
+  function ifKeyP2(key, label) {
+    var joy = JOY1[key] ?
+      ['        lda #$ff', '        sta $dc00', '        lda $dc01',
+       '        and #$' + JOY1[key].toString(16), '        beq ' + label] : [];
+    return joy.concat([ifKey(key, label)]).join('\n');
+  }
   var uid = 0;
   function ifKey(key, label) {
     var k = KEYS[key];
@@ -462,6 +511,8 @@
       '        lda #$ff', '        sta $dc02',
       '        lda #$00', '        sta $dc03', '        sta $d015',
       '        jsr sid_init',
+      '        jsr charset_init',
+      '        jsr irq_init',
       '        lda #$a5', '        sta seed',
       '        lda #' + P.lives, '        sta lives',
       '        lda #' + paceV, '        sta pace_v',
@@ -499,8 +550,10 @@
       '        lda #>s_rh', '        sta ptr+1',
       '        jsr print_center',
       '        jsr draw_big_sprite',
-      'title_wait:',
-      '        jsr wait_frame',
+      'title_wait:');
+    if (P.autostart) L('        jmp title_go');
+    L('        jsr wait_frame',
+      '        jsr title_anim',
       ifKey('ESC', 'exit_basic'),
       ifKey('SPACE', 'title_go'),
       '        jmp title_wait',
@@ -549,6 +602,10 @@
       ifKey('SPACE', 'title_screen'),
       '        jmp end_wait',
       'exit_basic:',
+      '        sei',
+      '        lda #0', '        sta $d01a',
+      '        lda #$15', '        sta $d018',
+      '        lda #$37', '        sta $01',
       '        jsr sprite_hide',
       '        jsr sid_off',
       '        lda #$ff', '        sta $dc00',
@@ -570,18 +627,22 @@
       '        lda #$' + vicCol(P.ink).toString(16), '        sta tcol',
       '        jsr cls');
     if (G.background) {
-      var bgChar = { stars: 46, checker: 102, grid: 43, dots: 46 }[G.background];
-      var step = G.background === 'checker' ? 2 : 3;
+      var bgChar = { stars: 42, checker: 102, grid: 43, dots: 46 }[G.background];
+      var step = G.background === 'checker' ? 2 : (G.background === 'grid' ? 4 : 8);
       L('        ldy #0',
         'bg_row:',
         '        sty ty', '        ldx #0',
         'bg_col:',
         '        stx tx',
-        '        txa', '        clc', '        adc ty',
-        '        and #' + (step === 2 ? 1 : 3),
+        '        txa',
+        (G.background === 'stars' || G.background === 'dots') ?
+          '        eor ty' : '        clc',
+        (G.background === 'stars' || G.background === 'dots') ?
+          '        nop' : '        adc ty',
+        '        and #' + (step - 1),
         '        bne bg_skip',
         '        lda #' + bgChar, '        sta tchar',
-        '        lda #$' + vicCol(P.wall).toString(16), '        sta tcol',
+        '        lda #$' + vicCol(G.background === 'stars' || G.background === 'dots' ? P.sky : P.wall).toString(16), '        sta tcol',
         '        jsr put_char',
         '        ldx tx', '        ldy ty',
         'bg_skip:',
@@ -742,20 +803,30 @@
       '        lda sound_on', '        beq beep_done',
       '        lda tmp2', '        sta $d401',
       '        lda #0', '        sta $d400',
-      '        lda #$21', '        sta $d404',
+      /* 2. hang: oktávval mélyebb kíséret (háromszög) */
+      '        lda tmp2', '        lsr a', '        sta $d408',
+      '        lda #0', '        sta $d407',
+      '        lda beep_wave', '        sta $d404',
+      '        lda #$11', '        sta $d40b',
       'beep_wait:',
       '        jsr delay', '        dex', '        bne beep_wait',
-      '        lda #$20', '        sta $d404',
+      '        lda beep_wave', '        and #$fe', '        sta $d404',
+      '        lda #$10', '        sta $d40b',
       'beep_done:',
       '        rts',
       'beep_hit:',
+      '        lda #$11', '        sta beep_wave',
       '        lda #$c0', '        ldx #6', '        jmp beep',
       'beep_bad:',
+      '        lda #$81', '        sta beep_wave',
       '        lda #$40', '        ldx #10', '        jmp beep',
       'beep_win:',
+      '        lda #$41', '        sta beep_wave',
       '        lda #$80', '        ldx #8', '        jsr beep',
       '        lda #$a0', '        ldx #8', '        jsr beep',
-      '        lda #$c8', '        ldx #12', '        jmp beep',
+      '        lda #$c8', '        ldx #12', '        jsr beep',
+      '        lda #$21', '        sta beep_wave', '        rts',
+      'beep_wave: db $21',
       /* nagy sprite a címképernyőn (sprites opció) */
       'draw_big_sprite:');
     if (G.sprites) {
@@ -941,13 +1012,94 @@
     L('sid_init:',
       '        ldx #24', '        lda #0',
       'sid_clr:', '        sta $d400,x', '        dex', '        bpl sid_clr',
-      '        lda #$0f', '        sta $d418',
-      '        lda #$00', '        sta $d405',
-      '        lda #$f0', '        sta $d406',
+      /* szűrő: aluláteresztő, rezonancia, 1. hang szűrve; hangerő max */
+      '        lda #$00', '        sta $d415',
+      '        lda #$60', '        sta $d416',
+      '        lda #$f1', '        sta $d417',
+      '        lda #$1f', '        sta $d418',
+      /* ADSR mindhárom hangra */
+      '        lda #$08', '        sta $d405', '        sta $d40c',
+      '        sta $d413',
+      '        lda #$f8', '        sta $d406', '        sta $d40d',
+      '        sta $d414',
       '        rts',
       'sid_off:',
-      '        lda #0', '        sta $d404', '        sta $d418',
+      '        lda #0', '        sta $d404', '        sta $d40b',
+      '        sta $d412', '        sta $d418',
       '        rts',
+      /* egyedi karakterkészlet: ROM-másolat $3800-ra + UDG csempék.
+         $01=$33: karakter-ROM olvasható $D000-tól; utána $37, majd az
+         irq_init $35-re áll (RAM vektorok + IO). $D018=$1E: képernyő
+         $0400, karakterkészlet $3800. */
+      'charset_init:',
+      '        lda #$33', '        sta $01',
+      '        ldx #0',
+      'cs_copy:',
+      '        lda $d000,x', '        sta $3800,x',
+      '        lda $d100,x', '        sta $3900,x',
+      '        lda $d200,x', '        sta $3a00,x',
+      '        lda $d300,x', '        sta $3b00,x',
+      '        lda $d400,x', '        sta $3c00,x',
+      '        lda $d500,x', '        sta $3d00,x',
+      '        lda $d600,x', '        sta $3e00,x',
+      '        lda $d700,x', '        sta $3f00,x',
+      '        inx', '        bne cs_copy',
+      '        lda #$37', '        sta $01');
+    glyphPatchAsm(0x3800).forEach(function (ln) { L(ln); });
+    L('        lda #$1e', '        sta $d018',
+      '        rts');
+    glyphDataAsm().forEach(function (ln) { L(ln); });
+    L(/* raszter-megszakítás: keretszín-osztás a HUD sávjánál.
+         IRQ 40. sornál: keret = accent (HUD), 66. sornál: keret = border.
+         A játékkódot nem zavarja, csak keretszínt vált. */
+      'irq_init:',
+      '        lda #$7f', '        sta $dc0d', '        sta $dd0d',
+      '        lda $dc0d', '        lda $dd0d',
+      '        lda #<irq_handler', '        sta $fffe',
+      '        lda #>irq_handler', '        sta $ffff',
+      '        lda #$35', '        sta $01',
+      '        lda #0', '        sta irq_phase',
+      '        lda #40', '        sta $d012',
+      '        lda #$1b', '        sta $d011',
+      '        lda #1', '        sta $d01a',
+      '        cli',
+      '        rts',
+      'irq_handler:',
+      '        pha', '        txa', '        pha', '        tya', '        pha',
+      '        lda $d019', '        sta $d019',
+      '        lda irq_phase', '        eor #1', '        sta irq_phase',
+      '        beq irq_normal',
+      '        lda #$' + vicCol(P.accent).toString(16), '        sta $d020',
+      '        lda #66', '        sta $d012',
+      '        jmp irq_out',
+      'irq_normal:',
+      '        lda #$' + vicCol(P.border).toString(16), '        sta $d020',
+      '        lda #40', '        sta $d012',
+      'irq_out:',
+      '        pla', '        tay', '        pla', '        tax', '        pla',
+      '        rti',
+      'irq_phase: db 0',
+      /* címképernyő-animáció: a két hardver sprite egymással szemben
+         úszik, a keret színe lassan ciklusozik (raszter-érzet) */
+      'title_anim:',
+      '        inc spr_t',
+      '        lda spr_t', '        and #1', '        bne ta_done',
+      '        lda spr_t', '        and #$7f',
+      '        cmp #$40', '        bcc ta_fwd',
+      '        eor #$7f',
+      'ta_fwd:',
+      '        clc', '        adc #40', '        sta $d000',
+      '        lda #0', '        sta $d010',
+      '        lda spr_t', '        and #$7f',
+      '        cmp #$40', '        bcc ta_fwd2',
+      '        eor #$7f',
+      'ta_fwd2:',
+      '        sta tmp',
+      '        lda #220', '        sec', '        sbc tmp',
+      '        sta $d002',
+      'ta_done:',
+      '        rts',
+      'spr_t: db 0',
       /* két nagyított sprite a cím-/végképernyőn: hajó + idegen.
          Adat $3000/$3040 (blokkok $C0/$C1), mutatók $07F8/$07F9.
          A cls felülírja a mutatókat, ezért minden show újraírja. */
@@ -1093,7 +1245,7 @@
       '        lda px', '        clc', '        adc #4', '        sta tx',
       '        lda py', '        clc', '        adc #3', '        sta ty',
       '        lda #32', '        sta tchar',
-      '        lda #$71', '        sta tcol',
+      '        lda #$01', '        sta tcol',
       '        jsr put_char',
       '        lda nx', '        sta px',
       '        lda ny', '        sta py',
@@ -1137,7 +1289,7 @@
       '        lda ' + p + 'x', '        clc', '        adc #4', '        sta tx',
       '        lda ' + p + 'y', '        clc', '        adc #3', '        sta ty',
       '        lda ' + p + '_under', '        sta tchar',
-      '        lda #$71', '        sta tcol',
+      '        lda #$01', '        sta tcol',
       '        jsr put_char',
       '        lda nx', '        sta ' + p + 'x',
       '        lda ny', '        sta ' + p + 'y',
@@ -1159,7 +1311,7 @@
       '        lda ' + p + 'x', '        clc', '        adc #4', '        sta tx',
       '        lda ' + p + 'y', '        clc', '        adc #3', '        sta ty',
       '        lda ' + p + '_under', '        sta tchar',
-      '        lda #$71', '        sta tcol',
+      '        lda #$01', '        sta tcol',
       '        jsr put_char',
       '        lda nx', '        sta ' + p + 'x',
       '        lda ny', '        sta ' + p + 'y',
@@ -1472,7 +1624,7 @@
       '        lda px', '        clc', '        adc #4', '        sta tx',
       '        lda py', '        clc', '        adc #3', '        sta ty',
       '        lda under_p', '        sta tchar',
-      '        lda #$71', '        sta tcol',
+      '        lda #$01', '        sta tcol',
       '        jsr put_char',
       '        lda step_char', '        cmp #2', '        bne sok_under',
       '        lda #32', '        sta under_p', '        jmp sok_set',
@@ -1551,7 +1703,7 @@
       '        lda body_x,x', '        sta tx',
       '        lda body_y,x', '        sta ty',
       '        lda #32', '        sta tchar',
-      '        lda #$71', '        sta tcol',
+      '        lda #$01', '        sta tcol',
       '        jsr put_char',
       '        jmp sn_shift',
       'sn_grow:',
@@ -1591,7 +1743,7 @@
       '        lda px', '        sta body_x', '        sta tx',
       '        lda py', '        sta body_y', '        sta ty',
       '        lda #19', '        sta tchar',
-      '        lda #$35', '        sta tcol',
+      '        lda #$05', '        sta tcol',
       '        jsr put_char',
       '        jmp sn_loop',
       'place_food:',
@@ -1599,7 +1751,7 @@
       '        jsr rnd', '        and #15', '        clc', '        adc #4', '        sta ty',
       '        jsr get_char', '        cmp #32', '        bne place_food',
       '        lda #42', '        sta tchar',
-      '        lda #$32', '        sta tcol',
+      '        lda #$02', '        sta tcol',
       '        jmp put_char',
       'draw_border:',
       '        ldx #0',
@@ -1639,7 +1791,7 @@
       'br_cols:',
       '        stx tx',
       '        lda #160', '        sta tchar',
-      '        tya', '        clc', '        adc #$30', '        sta tcol',
+      '        tya', '        clc', '        adc #2', '        sta tcol',
       '        jsr put_char',
       '        ldx tx', '        inx', '        inx', '        cpx #38', '        bcc br_cols',
       '        ldy ty', '        iny', '        cpy #9', '        bne br_rows',
@@ -1667,7 +1819,7 @@
       'br_ball:',
       '        lda bx', '        sta tx', '        lda by', '        sta ty',
       '        lda #32', '        sta tchar',
-      '        lda #$71', '        sta tcol',
+      '        lda #$01', '        sta tcol',
       '        jsr put_char',
       '        lda bx', '        clc', '        adc dx', '        sta bx',
       '        lda by', '        clc', '        adc dy', '        sta by',
@@ -1703,7 +1855,7 @@
       '        jsr get_char',
       '        cmp #160', '        bne br_draw',
       '        lda #32', '        sta tchar',
-      '        lda #$71', '        sta tcol',
+      '        lda #$01', '        sta tcol',
       '        jsr put_char',
       '        inc score', '        dec bricks',
       '        jsr beep_hit', '        jsr draw_hud',
@@ -1720,7 +1872,7 @@
       'dp_clear:',
       '        stx tx', '        lda #23', '        sta ty',
       '        lda #32', '        sta tchar',
-      '        lda #$71', '        sta tcol',
+      '        lda #$01', '        sta tcol',
       '        jsr put_char',
       '        ldx tx', '        inx', '        cpx #40', '        bne dp_clear',
       '        ldx #0',
@@ -1782,7 +1934,7 @@
       lines.push('        lda #' + s[0], '        sta tx',
         '        lda #' + s[1], '        sta ty',
         '        lda #36', '        sta tchar',
-        '        lda #$37', '        sta tcol', '        jsr put_char');
+        '        lda #$07', '        sta tcol', '        jsr put_char');
     });
     lines.push(
       '        lda #36', '        sta tx', '        lda #3', '        sta ty',
@@ -1830,7 +1982,7 @@
       /* régi hely törlése */
       '        lda px', '        sta tx', '        lda py', '        sta ty',
       '        lda under_p', '        sta tchar',
-      '        lda #$71', '        sta tcol',
+      '        lda #$01', '        sta tcol',
       '        jsr put_char',
       '        lda px', '        clc', '        adc dx', '        sta px',
       '        lda px', '        cmp #1', '        bcc pf_clamp_l',
@@ -1891,7 +2043,7 @@
           '        lda e' + ei + 'x', '        sta tx',
           '        lda #' + ey, '        sta ty',
           '        lda #32', '        sta tchar',
-          '        lda #$71', '        sta tcol',
+          '        lda #$01', '        sta tcol',
           '        jsr put_char',
           '        lda e' + ei + 'x', '        clc', '        adc e' + ei + 'd',
           '        sta e' + ei + 'x',
@@ -1904,7 +2056,7 @@
           '        lda e' + ei + 'x', '        sta tx',
           '        lda #' + ey, '        sta ty',
           '        lda #13', '        sta tchar',
-          '        lda #$32', '        sta tcol',
+          '        lda #$02', '        sta tcol',
           '        jsr put_char',
           'pf_e' + ei + '_check:',
           '        lda px', '        cmp e' + ei + 'x', '        bne pf_e' + ei + '_done',
@@ -1968,7 +2120,7 @@
         body.push('        lda #' + ld[0], '        sta tx',
           '        lda #' + (ld[1] + k), '        sta ty',
           '        lda #8', '        sta tchar',
-          '        lda #$37', '        sta tcol', '        jsr put_char');
+          '        lda #$07', '        sta tcol', '        jsr put_char');
     });
     body.push(
       '        lda #6', '        sta tx', '        lda #5', '        sta ty',
@@ -1987,7 +2139,7 @@
       '        lda pace_v', '        lsr a', '        sta pace_cnt',
       '        lda px', '        sta tx', '        lda py', '        sta ty',
       '        lda under_p', '        sta tchar',
-      '        lda #$71', '        sta tcol',
+      '        lda #$01', '        sta tcol',
       '        jsr put_char',
       ifKey('O', 'dk_left'),
       ifKey('P', 'dk_right'),
@@ -2020,7 +2172,7 @@
       'dk_barrel:',
       '        lda bx', '        sta tx', '        lda by', '        sta ty',
       '        lda b_under', '        sta tchar',
-      '        lda #$71', '        sta tcol',
+      '        lda #$01', '        sta tcol',
       '        jsr put_char',
       '        lda bx', '        clc', '        adc bd', '        sta bx',
       '        lda bx', '        cmp #3', '        bcc dk_bfall',
@@ -2037,7 +2189,7 @@
       '        lda bx', '        sta tx', '        lda by', '        sta ty',
       '        jsr get_char', '        sta b_under',
       '        lda #15', '        sta tchar',
-      '        lda #$39', '        sta tcol',
+      '        lda #$09', '        sta tcol',
       '        jsr put_char',
       '        lda px', '        sta tx', '        lda py', '        sta ty',
       '        jsr get_char', '        sta under_p',
@@ -2119,8 +2271,8 @@
       'gal_p2:'
     ];
     if (twoP) L.push(
-      ifKey('4', 'gal_p2_left'),
-      ifKey('6', 'gal_p2_right'),
+      ifKeyP2('4', 'gal_p2_left'),
+      ifKeyP2('6', 'gal_p2_right'),
       '        jmp gal_bullet',
       'gal_p2_left:',
       '        lda p2x', '        cmp #2', '        bcc gal_bullet',
@@ -2134,14 +2286,14 @@
       '        lda bullet_x', '        sta tx',
       '        lda bullet_y', '        sta ty',
       '        lda #32', '        sta tchar',
-      '        lda #$71', '        sta tcol',
+      '        lda #$01', '        sta tcol',
       '        jsr put_char',
       '        dec bullet_y',
       '        lda bullet_y', '        cmp #2', '        bcc gal_bullet_off',
       '        lda bullet_x', '        sta tx',
       '        lda bullet_y', '        sta ty',
       '        jsr get_char',
-      '        cmp #24', '        beq gal_kill',
+      '        cmp #64', '        beq gal_kill',
       '        lda #93', '        sta tchar',
       '        lda #$07', '        sta tcol',
       '        jsr put_char',
@@ -2154,7 +2306,7 @@
       '        lda bullet_x', '        sta tx',
       '        lda bullet_y', '        sta ty',
       '        lda #32', '        sta tchar',
-      '        lda #$71', '        sta tcol',
+      '        lda #$01', '        sta tcol',
       '        jsr put_char',
       '        dec aliens_left',
       '        lda wave_no', '        bne gal_kill_bonus',
@@ -2186,7 +2338,7 @@
       '        lda abullet_x', '        sta tx',
       '        lda abullet_y', '        sta ty',
       '        lda #32', '        sta tchar',
-      '        lda #$71', '        sta tcol',
+      '        lda #$01', '        sta tcol',
       '        jsr put_char',
       '        inc abullet_y',
       '        lda abullet_y', '        cmp #23', '        bcs gal_ab_off',
@@ -2197,7 +2349,7 @@
       '        lda abullet_x', '        sta tx',
       '        lda abullet_y', '        sta ty',
       '        lda #46', '        sta tchar',
-      '        lda #$32', '        sta tcol',
+      '        lda #$02', '        sta tcol',
       '        jsr put_char',
       '        jmp gal_coin',
       'gal_ab_off:',
@@ -2217,7 +2369,7 @@
       '        lda coin_x', '        sta tx',
       '        lda coin_y', '        sta ty',
       '        lda #32', '        sta tchar',
-      '        lda #$71', '        sta tcol',
+      '        lda #$01', '        sta tcol',
       '        jsr put_char',
       '        inc coin_y',
       '        lda coin_y', '        cmp #23', '        bcs gal_coin_off',
@@ -2231,7 +2383,7 @@
       '        lda coin_x', '        sta tx',
       '        lda coin_y', '        sta ty',
       '        lda #36', '        sta tchar',
-      '        lda #$37', '        sta tcol',
+      '        lda #$07', '        sta tcol',
       '        jsr put_char',
       '        jmp gal_fleet',
       'gal_coin_off:',
@@ -2331,8 +2483,8 @@
       '        lda cnt2', '        asl a', '        clc', '        adc fleet_y',
       '        sta ty',
       '        jsr get_char', '        cmp #32', '        bne df_skip',
-      '        lda #24', '        sta tchar',
-      '        lda cnt2', '        clc', '        adc #$32', '        sta tcol',
+      '        lda #64', '        sta tchar',
+      '        lda cnt2', '        clc', '        adc #2', '        sta tcol',
       '        jsr put_char',
       'df_skip:',
       '        ldx cnt', '        inx', '        cpx #' + colsN, '        bne df_col',
@@ -2348,9 +2500,9 @@
       '        clc', '        adc fleet_x', '        sta tx',
       '        lda cnt2', '        asl a', '        clc', '        adc fleet_y',
       '        sta ty',
-      '        jsr get_char', '        cmp #24', '        bne ef_skip',
+      '        jsr get_char', '        cmp #64', '        bne ef_skip',
       '        lda #32', '        sta tchar',
-      '        lda #$71', '        sta tcol',
+      '        lda #$01', '        sta tcol',
       '        jsr put_char',
       'ef_skip:',
       '        ldx cnt', '        inx', '        cpx #' + colsN, '        bne ef_col',
@@ -2362,7 +2514,7 @@
       '        stx tx', '        lda #22', '        sta ty',
       '        jsr get_char', '        cmp #1', '        bne ds_skip',
       '        lda #32', '        sta tchar',
-      '        lda #$71', '        sta tcol',
+      '        lda #$01', '        sta tcol',
       '        jsr put_char',
       'ds_skip:',
       '        ldx tx', '        inx', '        cpx #40', '        bne ds_clear',
@@ -2370,19 +2522,19 @@
         '        lda px', '        sec', '        sbc #1', '        sta tx',
         '        lda #22', '        sta ty',
         '        lda #60', '        sta tchar',
-        '        lda #$33', '        sta tcol', '        jsr put_char',
+        '        lda #$03', '        sta tcol', '        jsr put_char',
         '        lda px', '        clc', '        adc #1', '        sta tx',
         '        lda #62', '        sta tchar', '        jsr put_char'
       ].join('\n') : '        nop',
       '        lda px', '        sta tx', '        lda #22', '        sta ty',
       '        lda #1', '        sta tchar',
-      '        lda #$33', '        sta tcol',
+      '        lda #$03', '        sta tcol',
       '        jmp put_char');
     if (twoP) L.push(
       'draw_ship2:',
       '        lda p2x', '        sta tx', '        lda #22', '        sta ty',
       '        lda #2', '        sta tchar',
-      '        lda #$35', '        sta tcol',
+      '        lda #$05', '        sta tcol',
       '        jmp put_char');
     L.push(
       GRID_VARS,
@@ -2442,10 +2594,10 @@
       'auto_p2:'
     ];
     if (split) L.push(
-      ifKey('8', 'auto_p2_gas'),
-      ifKey('5', 'auto_p2_brake'),
-      ifKey('4', 'auto_p2_left'),
-      ifKey('6', 'auto_p2_right'),
+      ifKeyP2('8', 'auto_p2_gas'),
+      ifKeyP2('5', 'auto_p2_brake'),
+      ifKeyP2('4', 'auto_p2_left'),
+      ifKeyP2('6', 'auto_p2_right'),
       '        jmp auto_move',
       'auto_p2_gas:',
       '        lda speed2', '        cmp #9', '        bcs auto_move',
@@ -2503,7 +2655,7 @@
       'dr_col:',
       '        stx cnt',
       '        lda #32', '        sta tchar',
-      '        lda #$71', '        sta tcol',
+      '        lda #$01', '        sta tcol',
       '        txa', '        sec', '        sbc tmp', '        sta tmp2',
       '        cmp #8', '        beq dr_edge',
       '        cmp #31', '        beq dr_edge',
@@ -2535,12 +2687,12 @@
         '        lda p2x', '        clc', '        adc #20', '        sta tx',
         '        lda #22', '        sta ty',
         '        lda #2', '        sta tchar',
-        '        lda #$35', '        sta tcol',
+        '        lda #$05', '        sta tcol',
         '        jsr put_char'
       ].join('\n') : '        nop',
       '        lda px', '        sta tx', '        lda #22', '        sta ty',
       '        lda #1', '        sta tchar',
-      '        lda #$32', '        sta tcol',
+      '        lda #$02', '        sta tcol',
       '        jmp put_char',
       'curve_tab: db 0,0,1,1,2,2,2,1,1,0,0,255,255,254,254,255',
       GRID_VARS,
@@ -2583,8 +2735,8 @@
       'train_p2:'
     ];
     if (split) L.push(
-      ifKey('8', 'train_p2_gas'),
-      ifKey('5', 'train_p2_brake'),
+      ifKeyP2('8', 'train_p2_gas'),
+      ifKeyP2('5', 'train_p2_brake'),
       '        jmp train_move',
       'train_p2_gas:',
       '        lda speed2', '        cmp #9', '        bcs train_move',
@@ -2667,23 +2819,23 @@
       '        stx tx', '        lda #13', '        sta ty',
       '        jsr get_char', '        cmp #20', '        bne dtr_skip',
       '        lda #32', '        sta tchar',
-      '        lda #$71', '        sta tcol',
+      '        lda #$01', '        sta tcol',
       '        jsr put_char',
       'dtr_skip:',
       '        ldx tx', '        inx', '        cpx #40', '        bne dtr_clear',
       '        lda px', '        sta tx', '        lda #13', '        sta ty',
       '        lda #20', '        sta tchar',
-      '        lda #$32', '        sta tcol',
+      '        lda #$02', '        sta tcol',
       '        jsr put_char',
       '        lda px', '        sec', '        sbc #1', '        sta tx',
       '        lda #13', '        sta ty',
       '        lda #20', '        sta tchar',
-      '        lda #$33', '        sta tcol',
+      '        lda #$03', '        sta tcol',
       '        jsr put_char',
       split ? [
         '        lda p2x', '        sta tx', '        lda #18', '        sta ty',
         '        lda #20', '        sta tchar',
-        '        lda #$35', '        sta tcol',
+        '        lda #$05', '        sta tcol',
         '        jsr put_char'
       ].join('\n') : '        nop',
       '        lda #8', '        sta ty', '        lda #10', '        sta tx',
@@ -2744,10 +2896,10 @@
       'fly_p2:'
     ];
     if (split) L.push(
-      ifKey('8', 'fly_p2_up'),
-      ifKey('5', 'fly_p2_down'),
-      ifKey('6', 'fly_p2_fast'),
-      ifKey('4', 'fly_p2_slow'),
+      ifKeyP2('8', 'fly_p2_up'),
+      ifKeyP2('5', 'fly_p2_down'),
+      ifKeyP2('6', 'fly_p2_fast'),
+      ifKeyP2('4', 'fly_p2_slow'),
       '        jmp fly_move',
       'fly_p2_up:',
       '        lda alt2', '        cmp #20', '        bcs fly_move',
@@ -2817,7 +2969,7 @@
       '        stx cnt', '        stx tx',
       '        lda cnt2', '        sta ty',
       '        lda #32', '        sta tchar',
-      '        lda #$71', '        sta tcol',
+      '        lda #$01', '        sta tcol',
       '        lda cnt2', '        cmp #21', '        bcc dsk_put',
       '        lda #160', '        sta tchar',
       '        lda #$' + vicCol(P.ground).toString(16), '        sta tcol',
@@ -2838,13 +2990,13 @@
       '        lda #12', '        sta tx',
       '        lda #20', '        sec', '        sbc alt', '        sta ty',
       '        lda #1', '        sta tchar',
-      '        lda #$32', '        sta tcol',
+      '        lda #$02', '        sta tcol',
       '        jsr put_char',
       split ? [
         '        lda #28', '        sta tx',
         '        lda #20', '        sec', '        sbc alt2', '        sta ty',
         '        lda #2', '        sta tchar',
-        '        lda #$35', '        sta tcol',
+        '        lda #$05', '        sta tcol',
         '        jsr put_char'
       ].join('\n') : '        nop',
       '        lda #2', '        sta ty', '        lda #2', '        sta tx',
@@ -2919,7 +3071,7 @@
       '        stx cnt', '        stx tx',
       '        lda cnt2', '        sta ty',
       '        lda #32', '        sta tchar',
-      '        lda #$71', '        sta tcol',
+      '        lda #$01', '        sta tcol',
       '        txa', '        sec', '        sbc #20', '        sta tmp3',
       '        bpl dp_abs',
       '        lda #20', '        sec', '        sbc cnt', '        sta tmp3',
@@ -2929,7 +3081,7 @@
       '        lda cnt', '        clc', '        adc scroll', '        and #7',
       '        bne dp_put',
       '        lda #20', '        sta tchar',
-      '        lda #$35', '        sta tcol',
+      '        lda #$05', '        sta tcol',
       '        jmp dp_put',
       'dp_edge:',
       '        lda #160', '        sta tchar',
@@ -2947,7 +3099,7 @@
       '        ldy cnt2', '        iny', '        cpy #24', '        bne dp_row',
       '        lda px', '        sta tx', '        lda #22', '        sta ty',
       '        lda #1', '        sta tchar',
-      '        lda #$32', '        sta tcol',
+      '        lda #$02', '        sta tcol',
       '        jsr put_char',
       '        lda px', '        sta tx', '        lda #21', '        sta ty',
       '        lda #8', '        sta tchar',
@@ -3060,11 +3212,11 @@
       '        jsr fps_fire',
       'fps_p2:');
     if (split) L.push(
-      ifKey('4', 'fps_p2_tl'),
-      ifKey('6', 'fps_p2_tr'),
-      ifKey('8', 'fps_p2_fwd'),
-      ifKey('5', 'fps_p2_back'),
-      ifKey('0', 'fps_p2_shoot'),
+      ifKeyP2('4', 'fps_p2_tl'),
+      ifKeyP2('6', 'fps_p2_tr'),
+      ifKeyP2('8', 'fps_p2_fwd'),
+      ifKeyP2('5', 'fps_p2_back'),
+      ifKeyP2('0', 'fps_p2_shoot'),
       '        jmp fps_aliens',
       'fps_p2_tl:',
       '        lda dir2', '        sec', '        sbc #1', '        and #15',
@@ -3312,7 +3464,7 @@
     if (handOn) L.push(
       '        lda #19', '        sta tx', '        lda #22', '        sta ty',
       '        lda #93', '        sta tchar',
-      '        lda #$39', '        sta tcol',
+      '        lda #$09', '        sta tcol',
       '        jsr put_char',
       '        lda #20', '        sta tx', '        lda #22', '        sta ty',
       '        jsr put_char',
@@ -3371,7 +3523,7 @@
       '        lda view_x', '        clc', '        adc col_i', '        sta tx',
       '        lda cnt2', '        sta ty',
       '        lda #32', '        sta tchar',
-      '        lda #$71', '        sta tcol',
+      '        lda #$01', '        sta tcol',
       '        lda cnt2', '        cmp wall_top', '        bcc fv_sky',
       '        lda wall_top', '        clc', '        adc wall_h',
       '        adc wall_h', '        sta tmp',
@@ -3379,7 +3531,7 @@
       /* fal */
       wallVar ? [
         '        lda cell_x', '        clc', '        adc cell_y', '        and #3',
-        '        clc', '        adc #$30', '        sta tcol',
+        '        tax', '        lda fv_cols,x', '        sta tcol',
         '        lda cnt2', '        and #1', '        beq fv_wall_ch',
         '        lda #102', '        sta tchar', '        jmp fv_put',
         'fv_wall_ch:', '        lda #160', '        sta tchar', '        jmp fv_put'
@@ -3395,7 +3547,7 @@
       'fv_sky:',
       '        lda cnt', '        and #7', '        bne fv_put',
       '        lda #46', '        sta tchar',
-      '        lda #$71', '        sta tcol',
+      '        lda #$01', '        sta tcol',
       '        jmp fv_put',
       'fv_floor:',
       '        lda #46', '        sta tchar',
@@ -3427,8 +3579,8 @@
         '        lda view_x', '        clc', '        adc #10', '        sta tx',
         'fv_a_tx:',
         '        lda #11', '        sta ty',
-        '        lda #24', '        sta tchar',
-        '        lda #$32', '        sta tcol',
+        '        lda #64', '        sta tchar',
+        '        lda #$02', '        sta tcol',
         '        jsr put_char',
         '        lda tx', '        clc', '        adc #1', '        sta tx',
         '        jsr put_char',
@@ -3455,6 +3607,7 @@
       'step_dir: db 1','cell_x: db 0','cell_y: db 0','cell_v: db 0',
       'view_x: db 0','view_w: db 40','view_px: db 2','view_py: db 2',
       'view_dir: db 0','col_i: db 0','ray_dir: db 0','ray_dist: db 0',
+      'fv_cols: db 5,3,7,4',
       'wall_h: db 0','wall_top: db 0',
       'split_flag: db ' + (split ? 1 : 0));
     if (aliensOn) {
@@ -3560,7 +3713,7 @@
         'bld_harvest_done:',
         '        lda px', '        sta tx', '        lda py', '        sta ty',
         '        lda #46', '        sta tchar',
-        '        lda #$35', '        sta tcol',
+        '        lda #$05', '        sta tcol',
         '        jsr put_char',
         '        jsr beep_hit', '        jsr draw_stats',
         '        jmp bld_income',
@@ -3645,11 +3798,11 @@
       '        lda cnt', '        clc', '        adc cnt2', '        and #7',
       '        bne dl_dot',
       '        lda #20', '        sta tchar',
-      '        lda #$35', '        sta tcol',
+      '        lda #$05', '        sta tcol',
       '        jmp dl_put',
       'dl_dot:',
       '        lda #46', '        sta tchar',
-      '        lda #$35', '        sta tcol',
+      '        lda #$05', '        sta tcol',
       'dl_put:',
       '        jsr put_char',
       'dl_next:',
@@ -3803,7 +3956,7 @@
       '        lda #$' + vicCol(P.ink).toString(16), '        sta tcol',
       '        jmp cal_print_day',
       'cal_highlight:',
-      '        lda #$32', '        sta tcol',
+      '        lda #$02', '        sta tcol',
       'cal_print_day:',
       '        lda cur_day', '        jsr print_num',
       '        inc cur_day',
@@ -3961,7 +4114,7 @@
       '        dec px',
       '        lda px', '        sta tx', '        lda py', '        sta ty',
       '        lda #32', '        sta tchar',
-      '        lda #$71', '        sta tcol',
+      '        lda #$01', '        sta tcol',
       '        jsr put_char',
       '        lda char_count', '        beq ed_loop_jmp',
       '        dec char_count', '        jsr draw_count',
@@ -4174,7 +4327,7 @@
     '```',
     'or ```asm ... ``` with 6502 assembly (ORG $080D, BASIC stub 10 SYS2061 added automatically).',
     '',
-    'PREFER a template when the request fits one: templates are proven 6502 machine-code engines with VIC-II colour text graphics, hardware sprites on title/end screens, SID sound and joystick port 2 support, only parameters change. All templates are machine code; there is no BASIC engine on C64. Templates:',
+    'PREFER a template when the request fits one: templates are proven 6502 machine-code engines with VIC-II colour text graphics, custom UDG tile graphics in a RAM charset, raster-IRQ border split at the HUD band, animated hardware sprites on title/end screens, 3-voice SID sound with filter, joystick port 2 (P1) and port 1 (P2) support, only parameters change. All templates are machine code; there is no BASIC engine on C64. Templates:',
     '- "labirintus": maze, QAOP movement, dots, chasing ghost, exit, countdown.',
     '- "platform": gravity platformer, Q jump, stars, flag goal. Options: instructions, collectibles, enemies, goal.',
     '- "galaga": space shooter, O/P move, SPACE fire, alien fleet. Options: twoPlayer, bonusLevel, coins, shop, wavePattern.',
@@ -4208,11 +4361,11 @@
     '',
     'COMMODORE 64 KNOWLEDGE (hard-won, obey it):',
     '- 6510 CPU (6502 instruction set), 64K RAM. BASIC stub 10 SYS2061 at $0801, code ORG $080D, keep code+data below $A000 (BASIC ROM). Do NOT write the loader. Zero page $02-$0F is used by the template engine; free zero page from $10.',
-    '- VIC-II video: 40x25 text, screen RAM $0400, colour RAM $D800 (low nibble only), border $D020, background $D021, control $D011=$1B, $D016=$08, $D018=$15. Colours 0-15 (0 black,1 white,2 red,3 cyan,4 purple,5 green,6 blue,7 yellow). Screen codes: A=1..Z=26, digits 48-57, space 32, solid block 160, @ = 0.',
+    '- VIC-II video: 40x25 text, screen RAM $0400, colour RAM $D800 (low nibble only), border $D020, background $D021, control $D011=$1B, $D016=$08. Templates copy the ROM charset to RAM $3800 ($D018=$1E) and redefine symbol glyphs (160 brick wall, 46 dot, 42 star, 36 coin, 43 pickup, 61 rail, 93 ladder, 100 ground, 30 tree, 102 shading, 35 fence, 64 alien); letters/digits stay ROM-shaped. Raster IRQ splits the border colour at the HUD band (lines 40/66); exit restores $D018=$15, $01=$37. Colours 0-15 (0 black,1 white,2 red,3 cyan,4 purple,5 green,6 blue,7 yellow). Screen codes: A=1..Z=26, digits 48-57, space 32, solid block 160, @ = 0.',
     '- Hardware sprites: 8 sprites, positions $D000-$D00F, X-MSB $D010, enable $D015, Y-expand $D017, X-expand $D01D, colours $D027-$D02E, data pointers at screen+1016 ($07F8-$07FF), each pattern 64 bytes (24x21, 3 bytes/row), pointer value = address/64 within the 16K VIC bank. Templates already show two expanded sprites (ship+alien, data at $3000) on title/end screens and hide them in game.',
-    '- SID sound $D400-$D418: voice1 freq $D400/$D401, pulse width $D402/$D403, control $D404 (bit0 gate, $10 triangle, $20 sawtooth, $40 pulse, $80 noise), attack/decay $D405, sustain/release $D406, volume/filter $D418 (low nibble volume, $0F max). Gate off by clearing bit0, do not zero the waveform bits mid-note.',
+    '- SID sound $D400-$D418: voice1 freq $D400/$D401, pulse width $D402/$D403, control $D404 (bit0 gate, $10 triangle, $20 sawtooth, $40 pulse, $80 noise), attack/decay $D405, sustain/release $D406, volume/filter $D418 (low nibble volume, bit4 lowpass). Templates use voice1 melody + voice2 triangle harmony + noise for bad events, with filter and ADSR on all voices. Gate off by clearing bit0, do not zero the waveform bits mid-note.',
     '- Keyboard CIA1: write column selector (one bit low) to $DC00, read rows $DC01, pressed key bit = 0. Q: sel $7F mask $40; A: $FD/$04; O: $EF/$40; P: $DF/$02; SPACE: $7F/$10; RETURN: $FE/$02; RUN/STOP: $7F/$80; digits 1:$7F/$01 2:$7F/$08 3:$FD/$01 4:$FD/$08 5:$FB/$01 6:$FB/$08 7:$F7/$01 8:$F7/$08 9:$EF/$01 0:$EF/$08. Set $DC02=$FF (PA output), $DC03=$00 (PB input) at start.',
-    '- Joystick port 2: write $FF to $DC00, read $DC00, active low bits: up $01, down $02, left $04, right $08, fire $10. Templates map it to Q/A/O/P/SPACE. Joystick port 1 shares $DC01 with keyboard rows and disturbs key scanning; prefer port 2.',
+    '- Joystick port 2: write $FF to $DC00, read $DC00, active low bits: up $01, down $02, left $04, right $08, fire $10. Templates map it to Q/A/O/P/SPACE. Joystick port 1: write $FF to $DC00, read $DC01, same bit layout; templates map it to P2 keys 8/5/4/6/0 (it shares $DC01 with keyboard rows, so read it only for P2).',
     '- Raster line low byte $D012 for frame sync (poll ~240, PAL). SEI at start; exit with sprites off, SID off, CLI, RTS back to BASIC.',
     '- Traps: colour RAM is $D800 not $0800 (that is C16); screen is $0400 not $0C00; BASIC starts $0801 not $1001; cls writing 1024 bytes overwrites sprite pointers at $07F8, rewrite them after every clear; code at $A000+ executes BASIC ROM, not your RAM; $01 processor port banking is best left alone.',
     '- Quality bar: title screen with instructions, HUD (score/lives/time), win AND lose endings, restart key, VIC colours used deliberately, SID effects for actions, no placeholder text.'

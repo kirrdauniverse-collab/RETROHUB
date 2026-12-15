@@ -3,8 +3,11 @@
    Felfelé portolás ZX81/Spectrum/TVC után (Sanyi szabálya): ugyanazok
    a műfajok gépi kódú vázként, a C16 erősségeivel bővítve:
    - TED: 40x25 szöveg, 121 szín (fényerő<<4 | árnyalat), színmemória
-     $0800, képernyő $0C00, keret $FF19, háttér $FF15, nincs sprite
-   - TED hang: 2 négyszögcsatorna + zaj ($FF0E-$FF12)
+     $0800, képernyő $0C00, keret $FF19, háttér $FF15, nincs sprite.
+     Egyedi csempegrafikák RAM-karakterkészletben ($3800, ROM-másolat
+     $D000-ról + UDG-felülírás, $FF12 bit2=0, $FF13=$38), TED-villogás
+     a címen, keretszín-ciklus, joystick port 2 (P1) és port 1 (P2)
+   - TED hang: 2 négyszögcsatorna kísérettel + zaj ($FF0E-$FF12)
    - 7501 CPU (6502 utasításkészlet), C16: 16K RAM ($1001-$3FFF),
      Plus/4-en is fut (64K). Kimenet: .prg, BASIC sor: 10 SYS4109.
    Saját 6502 assembler (a modell asm válasza is fordítható).
@@ -28,6 +31,44 @@
   var TEDCOL = [0x00, 0x36, 0x32, 0x34, 0x35, 0x33, 0x57, 0x71];
   function tedCol(c) { return TEDCOL[c & 7]; }
 
+  /* Egyedi csempegrafikák (UDG) a ROM karakterkészlet RAM-másolatában.
+     Csak szimbólumkódokat definiálunk újra (fal, pont, csillag, érme...),
+     a betűk/számok változatlanok, így minden váz azonnal gazdagabb lesz,
+     a szövegkiírás pedig nem sérül. */
+  var GLYPHS = {
+    160: [0xFF,0x88,0x88,0xFF,0x22,0x22,0xFF,0x00], /* téglafal */
+    46:  [0x00,0x00,0x00,0x18,0x18,0x00,0x00,0x00], /* pont */
+    42:  [0x10,0x54,0x38,0xFE,0x38,0x54,0x10,0x00], /* csillag */
+    36:  [0x3C,0x42,0x5A,0x5A,0x42,0x42,0x3C,0x00], /* érme */
+    43:  [0x18,0x18,0x7E,0x7E,0x18,0x18,0x00,0x00], /* kereszt/pickup */
+    61:  [0x00,0xFF,0x24,0x24,0xFF,0x00,0x00,0x00], /* sín */
+    93:  [0x66,0x66,0xFF,0x66,0x66,0xFF,0x66,0x66], /* létra */
+    100: [0xFF,0x00,0x24,0x00,0x48,0x00,0x00,0x00], /* talaj */
+    30:  [0x18,0x3C,0x7E,0xFF,0x18,0x18,0x18,0x00], /* fa/nyíl */
+    102: [0xAA,0x55,0xAA,0x55,0xAA,0x55,0xAA,0x55], /* árnyékolás */
+    35:  [0x66,0x66,0xFF,0x66,0x66,0xFF,0x66,0x00], /* kerítés */
+    64:  [0x3C,0x42,0xA5,0x81,0xA5,0x99,0x42,0x3C]  /* idegen arc */
+  };
+  function glyphPatchAsm(base) {
+    var out = [];
+    Object.keys(GLYPHS).forEach(function (code) {
+      var dest = base + (+code) * 8;
+      out.push('        ldx #7',
+        'glyph_' + code + ':',
+        '        lda glyph_d' + code + ',x',
+        '        sta $' + dest.toString(16) + ',x',
+        '        dex', '        bpl glyph_' + code);
+    });
+    return out;
+  }
+  function glyphDataAsm() {
+    var out = [];
+    Object.keys(GLYPHS).forEach(function (code) {
+      out.push('glyph_d' + code + ': db ' + GLYPHS[code].join(','));
+    });
+    return out;
+  }
+
   function params(p, defTitle) {
     p = p || {};
     return {
@@ -39,6 +80,7 @@
       border: col(p.border, 1), paper: col(p.paper, 0),
       ink: col(p.ink, 7), accent: col(p.accent, 6),
       wall: col(p.wall, 4), sky: col(p.sky, 1), ground: col(p.ground, 4),
+      autostart: !!p.autostart, /* teszt/bemutató: címképernyő átugrása */
       raw: p
     };
   }
@@ -402,13 +444,29 @@
     T:[0xFB,0x40], Y:[0xF7,0x02], U:[0xEF,0x40], I:[0xEF,0x02],
     F:[0xFB,0x20], G:[0xF7,0x04], V:[0xF7,0x80]
   };
+  /* joystick port 2: $FD30=$FF (billentyűzet ki), $FF08=$FD választó,
+     olvasás $FF08: fel1 le2 bal4 jobb8 tűz $80 (aktív alacsony).
+     Port 1 (2. játékos): választó $FB, tűz $40. */
+  var JOY = { Q:0x01, A:0x02, O:0x04, P:0x08, SPACE:0x80 };
+  var JOY1 = { '8':0x01, '5':0x02, '4':0x04, '6':0x08, '0':0x40 };
   var uid = 0;
+  function joyAsm(sel, mask, label) {
+    return ['        lda #$ff', '        sta $fd30',
+            '        lda #$' + sel.toString(16), '        sta $ff08',
+            '        lda $ff08', '        lda $ff08',
+            '        and #$' + mask.toString(16), '        beq ' + label];
+  }
   function ifKey(key, label) {
     var k = KEYS[key];
-    return ['        lda #$' + k[0].toString(16),
+    var joy = JOY[key] ? joyAsm(0xFD, JOY[key], label) : [];
+    return joy.concat(['        lda #$' + k[0].toString(16),
             '        ldx #$' + k[1].toString(16),
             '        jsr key_test',
-            '        bcs ' + label].join('\n');
+            '        bcs ' + label]).join('\n');
+  }
+  function ifKeyP2(key, label) {
+    var joy = JOY1[key] ? joyAsm(0xFB, JOY1[key], label) : [];
+    return joy.concat([ifKey(key, label)]).join('\n');
   }
   function ifNotKey(key, label) {
     var k = KEYS[key];
@@ -450,7 +508,8 @@
       '        lda #' + P.lives, '        sta lives',
       '        lda #' + paceV, '        sta pace_v',
       '        lda #' + P.difficulty, '        sta diff_v',
-      '        lda #1', '        sta sound_on');
+      '        lda #1', '        sta sound_on',
+      '        jsr charset_init');
     if (G.loading) L('        jsr loading_screen');
     if (G.settings) L('        jsr settings_screen');
     L('title_screen:',
@@ -472,7 +531,8 @@
         '        jsr print_center');
     });
     L('        lda #19', '        sta ty',
-      '        lda #$' + tedCol(P.accent).toString(16), '        sta tcol',
+      /* TED-villogás az indítósoron: színbájt 7. bitje */
+      '        lda #$' + (tedCol(P.accent) | 0x80).toString(16), '        sta tcol',
       '        lda #<s_start', '        sta ptr',
       '        lda #>s_start', '        sta ptr+1',
       '        jsr print_center',
@@ -482,12 +542,15 @@
       '        lda #>s_rh', '        sta ptr+1',
       '        jsr print_center',
       '        jsr draw_big_sprite',
-      'title_wait:',
-      '        jsr wait_frame',
+      'title_wait:');
+    if (P.autostart) L('        jmp title_go');
+    L('        jsr wait_frame',
+      '        jsr title_anim',
       ifKey('ESC', 'exit_basic'),
       ifKey('SPACE', 'title_go'),
       '        jmp title_wait',
       'title_go:',
+      '        lda #$' + tedCol(P.border).toString(16), '        sta $ff19',
       '        lda #0', '        sta score', '        sta score_hi',
       '        lda #' + P.lives, '        sta lives',
       '        lda #<' + P.time, '        sta time_sec',
@@ -531,6 +594,11 @@
       '        jmp end_wait',
       'exit_basic:',
       '        lda #$00', '        sta $ff11',
+      /* ROM karakterkészlet vissza ($D000, $FF12 bit2=1) */
+      '        lda $ff12', '        ora #$04', '        sta $ff12',
+      '        lda #$d1', '        sta $ff13',
+      '        lda #$08', '        sta $ff07',
+      '        lda #$' + tedCol(P.border).toString(16), '        sta $ff19',
       '        cli',
       '        rts',
       /* ---- képernyő ---- */
@@ -549,18 +617,22 @@
       '        lda #$' + tedCol(P.ink).toString(16), '        sta tcol',
       '        jsr cls');
     if (G.background) {
-      var bgChar = { stars: 46, checker: 102, grid: 43, dots: 46 }[G.background];
-      var step = G.background === 'checker' ? 2 : 3;
+      var bgChar = { stars: 42, checker: 102, grid: 43, dots: 46 }[G.background];
+      var step = G.background === 'checker' ? 2 : (G.background === 'grid' ? 4 : 8);
       L('        ldy #0',
         'bg_row:',
         '        sty ty', '        ldx #0',
         'bg_col:',
         '        stx tx',
-        '        txa', '        clc', '        adc ty',
-        '        and #' + (step === 2 ? 1 : 3),
+        '        txa',
+        (G.background === 'stars' || G.background === 'dots') ?
+          '        eor ty' : '        clc',
+        (G.background === 'stars' || G.background === 'dots') ?
+          '        nop' : '        adc ty',
+        '        and #' + (step - 1),
         '        bne bg_skip',
         '        lda #' + bgChar, '        sta tchar',
-        '        lda #$' + tedCol(P.wall).toString(16), '        sta tcol',
+        '        lda #$' + tedCol(G.background === 'stars' || G.background === 'dots' ? P.sky : P.wall).toString(16), '        sta tcol',
         '        jsr put_char',
         '        ldx tx', '        ldy ty',
         'bg_skip:',
@@ -722,20 +794,65 @@
       '        lda sound_on', '        beq beep_done',
       '        lda tmp2', '        sta $ff0e',
       '        lda $ff12', '        and #$fc', '        ora #$03', '        sta $ff12',
-      '        lda #$18', '        sta $ff11',
+      /* 2. hang: oktávval mélyebb kíséret ($FF0F + $FF10 alsó 2 bit) */
+      '        lda tmp2', '        sec', '        sbc #$40', '        sta $ff0f',
+      '        lda $ff10', '        and #$fc', '        ora #$03', '        sta $ff10',
+      '        lda beep_ctrl', '        sta $ff11',
       'beep_wait:',
       '        jsr delay', '        dex', '        bne beep_wait',
       '        lda #$00', '        sta $ff11',
       'beep_done:',
       '        rts',
       'beep_hit:',
+      '        lda #$38', '        sta beep_ctrl',
       '        lda #$c0', '        ldx #6', '        jmp beep',
       'beep_bad:',
-      '        lda #$40', '        ldx #10', '        jmp beep',
+      /* zajcsatorna is szól ($FF11 bit6) */
+      '        lda #$78', '        sta beep_ctrl',
+      '        lda #$40', '        ldx #10', '        jsr beep',
+      '        lda #$38', '        sta beep_ctrl', '        rts',
       'beep_win:',
+      '        lda #$38', '        sta beep_ctrl',
       '        lda #$80', '        ldx #8', '        jsr beep',
       '        lda #$a0', '        ldx #8', '        jsr beep',
       '        lda #$c8', '        ldx #12', '        jmp beep',
+      'beep_ctrl: db $38',
+      /* egyedi karakterkészlet: ROM-másolat $D000-ról $3800-ra (2K,
+         256 karakter, $FF07=$88), UDG csempék felülírása, TED RAM-készletre áll:
+         $FF12 bit2=0 (hangbitek megőrizve), $FF13=$38 ($3800>>10<<2) */
+      'charset_init:',
+      '        sta $ff3e',
+      '        ldx #0',
+      'cs_copy:',
+      '        lda $d000,x', '        sta $3800,x',
+      '        lda $d100,x', '        sta $3900,x',
+      '        lda $d200,x', '        sta $3a00,x',
+      '        lda $d300,x', '        sta $3b00,x',
+      '        lda $d400,x', '        sta $3c00,x',
+      '        lda $d500,x', '        sta $3d00,x',
+      '        lda $d600,x', '        sta $3e00,x',
+      '        lda $d700,x', '        sta $3f00,x',
+      '        inx', '        bne cs_copy');
+    glyphPatchAsm(0x3800).forEach(function (ln) { L(ln); });
+    L(/* 256 karakteres mód ($FF07 bit7), különben a 160-as kód
+         inverz szóköz lenne, nem a tégla-csempe */
+      '        lda #$88', '        sta $ff07',
+      '        lda $ff12', '        and #$fb', '        sta $ff12',
+      '        lda $ff13', '        and #$03', '        ora #$38',
+      '        sta $ff13',
+      '        rts');
+    glyphDataAsm().forEach(function (ln) { L(ln); });
+    L(/* címképernyő-animáció: keretszín-ciklus a TED 121 színéből */
+      'title_anim:',
+      '        inc spr_t',
+      '        lda spr_t', '        and #$1f', '        bne ta_done',
+      '        lda spr_t', '        lsr a', '        lsr a', '        lsr a',
+      '        lsr a', '        lsr a', '        and #7',
+      '        tax', '        lda ta_cols,x', '        sta $ff19',
+      'ta_done:',
+      '        rts',
+      'spr_t: db 0',
+      'ta_cols: db $36,$56,$33,$53,$35,$57,$32,$71',
       /* nagy sprite a címképernyőn (sprites opció) */
       'draw_big_sprite:');
     if (G.sprites) {
@@ -2057,8 +2174,8 @@
       'gal_p2:'
     ];
     if (twoP) L.push(
-      ifKey('4', 'gal_p2_left'),
-      ifKey('6', 'gal_p2_right'),
+      ifKeyP2('4', 'gal_p2_left'),
+      ifKeyP2('6', 'gal_p2_right'),
       '        jmp gal_bullet',
       'gal_p2_left:',
       '        lda p2x', '        cmp #2', '        bcc gal_bullet',
@@ -2079,7 +2196,7 @@
       '        lda bullet_x', '        sta tx',
       '        lda bullet_y', '        sta ty',
       '        jsr get_char',
-      '        cmp #24', '        beq gal_kill',
+      '        cmp #64', '        beq gal_kill',
       '        lda #93', '        sta tchar',
       '        lda #$57', '        sta tcol',
       '        jsr put_char',
@@ -2269,7 +2386,7 @@
       '        lda cnt2', '        asl a', '        clc', '        adc fleet_y',
       '        sta ty',
       '        jsr get_char', '        cmp #32', '        bne df_skip',
-      '        lda #24', '        sta tchar',
+      '        lda #64', '        sta tchar',
       '        lda cnt2', '        clc', '        adc #$32', '        sta tcol',
       '        jsr put_char',
       'df_skip:',
@@ -2286,7 +2403,7 @@
       '        clc', '        adc fleet_x', '        sta tx',
       '        lda cnt2', '        asl a', '        clc', '        adc fleet_y',
       '        sta ty',
-      '        jsr get_char', '        cmp #24', '        bne ef_skip',
+      '        jsr get_char', '        cmp #64', '        bne ef_skip',
       '        lda #32', '        sta tchar',
       '        lda #$71', '        sta tcol',
       '        jsr put_char',
@@ -2380,10 +2497,10 @@
       'auto_p2:'
     ];
     if (split) L.push(
-      ifKey('8', 'auto_p2_gas'),
-      ifKey('5', 'auto_p2_brake'),
-      ifKey('4', 'auto_p2_left'),
-      ifKey('6', 'auto_p2_right'),
+      ifKeyP2('8', 'auto_p2_gas'),
+      ifKeyP2('5', 'auto_p2_brake'),
+      ifKeyP2('4', 'auto_p2_left'),
+      ifKeyP2('6', 'auto_p2_right'),
       '        jmp auto_move',
       'auto_p2_gas:',
       '        lda speed2', '        cmp #9', '        bcs auto_move',
@@ -2521,8 +2638,8 @@
       'train_p2:'
     ];
     if (split) L.push(
-      ifKey('8', 'train_p2_gas'),
-      ifKey('5', 'train_p2_brake'),
+      ifKeyP2('8', 'train_p2_gas'),
+      ifKeyP2('5', 'train_p2_brake'),
       '        jmp train_move',
       'train_p2_gas:',
       '        lda speed2', '        cmp #9', '        bcs train_move',
@@ -2682,10 +2799,10 @@
       'fly_p2:'
     ];
     if (split) L.push(
-      ifKey('8', 'fly_p2_up'),
-      ifKey('5', 'fly_p2_down'),
-      ifKey('6', 'fly_p2_fast'),
-      ifKey('4', 'fly_p2_slow'),
+      ifKeyP2('8', 'fly_p2_up'),
+      ifKeyP2('5', 'fly_p2_down'),
+      ifKeyP2('6', 'fly_p2_fast'),
+      ifKeyP2('4', 'fly_p2_slow'),
       '        jmp fly_move',
       'fly_p2_up:',
       '        lda alt2', '        cmp #20', '        bcs fly_move',
@@ -2998,11 +3115,11 @@
       '        jsr fps_fire',
       'fps_p2:');
     if (split) L.push(
-      ifKey('4', 'fps_p2_tl'),
-      ifKey('6', 'fps_p2_tr'),
-      ifKey('8', 'fps_p2_fwd'),
-      ifKey('5', 'fps_p2_back'),
-      ifKey('0', 'fps_p2_shoot'),
+      ifKeyP2('4', 'fps_p2_tl'),
+      ifKeyP2('6', 'fps_p2_tr'),
+      ifKeyP2('8', 'fps_p2_fwd'),
+      ifKeyP2('5', 'fps_p2_back'),
+      ifKeyP2('0', 'fps_p2_shoot'),
       '        jmp fps_aliens',
       'fps_p2_tl:',
       '        lda dir2', '        sec', '        sbc #1', '        and #15',
@@ -3365,7 +3482,7 @@
         '        lda view_x', '        clc', '        adc #10', '        sta tx',
         'fv_a_tx:',
         '        lda #11', '        sta ty',
-        '        lda #24', '        sta tchar',
+        '        lda #64', '        sta tchar',
         '        lda #$32', '        sta tcol',
         '        jsr put_char',
         '        lda tx', '        clc', '        adc #1', '        sta tx',
@@ -4112,7 +4229,7 @@
     '```',
     'or ```asm ... ``` with 6502 assembly (ORG $100D, BASIC stub 10 SYS4109 added automatically).',
     '',
-    'PREFER a template when the request fits one: templates are proven 6502 machine-code engines with TED 121-colour text graphics and TED sound, only parameters change. All templates are machine code; there is no BASIC engine on C16. Templates:',
+    'PREFER a template when the request fits one: templates are proven 6502 machine-code engines with TED 121-colour text graphics with custom UDG tiles in a RAM charset, TED flash title, joystick port 2 (P1) and port 1 (P2), and 2-voice TED sound with noise, only parameters change. All templates are machine code; there is no BASIC engine on C16. Templates:',
     '- "labirintus": maze, QAOP movement, dots, chasing ghost, exit, countdown.',
     '- "platform": gravity platformer, Q jump, stars, flag goal. Options: instructions, collectibles, enemies, goal.',
     '- "galaga": space shooter, O/P move, SPACE fire, alien fleet. Options: twoPlayer, bonusLevel, coins, shop, wavePattern.',
@@ -4146,8 +4263,8 @@
     '',
     'COMMODORE 16 / PLUS/4 KNOWLEDGE (hard-won, obey it):',
     '- 7501 CPU (6502 instruction set). C16 has 16K RAM: code+data must fit $100D-$3FFF (Plus/4 has 64K, same code runs). BASIC stub 10 SYS4109 at $1001, code ORG $100D. Do NOT write the loader.',
-    '- TED video: 40x25 text, screen RAM $0C00, colour RAM $0800. Colour byte = luminance<<4 | hue (121 colours), bit7 = flash. Border $FF19, background $FF15, screen control $FF06=$1B, $FF07=$08. No sprites. Screen codes: A=1..Z=26, digits 48-57, space 32, solid block 160, @ = 0.',
-    '- TED sound: voice1 freq low $FF0E, high 2 bits in $FF12 bits0-1 (preserve other bits), control $FF11: bits0-3 volume (0-8), bit4 voice1 on, bit5 voice2, bit6 noise. $18 = voice1 at full volume, $00 = silence.',
+    '- TED video: 40x25 text, screen RAM $0C00, colour RAM $0800. Colour byte = luminance<<4 | hue (121 colours), bit7 = flash. Border $FF19, background $FF15, screen control $FF06=$1B, $FF07=$08. No sprites. Templates copy the ROM charset from $D000 to RAM $3800 ($FF12 bit2=0, $FF13=$38) and redefine symbol glyphs (160 brick wall, 46 dot, 42 star, 36 coin, 43 pickup, 61 rail, 93 ladder, 100 ground, 30 tree, 102 shading, 35 fence, 64 alien); exit restores ROM charset ($FF12 bit2=1, $FF13=$D1). Joystick port 2: $FD30=$FF, $FF08=$FD, read $FF08 twice, active low up1 down2 left4 right8 fire $80; port 1: selector $FB, fire $40 (P2). Screen codes: A=1..Z=26, digits 48-57, space 32, solid block 160, @ = 0.',
+    '- TED sound: voice1 freq low $FF0E, high 2 bits in $FF12 bits0-1 (preserve other bits), control $FF11: bits0-3 volume (0-8), bit4 voice1 on, bit5 voice2, bit6 noise. Voice2 freq low $FF0F, high bits $FF10 bits0-1. $38 = both voices full volume, $78 adds noise, $00 = silence. Templates add a lower harmony voice and noise for bad events.',
     '- Keyboard matrix: write column selector (one bit low) to $FD30, write $FF to $FF08, read $FF08 twice, pressed key bit = 0. Q: sel $7F mask $40; A: $FD/$04; O: $DF/$40; P: $DF/$02; SPACE: $7F/$10; RETURN: $FE/$02; ESC: $BF/$10; digits 1:$7F/$01 2:$7F/$08 3:$FD/$01 4:$FD/$08 5:$FB/$01 6:$FB/$08 7:$F7/$01 8:$F7/$08 9:$EF/$01 0:$EF/$08.',
     '- Raster line low byte $FF1D for frame sync (poll ~240). SEI at start; exit with sound off, CLI, RTS back to BASIC.',
     '- Traps: colour RAM is $0800 not $D800 (that is C64); screen is $0C00 not $0400; BASIC starts $1001 not $0801; writing $FF12 without preserving bits breaks charset/bitmap config; code past $3FFF crashes a real C16.',

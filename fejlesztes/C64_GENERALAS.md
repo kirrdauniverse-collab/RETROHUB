@@ -79,3 +79,17 @@ reprodukálható a repóból).
   autos split nézet közös úton két autóval, nem két külön render.
 - A RETROHUB saját C64 magjában a futtatás külön nem bizonyított,
   csak VICE-ban.
+
+## Kihasználtsági kör (2026-12-15)
+
+Visszamenőleges ellenőrzés és javítás, részletek:
+[COMMODORE_KIHASZNALTSAG.md](COMMODORE_KIHASZNALTSAG.md).
+Újdonságok minden vázban: egyedi csempegrafikák RAM-karakterkészletben
+($3800, $D018=$1E), raszter-megszakításos keretosztás a HUD sávjánál,
+animált hardver sprite-ok a címképernyőn, háromhangú SID szűrővel és
+ADSR-rel, joystick port 1 a 2. játékosnak, ritkább csillagháttér,
+idegengrafika, VIC-II paletta a TED színbájtok helyett, `autostart`
+paraméter. Bizonyíték: tesztek zöldek (átlag 3411 bájt), VICE
+x64sc PAL képernyőképek `screenshots/commodore-kihasznaltsag/`.
+Korlát: játék közbeni sprite-mozgás, multicolor/bitmap és finom
+görgetés továbbra sincs.

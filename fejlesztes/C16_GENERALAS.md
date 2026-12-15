@@ -68,3 +68,16 @@ reprodukálható a repóból).
   autos split nézet közös úton két autóval, nem két külön render.
 - A RETROHUB saját C16 magjában a futtatás külön nem bizonyított,
   csak VICE-ban.
+
+## Kihasználtsági kör (2026-12-15)
+
+Visszamenőleges ellenőrzés és javítás, részletek:
+[COMMODORE_KIHASZNALTSAG.md](COMMODORE_KIHASZNALTSAG.md).
+Újdonságok minden vázban: egyedi csempegrafikák RAM-karakterkészletben
+($3800, 256 karakteres mód), TED-villogás az indítósoron,
+keretszín-ciklus, kéthangú TED hang zajjal, joystick mindkét porton
+(port 2 az 1., port 1 a 2. játékosé), ritkább csillagháttér,
+idegengrafika, `autostart` paraméter. Bizonyíték: tesztek zöldek
+(átlag 3028 bájt), VICE xplus4 c16pal képernyőképek
+`screenshots/commodore-kihasznaltsag/`. Korlát: raszter-megszakítás
+és Plus/4 64K kihasználás továbbra sincs, a kód C16-kompatibilis.

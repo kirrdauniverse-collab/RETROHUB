@@ -20,6 +20,16 @@ a nagyobb gép képességeivel bővítve (szín, hang, nagyobb pálya).
    gépi kódot, `"engine":"basic"` BASIC-et ad; a `_mc` utótag
    közvetlenül is kérhető. A rendszerprompt a gépi kódot
    részesíti előnyben akciókérésnél.
+5. Hardver-kihasználtsági ellenőrzőlista minden platformnál
+   (Sanyi szabálya, 2026-12-15): a nagyobb gépnek láthatóan
+   többet kell mutatnia a kisebbtől, nem csak ugyanazt erősebb
+   hardveren. Portoláskor végig kell nézni: egyedi grafika
+   (UDG/karakterkészlet vagy bitmap), sprite-ok, görgetés,
+   raszter/megszakítás, hangcsatornák és effektek, joystick
+   portok, színpaletta. Ami a gépen létezik, azt a közös motor
+   használja ki minden vázra, vagy a dokumentáció őszintén
+   leírja, miért marad ki. Visszamenőleg is ellenőrizendő:
+   lásd [COMMODORE_KIHASZNALTSAG.md](COMMODORE_KIHASZNALTSAG.md).
 
 ## ZX81: 12 BASIC + 13 új gépi kódú (összesen 25 váz)
 
