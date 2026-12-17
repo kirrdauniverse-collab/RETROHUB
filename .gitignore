@@ -1,2 +1,17 @@
 __pycache__/
 *.pyc
+
+# Kulcsok és helyi titkok — soha nem kerülhetnek repóba
+.env*
+!.env.example
+/config/
+**/ai_config.json
+*apikey*
+*api-key*
+*secret*
+*credential*
+.github-token*
+*.pem
+*.key
+*.p12
+*.pfx

@@ -83788,7 +83788,7 @@ llm = async function(system, msgs, maxTok){
   var sig = (typeof stAbort !== 'undefined' && stAbort) ? stAbort.signal : undefined;
   if (p.type === 'gemini') {
     var root = (p.url||'https://generativelanguage.googleapis.com').replace(/\/+$/,'');
-    var j = await jfetch(root + '/v1beta/models/' + encodeURIComponent(p.model) + ':generateContent?key=' + encodeURIComponent(p.key || ''), { method:'POST', headers:{'Content-Type':'application/json'}, signal:sig, body: JSON.stringify({ system_instruction:{parts:[{text:system}]}, contents: msgs.map(function(m){ return { role: m.role === 'assistant' ? 'model' : 'user', parts:[{text:m.text}] }; }), generationConfig:{ maxOutputTokens: maxTok || 4096 } }) }, 600000);
+    var j = await jfetch(root + '/v1beta/models/' + encodeURIComponent(p.model) + ':generateContent', { method:'POST', headers:{'Content-Type':'application/json','x-goog-api-key':p.key || ''}, signal:sig, body: JSON.stringify({ system_instruction:{parts:[{text:system}]}, contents: msgs.map(function(m){ return { role: m.role === 'assistant' ? 'model' : 'user', parts:[{text:m.text}] }; }), generationConfig:{ maxOutputTokens: maxTok || 4096 } }) }, 600000);
     return ((j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || []).map(function(x){ return x.text || ''; }).join('');
   }
   if (p.type === 'pollinations') {
@@ -83799,7 +83799,7 @@ llm = async function(system, msgs, maxTok){
     return j2.choices[0].message.content || '';
   }
   if (p.type === 'puter') {
-    await new Promise(function(res,rej){ if (window.puter) return res(); var s=document.createElement('script'); s.src='https://js.puter.com/v2/'; s.onload=res; s.onerror=function(){ rej(new Error('A Puter SDK nem töltődött be (nincs internet?)')); }; document.head.appendChild(s); });
+    await new Promise(function(res,rej){ if (window.puter) return res(); if (!window.confirm('A Puter külső szkriptje az alkalmazás oldalán fut, ezért hozzáférhet a böngészőben tárolt API-kulcsokhoz is. Csak akkor folytasd, ha megbízol a Puterben. Betöltsük?')) return rej(new Error('A Puter betöltését nem engedélyezted')); var s=document.createElement('script'); s.src='https://js.puter.com/v2/'; s.onload=res; s.onerror=function(){ rej(new Error('A Puter SDK nem töltődött be (nincs internet?)')); }; document.head.appendChild(s); });
     var arr = [{role:'system',content:system}].concat(msgs.map(function(m){ return {role:m.role,content:m.text}; }));
     var r = await window.puter.ai.chat(arr, p.model ? { model: p.model } : undefined);
     function pt(x){ try { if (x==null) return ''; if (typeof x === 'string') return x; if (x.message && typeof x.message.content === 'string') return x.message.content; if (x.message && Array.isArray(x.message.content)) return x.message.content.map(function(b){ return b.text || ''; }).join(''); if (Array.isArray(x)) return x.map(pt).join(''); if (typeof x.text === 'string') return x.text; return String(x); } catch(e){ return ''; } }
@@ -83813,7 +83813,7 @@ function aiCat(id){ if (!id) return 'egyéb'; if (id.indexOf('/') > 0) return id
 function aiIsFree(p, m){ if (m.free) return true; if (m.pricing) { try { return +m.pricing.prompt === 0 && +m.pricing.completion === 0; } catch(e){} } return false; }
 async function aiFetchModels(p){
   if (p.type === 'pollinations') { const j = await jfetch(p.key ? 'https://gen.pollinations.ai/v1/models' : 'https://text.pollinations.ai/models', p.key ? { headers: { Authorization: 'Bearer ' + p.key } } : {}, 60000); const arr = Array.isArray(j) ? j : (j.data || j.models || []); return arr.map(function(m){ var id = typeof m === 'string' ? m : (m.name || m.id || ''); return { id: id, cat: aiCat(id), free: true, pricing: null, desc: (typeof m === 'object' && (m.description || m.uncensored !== undefined)) ? (m.description || '') : '' }; }); }
-  if (p.type === 'gemini') { const root = (p.url||'https://generativelanguage.googleapis.com').replace(/\/+$/,''); const j = await jfetch(root + '/v1beta/models?pageSize=200&key=' + encodeURIComponent(p.key || ''), {}, 60000); return (j.models || []).filter(function(m){ return (m.supportedGenerationMethods || []).indexOf('generateContent') >= 0; }).map(function(m){ var id = m.name.replace(/^models\//, ''); return { id: id, cat: aiCat(id), free: false, pricing: null, desc: m.displayName || '' }; }); }
+  if (p.type === 'gemini') { const root = (p.url||'https://generativelanguage.googleapis.com').replace(/\/+$/,''); const j = await jfetch(root + '/v1beta/models?pageSize=200', { headers:{'x-goog-api-key':p.key || ''} }, 60000); return (j.models || []).filter(function(m){ return (m.supportedGenerationMethods || []).indexOf('generateContent') >= 0; }).map(function(m){ var id = m.name.replace(/^models\//, ''); return { id: id, cat: aiCat(id), free: false, pricing: null, desc: m.displayName || '' }; }); }
   if (p.type === 'puter') {
     var out = [];
     try { if (window.puter && puter.ai && puter.ai.listModels) { const r = await puter.ai.listModels(); if (r && typeof r === 'object') { Object.keys(r).forEach(function(grp){ (Array.isArray(r[grp]) ? r[grp] : []).forEach(function(id){ out.push({ id: id, cat: grp, free: true, pricing: null, desc: '' }); }); }); } } } catch(e){}
