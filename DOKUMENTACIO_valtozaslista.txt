@@ -872,3 +872,21 @@ v9.3.5 (2026-11-13) — GÉPVÁLTÁS + AMIGA EGÉR + C16 VALÓS INDULÁS
    • Ellenőrzés: boot → 'COMMODORE BASIC V3.5 60671 BYTES FREE'; PRINT 2+2 → 4;
      PRINT "ABC" → ABC; C64: PRINT 5*5 → 25 (nem rongált); gépváltás
      Amiga→C64→TVC→HT1080Z→C16 mind renderel; Amiga egér él.
+
+
+v9.4.29 (2026-12-25) — STUDIO-PORT: GÉP PANEL + TOAST + RH_KB + KICKSTART/TURBO
+----------------------------------------------------------------------------
+   • Forrás: RETROHUB-Multi-Emulator-Studio v9.3.3-v9.3.6 kompakt
+     gépkezelő felülete (fejlesztes/v9/boot9.js), a jelenlegi RETROHUB
+     ikonsávjához és LED-jeihez igazítva, a v9.4-es AI-generálási körök
+     és játékvázak érintése nélkül.
+   • GÉP PANEL: BEKAPCSOLÓ/KIKAPCSOLÁS, állapotsor, INDÍTÁS/PAUZA/
+     HARD RST/BILLENTYŰZET/SEBESSÉG csempék; RH.toast látható
+     visszajelzés; rh-core / rh-ami-leds események, PWR/FDD/Tape/HDD
+     LED-villantás a TV alatti ikonsávban.
+   • RH_KB globális billentyűzet-kapcsoló: asztali gépen alapból
+     rejtett, érintőn látszik, választás localStorage-ban (rh-kb);
+     a meglévő billentyűzet-gombok is ezt kapcsolják.
+   • Amiga: látható KICKSTART (KS 1.3 A500 / KS 3.1 A1200, futó
+     gépen újraindítással) és TURBO LEMEZ kapcsoló (floppy.speed
+     100/0, élben), beállítások megőrizve (rh-amiga-ks/rh-amiga-turbo).

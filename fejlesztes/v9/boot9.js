@@ -18,6 +18,152 @@
     if (stage && bar && kb) stage.append(bar, kb);
   })();
 
+  /* ---------- Studio-port: kompakt GÉP PANEL + toast + RH_KB ----------
+     Forrás: RETROHUB-Multi-Emulator-Studio v9.3.3-v9.3.6 (boot9.js),
+     a jelenlegi RETROHUB ikonsávjához/LED-jeihez igazítva (nem duplikálva). */
+  (function machinePanel() {
+    const aside = document.querySelector('aside');
+    if (!aside || Q('#rh-panel')) return;
+    const TOUCH = (window.matchMedia && matchMedia('(pointer:coarse)').matches) || 'ontouchstart' in window || (navigator.maxTouchPoints || 0) > 0;
+    if (TOUCH) document.body.classList.add('rh-touch');
+
+    /* toast: látható visszajelzés (a RHGEN.log láthatatlan tömbbe megy) */
+    if (!RH.toast) RH.toast = function (msg, ms) {
+      let t = Q('#rh-toast');
+      if (!t) { t = document.createElement('div'); t.id = 'rh-toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+      t.textContent = String(msg); t.classList.add('show');
+      clearTimeout(RH.toast._t);
+      RH.toast._t = setTimeout(function () { t.classList.remove('show'); }, ms || 2600);
+    };
+
+    /* RH_KB: globális billentyűzet-kapcsoló — érintőn alapból látszik,
+       asztali gépen rejtett, a választás localStorage-ban megmarad */
+    window.RH_KB = {
+      off: !TOUCH,
+      toggle() { this.off = !this.off; try { localStorage.setItem('rh-kb', this.off ? '1' : '0'); } catch (e) {} this.apply(); RH.toast('Billentyűzet: ' + (this.off ? 'KI' : 'BE')); },
+      apply() {
+        const mid = window.__zxOn ? 'zxs' : window.__z81On ? 'zx81' : activeMid;
+        const zxkb = Q('#zx-kb'), z81kb = Q('#z81-kb'), rhkb = Q('#rh-kb');
+        if (!zxkb || !z81kb || !rhkb) return;
+        if (!mid) { zxkb.hidden = z81kb.hidden = rhkb.hidden = true; return; }
+        zxkb.hidden = mid !== 'zxs' || this.off;
+        z81kb.hidden = mid !== 'zx81' || this.off;
+        rhkb.hidden = mid === 'zxs' || mid === 'zx81' || this.off;
+      }
+    };
+    try { const s = localStorage.getItem('rh-kb'); if (s !== null) RH_KB.off = s === '1'; } catch (e) {}
+    /* a meglévő billentyűzet-gombok is az RH_KB-t kapcsolják (egy igazság) */
+    document.addEventListener('click', ev => {
+      const b = ev.target && ev.target.closest ? ev.target.closest('#kbtoggle,#z81-kbtoggle,#rh-kbtoggle,#ib-kb') : null;
+      if (!b) return;
+      ev.preventDefault(); ev.stopPropagation(); ev.stopImmediatePropagation();
+      RH_KB.toggle();
+    }, true);
+
+    const panel = document.createElement('div'); panel.id = 'rh-panel';
+    panel.innerHTML =
+      '<div class="rh-panel-h">GÉP PANEL</div>' +
+      '<button id="rh-pw" type="button">⏻ BEKAPCSOLÓ</button>' +
+      '<div id="rh-statusline">ÁLLAPOT: —</div>' +
+      '<div class="rh-swrow"><span>KICKSTART</span><span id="rh-sw-ks">' +
+        '<button type="button" data-ks="13">KS 1.3</button><button type="button" data-ks="31">KS 3.1</button></span></div>' +
+      '<div class="rh-swrow"><span>TURBO LEMEZ</span><button id="rh-sw-turbo" type="button">KI</button></div>' +
+      '<div id="rh-tools"></div>';
+    aside.insertBefore(panel, aside.querySelector('#tabs'));
+    const tools = panel.querySelector('#rh-tools');
+    function cube(id, label) { const b = document.createElement('button'); b.type = 'button'; b.className = 'rh-cube'; b.id = id; b.textContent = label; tools.appendChild(b); return b; }
+    const tRun = cube('rh-t-run', '▶ INDÍTÁS');
+    const tPause = cube('rh-t-pause', '⏸ PAUZA');
+    const tHard = cube('rh-t-hard', '⏻ HARD RST');
+    const tKb = cube('rh-t-kb', '⌨ BILLENTYŰZET');
+    const tSpeed = cube('rh-t-speed', 'SEBESSÉG 1×');
+
+    /* LED-ek: a meglévő TV-alatti ikonsáv LED-jeit villantjuk */
+    const LEDMAP = { df: 'rh-led-fdd', hd: 'rh-led-hdd', mgn: 'rh-led-tape', pwr: 'rh-led-pwr' };
+    const flashT = {};
+    window.RH_PANEL = {
+      flash(k, ms) { const e = document.getElementById(LEDMAP[k] || ''); if (!e) return; e.classList.add('on'); clearTimeout(flashT[k]); flashT[k] = setTimeout(() => e.classList.remove('on'), ms || 650); },
+      pw(on) { const b = Q('#rh-pw'); if (b) { b.textContent = on ? '⏻ KIKAPCSOLÁS' : '⏻ BEKAPCSOLÓ'; b.classList.toggle('on', !!on); } const p = document.getElementById('rh-led-pwr'); if (p) p.classList.toggle('on', !!on); }
+    };
+    document.addEventListener('rh-ami-leds', ev => { const d = ev.detail || {}; if (d.df) RH_PANEL.flash('df', 500); if (d.hd) RH_PANEL.flash('hd', 500); });
+    document.addEventListener('rh-core', ev => { const d = ev.detail || {}; RH_PANEL.pw(!!d.on); if (d.on) RH_PANEL.flash(d.id === 'amiga' ? 'df' : 'mgn', 900); });
+
+    Q('#rh-pw').addEventListener('click', () => {
+      if (Q('#rh-pw').classList.contains('on')) { const e = Q('#eject'); if (e && !e.disabled) { e.click(); RH_PANEL.pw(false); RH.toast('Gép kikapcsolva.'); } return; }
+      const sel = Q('#list .mod.sel'), ld = Q('#load');
+      if (sel && ld && !ld.disabled) { ld.click(); RH_PANEL.pw(true); }
+      else {
+        RH.toast('Előbb válassz gépet a GÉPVÁLASZTÓBÓL!');
+        const lst = Q('#list');
+        if (lst) { lst.classList.remove('rh-attn'); void lst.offsetWidth; lst.classList.add('rh-attn'); try { lst.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e2) {} }
+        RHGEN.log('BEKAPCSOLÓ: előbb válassz gépet a GÉPVÁLASZTÓBÓL.');
+      }
+    });
+
+    /* Kickstart / TURBO kapcsolók — beállítás localStorage-ban megmarad */
+    function amiSync() {
+      if (!RH.AMIGA) return;
+      const ks = RH.AMIGA.ksSel || '13';
+      panel.querySelectorAll('#rh-sw-ks button').forEach(b => b.classList.toggle('on', b.dataset.ks === ks));
+      const tb = Q('#rh-sw-turbo');
+      if (tb) { tb.textContent = RH.AMIGA.turbo ? 'BE' : 'KI'; tb.classList.toggle('on', !!RH.AMIGA.turbo); }
+    }
+    panel.querySelectorAll('#rh-sw-ks button').forEach(b => b.addEventListener('click', () => {
+      if (!RH.AMIGA || !RH.AMIGA.setKS) return;
+      const v = RH.AMIGA.setKS(b.dataset.ks);
+      RHGEN.log('Amiga Kickstart: ' + (v === '31' ? 'KS 3.1 (A1200, 68020)' : 'KS 1.3 (A500, 68000)') + (RH.AMIGA._running ? ' — újraindítás…' : ' — a bekapcsoláskor érvényesül'));
+      RH.toast('Kickstart: ' + (v === '31' ? 'KS 3.1 — A1200, 68020' : 'KS 1.3 — A500, 68000'));
+      amiSync();
+    }));
+    Q('#rh-sw-turbo').addEventListener('click', () => {
+      if (!RH.AMIGA || !RH.AMIGA.setTurbo) return;
+      const v = RH.AMIGA.setTurbo(!RH.AMIGA.turbo);
+      RHGEN.log('Amiga turbo floppy: ' + (v ? 'BE — a meghajtó nagy sebességre kapcsol' : 'KI — valós sebesség'));
+      RH.toast('Turbo lemez: ' + (v ? 'BE' : 'KI'));
+      amiSync();
+    });
+    amiSync();
+
+    function activeMid0() { return window.__zxOn ? 'zxs' : window.__z81On ? 'zx81' : activeMid; }
+    function clickIf(sel) { const b = Q(sel); if (b && !b.disabled) { b.click(); return true; } return false; }
+    function needMachine() { RH.toast('Előbb válassz gépet a GÉPVÁLASZTÓBÓL és kapcsolj be (BEKAPCSOLÓ)!'); }
+    tRun.addEventListener('click', () => { const mid = activeMid0(); if (!mid) return needMachine(); if (mid === 'amiga') return RH.toast('Az Amiga fut — külön indítás nincs.'); if (!clickIf(mid === 'zxs' ? '#btn-start' : mid === 'zx81' ? '#z81-start' : '#rh-start')) RH.toast('A gép már fut.'); });
+    tPause.addEventListener('click', () => { const mid = activeMid0(); if (!mid) return needMachine(); if (mid === 'amiga') return RH.toast('Az Amiga fut — pauza nincs.'); if (!clickIf(mid === 'zxs' ? '#btn-pause' : mid === 'zx81' ? '#z81-pause' : '#rh-pause')) RH.toast('A gép már szünetel.'); });
+    tHard.addEventListener('click', () => { const mid = activeMid0(); if (!mid) return needMachine(); if (mid === 'zxs') clickIf('#btn-hard'); else if (mid === 'zx81') clickIf('#z81-boot'); else if (mid === 'amiga') { RH.AMIGA.reset(); RHGEN.log('Amiga: hard reset'); } else RH.toast('Ennél a magnál a RESET szolgál újraindításra.'); });
+    tKb.addEventListener('click', () => RH_KB.toggle());
+    tSpeed.addEventListener('click', () => {
+      if (activeMid0() !== 'zxs') return RH.toast('A sebességváltás csak a ZX Spectrum magnál érhető el.');
+      const sp = Q('#speed'); if (!sp) return;
+      const order = ['1', '2', '4', '8'];
+      sp.value = order[(order.indexOf(sp.value) + 1) % order.length];
+      sp.dispatchEvent(new Event('change')); RH.toast('Sebesség: ' + sp.value + '×');
+    });
+
+    setInterval(() => {
+      const mid = activeMid0();
+      tKb.classList.toggle('on', !RH_KB.off);
+      const kbi = Q('#ib-kb'); if (kbi) kbi.classList.toggle('joy-on', !RH_KB.off);
+      const line = Q('#rh-statusline'); if (!line) return;
+      let txt = '—';
+      if (mid === 'zxs') {
+        txt = (Q('#status') || {}).textContent + ' · ' + ((Q('#fps') || {}).textContent || '0') + ' FPS · ' + ((Q('#frames') || {}).textContent || '0') + ' Kpk · ROM ' + ((Q('#rom-st') || {}).textContent || '?');
+        tRun.disabled = !Q('#btn-start') || Q('#btn-start').disabled; tPause.disabled = !Q('#btn-pause') || Q('#btn-pause').disabled; tSpeed.disabled = false;
+        const sp = Q('#speed'); if (sp) tSpeed.textContent = 'SEBESSÉG ' + sp.value + '×';
+      } else if (mid === 'zx81') {
+        txt = ((Q('#z81-status') || {}).textContent || '?') + ' · ROM ' + ((Q('#z81-romst') || {}).textContent || '?');
+        tRun.disabled = !Q('#z81-start') || Q('#z81-start').disabled; tPause.disabled = !Q('#z81-pause') || Q('#z81-pause').disabled; tSpeed.disabled = true; tSpeed.textContent = 'SEBESSÉG —';
+      } else if (mid === 'amiga') {
+        txt = (RH.AMIGA && RH.AMIGA._running) ? 'FUT (SAE) · KS ' + (RH.AMIGA.ksSel === '31' ? '3.1 A1200' : '1.3 A500') + (RH.AMIGA.turbo ? ' · TURBO' : '') : 'SAE indul…';
+        tRun.disabled = true; tPause.disabled = true; tSpeed.disabled = true; tSpeed.textContent = 'SEBESSÉG —';
+      } else if (mid) {
+        txt = ((Q('#rh-status') || {}).textContent || 'Fut') + ' · ' + ((Q('#rh-fps') || {}).textContent || '0') + ' FPS';
+        tRun.disabled = !Q('#rh-start') || Q('#rh-start').disabled; tPause.disabled = !Q('#rh-pause') || Q('#rh-pause').disabled; tSpeed.disabled = true; tSpeed.textContent = 'SEBESSÉG —';
+      } else { tRun.disabled = true; tPause.disabled = true; tSpeed.disabled = true; tSpeed.textContent = 'SEBESSÉG —'; }
+      line.textContent = 'ÁLLAPOT: ' + txt;
+      RH_PANEL.pw(!!mid);
+    }, 300);
+  })();
+
   let activeMid = null;         // 'c64' stb. vagy 'amiga'
   let core = null;
 
@@ -53,12 +199,14 @@
     RH.AMIGA.boot('rh-ami-cv', m => RHGEN.log('Amiga: ' + m));
     RHGEN.setActive('amiga', null);
     chipsFill('amiga');
+    try { document.dispatchEvent(new CustomEvent('rh-core', { detail: { id: 'amiga', on: true } })); } catch (e) {}
   }
   function amigaUnmount() {
     RH.AMIGA.stop(); /* v9.3.5: futó start-láncot is leállít (generációs jelző) */
     const cv = Q('#rh-ami-cv'); if (cv) cv.remove(); /* zombi canvas/DOM eltakarítása */
     Q('#rh-canvas').style.display = '';
     setRhUI(false);
+    try { document.dispatchEvent(new CustomEvent('rh-core', { detail: { id: 'amiga', on: false } })); } catch (e) {}
   }
 
   /* ---------- regisztráció ---------- */
@@ -79,6 +227,7 @@
         }
         RHGEN.setActive(mid, null);
         chipsFill(mid);
+        try { document.dispatchEvent(new CustomEvent('rh-core', { detail: { id: mid, on: true } })); } catch (e) {}
       },
       unmount() {
         if (mid === 'amiga') { amigaUnmount(); activeMid = null; return; }
@@ -88,6 +237,7 @@
         activeMid = null;
         RHGEN._active = null;
         setRhUI(false);
+        try { document.dispatchEvent(new CustomEvent('rh-core', { detail: { id: mid, on: false } })); } catch (e) {}
       },
       reset() { RH.doReset(mid); },
       open() { RH.fileOpen(mid); },
@@ -105,7 +255,7 @@
     const c = RH.coreOf[mid];
     if (c) { try { c.reset(); RHGEN.log('reset'); } catch (e) { RHGEN.log('reset hiba: ' + e.message); } }
   };
-  RH.doPause = function () { RHGEN.log('Indítás/megállítás: ▶/⏸ a képernyő alatt.'); };
+  RH.doPause = function () { RHGEN.log('A futás megállítása/indítása a GÉP PANEL ▶ INDÍTÁS / ⏸ PAUZA csempéivel érhető el.'); };
 
   const rhFile = document.createElement('input');
   rhFile.type = 'file'; rhFile.style.display = 'none';
@@ -120,11 +270,12 @@
     rhFile.onchange = async () => {
       const f = rhFile.files[0]; if (!f) return;
       try {
-        if (mid === 'amiga') RHGEN.log(RH.AMIGA.insertDisk(f.name, new Uint8Array(await f.arrayBuffer())));
+        if (mid === 'amiga') { RHGEN.log(RH.AMIGA.insertDisk(f.name, new Uint8Array(await f.arrayBuffer()))); if (window.RH_PANEL) RH_PANEL.flash(/\.(hdf|vhd|hd0)$/i.test(f.name) ? 'hd' : 'df'); }
         else {
           const u8 = new Uint8Array(await f.arrayBuffer());
           const c2 = RH.coreOf[mid];
           RHGEN.log((RHGEN.CFG[mid] || {}).n + ': ' + (c2 ? c2.loadFile(f.name, u8) : 'mag nincs betöltve'));
+          if (window.RH_PANEL) RH_PANEL.flash('mgn');
         }
       } catch (e) { RHGEN.log('fájlhiba: ' + e.message); }
     };
@@ -132,18 +283,19 @@
   };
 
   /* ---------- billentyűzet-szinkron (250 ms) ---------- */
-  Q('#rh-kbtoggle').addEventListener('click', () => { const kb = Q('#rh-kb'); kb.dataset.off = kb.hidden ? '0' : '1'; });
+  /* RH_KB kapcsoló kezeli (capture fázisban, fent) — itt nincs külön kezelő */
   setInterval(() => {
     let mid = null;
     if (window.__zxOn) mid = 'zxs';
     else if (window.__z81On) mid = 'zx81';
     else if (activeMid) mid = activeMid;
     const rhkb = Q('#rh-kb'), zxkb = Q('#zx-kb'), z81kb = Q('#z81-kb');
-    if (mid === 'zxs') { zxkb.hidden = false; z81kb.hidden = true; rhkb.hidden = true; return; }
-    if (mid === 'zx81') { z81kb.hidden = false; zxkb.hidden = true; rhkb.hidden = true; return; }
+    const off = window.RH_KB ? RH_KB.off : false;
+    if (mid === 'zxs') { zxkb.hidden = off; z81kb.hidden = true; rhkb.hidden = true; return; }
+    if (mid === 'zx81') { z81kb.hidden = off; zxkb.hidden = true; rhkb.hidden = true; return; }
     if (mid && RHGEN.CFG[mid]) {
       if (rhkb.dataset.mid !== mid) { RHGEN.showKeyboard(mid); rhkb.dataset.mid = mid; }
-      rhkb.hidden = rhkb.dataset.off === '1';
+      rhkb.hidden = off;
       zxkb.hidden = true; z81kb.hidden = true;
       return;
     }

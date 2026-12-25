@@ -673,6 +673,27 @@
   /* ================= Amiga (SAE híd) ================= */
   const AMIGA = {
     _sae: null, _cfg: null, _running: false, _gen: 0,
+    /* Studio-port: Kickstart-választó + TURBO LEMEZ, localStorage-ban megőrizve */
+    ksSel: (function () { try { return localStorage.getItem('rh-amiga-ks') === '31' ? '31' : '13'; } catch (e) { return '13'; } })(),
+    turbo: (function () { try { return localStorage.getItem('rh-amiga-turbo') === '1'; } catch (e) { return false; } })(),
+    setKS(v) {
+      this.ksSel = v === '31' ? '31' : '13';
+      try { localStorage.setItem('rh-amiga-ks', this.ksSel); } catch (e) {}
+      if (this._sae || this._running) { /* futó Amigán újraindítás az új modellel/ROM-mal */
+        this._gen++; try { if (this._sae) this._sae.stop(); } catch (e) {}
+        this._running = false; this._sae = null; this._cfg = null;
+        const cid = this._containerId || 'rh-ami-cv', lf = this._logFn, self = this;
+        setTimeout(() => self.boot(cid, lf), 80);
+      }
+      return this.ksSel;
+    },
+    setTurbo(v) {
+      this.turbo = !!v;
+      try { localStorage.setItem('rh-amiga-turbo', this.turbo ? '1' : '0'); } catch (e) {}
+      /* SAE: floppy.speed 0 = turbo, 100 = eredeti sebesség — élben olvasott érték */
+      try { if (this._cfg && this._cfg.floppy) this._cfg.floppy.speed = this.turbo ? 0 : 100; } catch (e) {}
+      return this.turbo;
+    },
     boot(containerId, logFn) {
       const say = m => { try { logFn && logFn(m); } catch (e) {} };
       if (this._running) { say('már fut'); return; }
@@ -692,7 +713,8 @@
         /* v9.3.6: HDF behelyezve → A1200 mód (68020 + AGA + 2 MB chip + Gayle IDE);
            KS 1.3 az IDE-merevlemezről nem bootol, ezért HDF-módban KS 3.1 megy fel */
         const hdf = this._hdfPending || null;
-        if (hdf) sae.setModel(5, 0); else sae.setModel(1, 0); /* A500, 512K chip — v9.3.6: A1200 config 0 (a config 1 autoconfig-probe-ja STOP-ba fagyott) */
+        if (hdf || this.ksSel === '31') sae.setModel(5, 0); else sae.setModel(1, 0); /* KS 3.1/HDF: A1200; KS 1.3: A500, 512K chip — v9.3.6: A1200 config 0 (a config 1 autoconfig-probe-ja STOP-ba fagyott) */
+        try { cfg.floppy.speed = this.turbo ? 0 : 100; } catch (e) {} /* TURBO LEMEZ megőrzött beállítás */
         this._containerId = containerId; this._logFn = logFn;
         /* AROS ROM beállítása */
         const bin = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, Math.min(u8.length, i + 0x8000))); return s; };
@@ -705,7 +727,7 @@
         const saeSet = (dst, name, data) => { dst.clr(); dst.name = name; dst.data = data; dst.size = data.length; dst.crc32 = false; };
         /* v9.3.3: valódi Kickstart — A500/68000: KS 1.3 (34.5); a KS 3.1 (40.68) 68020-at követel, ezért csak tartalék */
         /* v9.3.6: HDF-módban a KS 3.1 előnyben (IDE/RDB boot) */
-        const ROMKEY = hdf ? (ROM.amiga ? 'amiga' : (ROM.amiga13 ? 'amiga13' : null))
+        const ROMKEY = (hdf || this.ksSel === '31') ? (ROM.amiga ? 'amiga' : (ROM.amiga13 ? 'amiga13' : null))
                            : (ROM.amiga13 ? 'amiga13' : (ROM.amiga ? 'amiga' : null));
         if (ROMKEY) {
           saeSet(cfg.memory.rom, ROMKEY === 'amiga' ? 'kick31.rom' : 'kick13.rom', bin(b64u8(ROM[ROMKEY])));
@@ -732,7 +754,7 @@
         cfg.floppy.drive[0].type = 1;
         if (cfg.floppy.drive[1]) cfg.floppy.drive[1].type = 0;
         this._sae = sae; this._cfg = cfg;
-        say('SAE indítása (' + (ROMKEY === 'amiga' ? 'KS 3.1' : (ROMKEY ? 'KS 1.3' : 'AROS')) + ' ROM, ' + (hdf ? 'A1200, HDF→IDE0' : 'A500') + ')…');
+        say('SAE indítása (' + (ROMKEY === 'amiga' ? 'KS 3.1' : (ROMKEY ? 'KS 1.3' : 'AROS')) + ' ROM, ' + (hdf ? 'A1200, HDF→IDE0' : (this.ksSel === '31' ? 'A1200' : 'A500')) + (this.turbo ? ', TURBO LEMEZ' : '') + ')…');
         const self = this;
         const stale = () => gen !== self._gen; /* v9.3.5: közben leállították → lánc abortál */
         sae.start().then(err => {
