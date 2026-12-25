@@ -56,6 +56,21 @@ memóriatérképpel fordult. Tesztek:
 `fejlesztes/v9/teszt-mc-zxspec.js` és
 `fejlesztes/v9/teszt-zxspec-workflow.js`.
 
+## Commodore 16 / Plus/4: 22 gépi kódú váz
+
+A közös `c16gen.js` modul 19 játékot és 3 hasznos appot tartalmaz;
+BASIC váz nincs. A C16 16K profil `$100D–$3FFF`, a Plus/4 profil a
+ROM/banking miatt a biztonságos `$100D–$7FFF` alsó RAM-ablakot használja;
+nem állítjuk a teljes 64K lineáris kócterületét. A PRG betöltési címe
+`$1001`, a BASIC stub `10 SYS4109`.
+
+Az új `gyujtogetos_mc` a Spectrum gyűjtős logikájának portolt
+paraméterezett változata: C16-on egy pálya és legfeljebb egy ellenfél,
+Plus/4-en 1–5 pálya és legfeljebb két ellenfél. A kötelező csillagok
+flood filllel ellenőrzötten elérhetők; a Plus/4 extra 4 csillag bónusz.
+Részletek és a bizonyítékok korlátai:
+[C16_GENERALAS.md](C16_GENERALAS.md).
+
 ## Sebesség BASIC vs gépi kód
 
 - Gépi kód: képkocka-szinkron főciklus (ZX81 wait_frame /
@@ -81,7 +96,7 @@ memóriatérképpel fordult. Tesztek:
   Node-fordítással ellenőrzött, 8 emulátorban is.
 - A RETROHUB.html böngészőben ebben a körben nem futott;
   a beágyazott modulok bájtra azonosak a forrásokkal, mind
-  a 21 scriptblokk szintaxisa rendben, a regisztráció
+  a 22 scriptblokk szintaxisa rendben, a regisztráció
   Node-ban böngésző-szimulációval bizonyított (25/78 váz).
 
 ## TVC: 18 gépi kódú váz (v9.4.19, felfelé portolás Spectrumból)

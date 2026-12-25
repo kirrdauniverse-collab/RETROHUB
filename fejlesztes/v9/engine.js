@@ -222,7 +222,7 @@
     if (mid === 'zxs' && window.RHZXSPEC) fr.append(window.RHZXSPEC.panel(el, row, btn, help, log));
     /* v9.4.19: TVC AI-generálási kör (RHTVC), 18 gépi kódú játékváz, .cas/.wav */
     if (mid === 'tvc' && window.RHTVC) fr.append(window.RHTVC.panel(el, row, btn, help, log));
-    /* v9.4.21: C16 AI-generálási kör (RHC16), 21 gépi kódú játékváz, .prg */
+    /* v9.4.21: C16 AI-generálási kör (RHC16), 22 gépi kódú váz (19 játék + 3 app), .prg */
     if (mid === 'c16' && window.RHC16) fr.append(window.RHC16.panel(el, row, btn, help, log));
     /* v9.4.22: C64 AI-generálási kör (RHC64), 21 gépi kódú játékváz, VIC-II sprite + SID + joystick, .prg */
     if (mid === 'c64' && window.RHC64) fr.append(window.RHC64.panel(el, row, btn, help, log));

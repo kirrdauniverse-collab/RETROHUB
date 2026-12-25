@@ -25,7 +25,11 @@ gépi kód hatása van, opció nélkül az alapjáték fut.
   képernyő (sebesség/nehézség/hang).
 - Új hasznos appok mindhárom gépen: `naptar_mc`, `szovegszerkeszto_mc`,
   `szamologep_mc`.
-- Vázszámok: ZX81 16 gépi kód, Spectrum 21, TVC 21 (18 játék + 3 app).
+- C16/Plus/4: a meglévő gépi kódú opciók mellett `memory` (16/64),
+  `sound`, valamint a `gyujtogetos_mc` `stars`, `levels`, `enemies`,
+  `fixedStar`, `starX`, `starY` paraméterei.
+- Vázszámok: ZX81 14 gépi kód, Spectrum 22 gépi kód, TVC 21
+  (18 játék + 3 app), C16/Plus/4 22 (19 játék + 3 app).
 
 ## Őszinte korlátok
 - ZX81: LAST_K miatt két játékos nem tud egyszerre gombot tartani
