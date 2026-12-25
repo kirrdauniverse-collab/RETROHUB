@@ -1,6 +1,6 @@
 /* ================================================================
    RETROHUB — ZX Spectrum gépi kódú (Z80) játékvázak
-   A zxspecgen.js 60 BASIC vázának gépi kódú párjai: ugyanazok a
+   A zxspecgen.js 61 BASIC vázának gépi kódú párjai: ugyanazok a
    műfajok színes attribútum-grafikával és beeper hanggal, de
    BASIC helyett valódi Z80 assemblyből fordítva.
 
@@ -8,8 +8,9 @@
      var mc = require('./mc-zxspec.js')({ asmToTap: RHZXSPEC.asmToTap });
      var r = mc.templates.labirintus_mc.build({ title: '...', time: 60 });
    A build(p) paraméterezett assembly forrást készít, és azt adja
-   át a deps.asmToTap(src) függvénynek (ORG 32768, BASIC betöltő:
-   CLEAR / LOAD "" CODE / RANDOMIZE USR — azt az asmToTap teszi rá).
+   át a deps.asmToTap(src) függvénynek (48K: ORG 32768; memory:16:
+   ORG 24576, BASIC betöltő: CLEAR / LOAD "" CODE / RANDOMIZE USR —
+   azt az asmToTap teszi rá).
 
    Közös motor minden vázban:
    - 8x8 csempék (bitmap 16384, attribútum 22528), ROM betűkészlet
@@ -20,7 +21,7 @@
    - HALT-alapú 50 Hz-es időzítés, visszaszámláló, HUD
      (PONT/ELET/IDO), címképernyő, győzelem/vereség képernyő,
      R = újraindítás
-   - térkép-puffer a 45056-os címen (nem része a .tap-nak)
+   - térkép-puffer 48K-ban 45056, 16K-ban 32000 (nem része a .tap-nak)
    ================================================================ */
 'use strict';
 
@@ -574,8 +575,14 @@ function commonData(p, o) {
   ].join('\n') + '\n';
 }
 
-function makeSrc(p, o, gameAsm, gameData) {
-  return 'ORG 32768\nBUF EQU 45056\nJP START\n' +
+function makeSrc(p, o, gameAsm, gameData, options) {
+  options = options || {};
+  var memory = parseInt(p.raw && p.raw.memory, 10);
+  var defaultOrg = memory === 16 ? 24576 : 32768;
+  var org = options.org || p.raw.org || defaultOrg;
+  var defaultBuf = org < 32768 ? 32000 : 45056;
+  var buf = options.buf || p.raw.buf || defaultBuf;
+  return 'ORG ' + org + '\nBUF EQU ' + buf + '\nJP START\n' +
     commonRoutines(p) + gameAsm + '\n' + (gameData || '') + '\n' +
     commonData(p, o);
 }
@@ -5287,6 +5294,74 @@ function buildSzamoloMc(p0) {
   }, game, data);
 }
 
+  function buildGyujtoMc(p0) {
+    var p = params(p0, 'CSILLAG MC');
+    var stars = clampInt(p.raw.stars, 3, 3, 20);
+    var time = clampInt(p.raw.time, 60, 15, 250);
+    var lives = clampInt(p.raw.lives, 3, 1, 9);
+    var div = paceDiv(p.speed, 8);
+    var fixed = optOn(p0, 'fixedStar');
+    var memory48 = parseInt(p.raw.memory, 10) === 48;
+    var starX = clampInt(p.raw.starX, 18, 0, 31);
+    var starY = clampInt(p.raw.starY, 12, 1, 21);
+    var inkAttr = attr(p.paper, p.ink);
+    var paperAttr = attr(p.paper, p.paper);
+    var starSetup = (fixed ? setV('CAX', starX) + setV('CAY', starY) : 'CALL COLNEWSTAR\n') + 'CALL COLSTAR\n';
+    var game = startHead() +
+      setV('SCORE', 0) + setV('LIVES', lives) + setV('TIME', time) +
+      setV('FRAME', 0) + setV('PACE', 0) +
+      'COLSTART: LD A,' + paperAttr + '\nCALL INITSCR\n' +
+      setV('CPX', 16) + setV('CPY', 12) + setV('SCORE', 0) +
+      setV('TIME', time) + setV('FRAME', 0) + setV('PACE', 0) +
+      setV('COLARM', 0) + starSetup + 'CALL COLHERO\nCALL HUD\n' +
+      prS('COLHELP', 22, 2, inkAttr) +
+      'COLLOOP: HALT\nCALL CTICK\nCALL SCAN\n' + paceGate(div, 'COLLOOP') +
+      'LD A,(CPX)\nLD (CNX),A\nLD A,(CPY)\nLD (CNY),A\n' +
+      keyBit('K1', 1, 'COLL') + keyBit('K1', 2, 'COLR') +
+      keyBit('K1', 4, 'COLU') + keyBit('K1', 8, 'COLD') +
+      'JP COLCHECK\n' +
+      'COLL: ' + decV('CNX') + 'JP COLCHECK\n' +
+      'COLR: ' + incV('CNX') + 'JP COLCHECK\n' +
+      'COLU: ' + decV('CNY') + 'JP COLCHECK\n' +
+      'COLD: ' + incV('CNY') +
+      'COLCHECK: LD A,(CNX)\nCP 32\nJP C,COLXOK\n' + setV('CNX', 31) +
+      'COLXOK: LD A,(CNY)\nCP 1\nJP NC,COLYHI\n' + setV('CNY', 1) +
+      'COLYHI: LD A,(CNY)\nCP 22\nJP C,COLYOK\n' + setV('CNY', 21) +
+      'COLYOK: LD A,(CPX)\nLD B,A\nLD A,(CAX)\nCP B\nJP NZ,COLARMED\n' +
+      'LD A,(CPY)\nLD B,A\nLD A,(CAY)\nCP B\nJP NZ,COLARMED\n' +
+      'JP COLCAND\n' +
+      'COLARMED: LD A,1\nLD (COLARM),A\n' +
+      'COLCAND: LD A,(CNX)\nLD B,A\nLD A,(CAX)\nCP B\nJP NZ,COLMOVE\n' +
+      'LD A,(CNY)\nLD B,A\nLD A,(CAY)\nCP B\nJP NZ,COLMOVE\n' +
+      'LD A,(COLARM)\nOR A\nJP Z,COLMOVE\n' +
+      'LD A,0\nLD (COLARM),A\n' +
+      'LD A,1\nCALL ADDSCORE\n' + beepS(25, 20) + 'CALL HUD\n' +
+      'LD A,(SCORE)\nCP ' + stars + '\nJP C,COLMOVE\nJP WIN\n' +
+      'LD A,(CAY)\nLD B,A\nLD A,(CAX)\nLD C,A\nLD A,' + TILE.blank +
+      '\nCALL CELL\n' + starSetup +
+      'COLMOVE: LD A,(CPY)\nLD B,A\nLD A,(CPX)\nLD C,A\nLD A,' + TILE.blank +
+      '\nCALL CELL\nLD A,(CNX)\nLD (CPX),A\nLD A,(CNY)\nLD (CPY),A\n' +
+      'CALL COLHERO\nJP COLLOOP\n' +
+      'CTICK: ' + incV('FRAME') + 'LD A,(FRAME)\nCP 50\nRET C\n' + setV('FRAME', 0) +
+      'LD A,(TIME)\nOR A\nRET Z\n' + decV('TIME') + 'CALL HUD\n' +
+      'LD A,(TIME)\nOR A\nJP Z,COLLIFE\nRET\n' +
+      'COLLIFE: ' + decV('LIVES') +
+      'LD A,(LIVES)\nOR A\nJP Z,LOSE\nJP COLSTART\n' +
+      'COLNEWSTAR: CALL RAND\nAND 31\nCP 1\nJP C,COLNEWSTAR\n' +
+      'CP 31\nJP NC,COLNEWSTAR\nLD (CAX),A\nCALL RAND\nAND 31\n' +
+      'CP 2\nJP C,COLNEWSTAR\nCP 20\nJP NC,COLNEWSTAR\nLD (CAY),A\nRET\n' +
+      'COLSTAR: ' + cellXYoff(TILE.star, 'CAY', 'CAX', 0) + 'RET\n' +
+      'COLHERO: ' + cellXYoff(TILE.hero, 'CPY', 'CPX', 0) + 'RET\n';
+    var data = 'COLHELP: DB "OQ MOZGAS, GYUJTS CSILLAGOT",0\n' +
+      'CAX DB 0\nCAY DB 0\nCNX DB 0\nCNY DB 0\nCPX DB 0\nCPY DB 0\nCOLARM DB 0\n';
+    return makeSrc(p, {
+      title: p.title,
+      help: ['OQ VAGY 5678 = MOZGAS', 'GYUJTS ' + stars + ' CSILLAGOT',
+        'IDO: ' + time + ' MP'],
+      win: 'MIND MEGVAN!', lose: 'LEJART AZ IDO'
+    }, game, data, { org: memory48 ? 32768 : 24576, buf: memory48 ? 45056 : 32000 });
+  }
+
 /* ---------------- export ---------------- */
 function createMc(deps) {
   if (!deps || typeof deps.asmToTap !== 'function') {
@@ -5308,6 +5383,9 @@ function createMc(deps) {
   }
   return {
     templates: {
+      gyujtogetos_mc: wrap('gyujtogetos_mc',
+        'ZX81-váz felfelé portolva: Z80 csillaggyűjtés, 16K-s ORG 24576/BUF 32000 vagy 48K-s ORG 32768/BUF 45056, életek és beeper; opciók: fixedStar, starX, starY',
+        buildGyujtoMc),
       labirintus_mc: wrap('labirintus_mc',
         'Gépi kódú labirintus szellemmel, visszaszámlálóval',
         buildLabirintusMc),

@@ -84579,17 +84579,17 @@ Q('#ai-model').addEventListener('change', function(){ setTimeout(loadNote, 30); 
 
   /* ---------------- tudásbázis rendszerprompt ---------------- */
   var SYS = [
-    'You generate Sinclair ZX81 (16 KB RAM) games inside RETROHUB. A built-in compiler turns your reply into a loadable .p file and loads it into the emulator. If compilation fails, the exact error is sent back to you; fix it and reply with the complete corrected code.',
+    'You generate Sinclair ZX81 (16 KB RAM) games inside RETROHUB using a machine- and game-style-specific prompt. First make a structured plan and check the hardware limits. Templates are internal reference material, not output files; adapt original BASIC or Z80 source to the request. The built-in compiler/packager creates the .p file. If compilation or static checking fails, the exact error is sent back to you; fix it and reply with the complete corrected plan and source.',
     '',
-    'Reply with EXACTLY ONE fenced block, nothing else:',
-    '```zx81-template',
-    '{"template":"labirintus","title":"...","time":60,"levelStep":3,"minTime":24}',
+    'Reply with a ```zx81-plan JSON block describing genre, view, controls, levels, enemies, collectibles, score, lives, difficulty and graphics, followed by exactly one source block:',
+    '```zx81-plan',
+    '{"genre":"labirintus","view":"single-screen","controls":"5/6/7/8","levels":3,"enemies":0,"collectibles":true,"score":true,"lives":3,"difficulty":2,"graphics":"inverse-title/block-hud"}',
     '```',
-    'or ```basic ... ``` with a full BASIC listing, or ```asm ... ``` with Z80 assembly.',
+    'Then exactly one ```zx81-template JSON block (only when an existing template is appropriate), or ```basic ... ``` with a full BASIC listing, or ```asm ... ``` with Z80 assembly. Do not return a copied skeleton or a binary .p file.',
     '',
-    'PREFER a template when the request fits one: templates are proven game engines, only parameters change. Templates:',
+    'Use templates only as optional reference when the request fits one; do not prefer or copy a skeleton blindly. Templates and their parameters:',
     '- "labirintus": machine-code maze escape game, procedurally generated maze every level, countdown timer, levels. Params: title (max 28 chars), time (seconds level 1, 20-99), levelStep (seconds less per level), minTime, wall (ZX81 char code, default 136 grey chequer), player (default 180 inverse O), exit (default 170 inverse E).',
-    '- "gyujtogetos": BASIC collect-the-stars game, cursor keys 5/6/7/8, score and timer. Params: title, stars (3-20), time (seconds).',
+    '- "gyujtogetos": BASIC collect-the-stars game with block/inverse title graphics, cursor keys 5/6/7/8, score, timer and persistent lives. Params: title, stars (3-20), time (seconds), lives (1-9), speed (PAUSE 1-20).',
     '- "pattogo": BASIC bouncing ball PLOT demo with trail. Params: title, speed (PAUSE value 1-20).',
     '- "autos": car simulator, road with edges shifting, steering 5/8, speed 7 faster / 6 slower, oncoming obstacles, distance goal. Params: title, speed (1-9 start pace), difficulty (1-5 obstacle density), roadWidth (6-16), distance (100-2000 goal), car, obstacle (single ZX81 char).',
     '- "vonatos": train simulator, accelerate 8 / brake 5, stop inside the station zone, overshoot loses, score for precision. Params: title, stations (1-9), maxSpeed (3-12), difficulty (1-5, narrower zone), train (single char).',
@@ -84615,7 +84615,8 @@ Q('#ai-model').addEventListener('change', function(){ setTimeout(loadNote, 30); 
     '- Timer: FRAMES (16436) counts down from 65535 at 50 Hz in SLOW mode.',
     '- Traps that froze real programs: CDFLAG (16443) must be 64 in the .p file (192 is wrong); DF_SZ=2 with unterminated edit line freezes VB81; table index overflow (index AND 7 over a 6-entry table) loops forever; register clashes between routines (B as row counter) kill keyboard echo; first-match keyword search without scoring picks the wrong topic.',
     '- No sound hardware. 16 KB RAM total; keep machine code + data under ~12 KB.',
-    '- Quality bar: title screen, clear goal, HUD (time/score/level), win and lose messages, restart on keypress, inverse/grey-chequer graphics. A bare demo is not acceptable.'
+    '- 0x76 may occur in REM/data payloads and is not a global rejection rule. LIST-ability is not a load test. Document the actual autostart mechanism (SAVE/NXTLIN, RUN, or RANDOMIZE USR entry); 0/0 alone does not prove game logic.',
+    '- Quality bar: title screen with machine-native block/inverse graphics, clear goal, HUD (time/score/lives/level), multiple levels or waves where space allows, win and lose messages, restart on keypress. Distinguish template parameters from genuinely generated source and emulator proof from real-hardware proof.'
   ].join('\n');
 
   /* ---------------- sablonkönyvtár ---------------- */
@@ -84672,27 +84673,33 @@ Q('#ai-model').addEventListener('change', function(){ setTimeout(loadNote, 30); 
       }
     },
     gyujtogetos: {
-      desc: 'BASIC csillaggyűjtögetős játék pontszámmal és idővel',
+      desc: 'BASIC csillaggyűjtögetős: blokkgrafikás címsáv, életek, sebesség, pont/idő, explicit csillagkoordináták',
       build: function (p) {
         p = p || {};
         var stars = Math.max(3, Math.min(20, parseInt(p.stars, 10) || 10));
         var time = Math.max(15, Math.min(300, parseInt(p.time, 10) || 60));
+        var lives = Math.max(1, Math.min(9, parseInt(p.lives, 10) || 3));
+        var speed = Math.max(1, Math.min(20, parseInt(p.speed, 10) || 4));
+        p.stars = stars; p.time = time; p.lives = lives; p.speed = speed;
         var title = String(p.title || 'CSILLAGGYUJTES').toUpperCase().replace(/[^A-Z0-9 .\-]/g, '').slice(0, 30);
         var src = [
           '10 SLOW', '20 CLS',
           '30 PRINT AT 0,0;"' + title + '"',
+          '35 FOR I=1 TO 32',
+          '36 PRINT AT 1,I-1;CHR$ 136',
+          '37 NEXT I',
           '40 PRINT AT 2,0;"GYUJTS OSSZE ' + stars + ' CSILLAGOT"',
           '50 PRINT AT 3,0;"5 BAL 6 LE 7 FEL 8 JOBB"',
           '60 PRINT AT 5,0;"NYOMJ EGY GOMBOT"',
           '70 IF INKEY$="" THEN GOTO 70',
+          '75 LET L=' + lives,
           '80 CLS', '90 LET X=16', '100 LET Y=12', '110 LET S=0',
           '120 LET T=' + time, '130 LET F=0',
-          '140 FOR I=1 TO ' + stars,
-          '150 LET A=INT (RND*30)+1', '160 LET B=INT (RND*18)+2',
-          '170 PRINT AT B,A;"*"', '180 NEXT I',
-          '190 PRINT AT 0,0;"PONT ";S;" IDO ";T;"   "',
+          '140 LET A=INT (RND*30)+1', '150 LET B=INT (RND*18)+2',
+          '160 PRINT AT B,A;"*"',
+          '190 PRINT AT 0,0;"P:";S;" I:";T;" L:";L',
           '200 PRINT AT Y,X;"O"',
-          '210 PAUSE 4', '220 LET F=F+1',
+          '210 PAUSE ' + speed, '220 LET F=F+1',
           '230 IF F>=12 THEN LET T=T-1',
           '240 IF F>=12 THEN LET F=0',
           '250 IF T<=0 THEN GOTO 400',
@@ -84704,16 +84711,26 @@ Q('#ai-model').addEventListener('change', function(){ setTimeout(loadNote, 30); 
           '310 IF K$="7" THEN LET Y=Y-1',
           '320 IF X<0 THEN LET X=0', '330 IF X>31 THEN LET X=31',
           '340 IF Y<1 THEN LET Y=1', '350 IF Y>20 THEN LET Y=20',
-          '360 IF PEEK (PEEK 16398+256*PEEK 16399+1+Y*33+X)=42 THEN LET S=S+1',
+          '360 LET C=0',
+          '361 IF X=A AND Y=B THEN LET C=1',
+          '362 IF C=1 THEN LET S=S+1',
+          '363 IF C=1 THEN PRINT AT B,A;" "',
+          '364 IF C=1 THEN LET A=INT (RND*30)+1',
+          '365 IF C=1 THEN LET B=INT (RND*18)+2',
+          '366 IF C=1 THEN PRINT AT B,A;"*"',
           '370 IF S>=' + stars + ' THEN GOTO 430',
           '380 GOTO 190',
-          '400 CLS', '410 PRINT AT 10,5;"LEJART AZ IDO. PONT: ";S',
-          '420 GOTO 460',
+          '400 LET L=L-1',
+          '405 IF L>0 THEN GOTO 80',
+          '410 CLS', '420 PRINT AT 10,5;"LEJART AZ IDO. PONT: ";S',
+          '425 PRINT AT 12,5;"UJ JATEK: GOMB"',
+          '426 IF INKEY$="" THEN GOTO 426',
+          '427 GOTO 75',
           '430 CLS', '440 PRINT AT 10,5;"MIND MEGVAN. IDO: ";T',
           '450 PRINT AT 12,5;"UGYES VOLTAL"',
-          '460 PRINT AT 14,5;"UJ JATEK: GOMB"',
-          '470 IF INKEY$="" THEN GOTO 470',
-          '480 GOTO 80'
+          '455 PRINT AT 14,5;"UJ JATEK: GOMB"',
+          '456 IF INKEY$="" THEN GOTO 456',
+          '457 GOTO 75'
         ].join('\n');
         var r = basicToP(src);
         r.template = 'gyujtogetos'; r.params = p; r.source = src;
@@ -86680,9 +86697,10 @@ donkey.desc = 'Donkey Kong stílusú mászás guruló hordókkal, 3-5 gerenda';
 
   /* ---------------- válasz feldolgozása ---------------- */
   function extractBlock(text) {
-    var m = /```(zx81-template|basic|asm|z80|assembly)?\s*\n([\s\S]*?)```/i.exec(text);
+    var source = String(text || '').replace(/```zx81-plan\s*\n[\s\S]*?```/ig, '');
+    var m = /```(zx81-template|basic|asm|z80|assembly)?\s*\n([\s\S]*?)```/i.exec(source);
     if (m) return { lang: (m[1] || '').toLowerCase(), body: m[2].trim() };
-    var t = String(text).trim();
+    var t = source.trim();
     if (/^\{/.test(t)) return { lang: 'zx81-template', body: t };
     if (/^\d+\s+\S/m.test(t)) return { lang: 'basic', body: t };
     if (/\b(ld|jp|jr|call|ret)\b/i.test(t)) return { lang: 'asm', body: t };
@@ -86722,6 +86740,147 @@ donkey.desc = 'Donkey Kong stílusú mászás guruló hordókkal, 3-5 gerenda';
     return 'kész (betöltési út nincs)';
   }
 
+  var ZX81_16K_PROFILE = {
+    name: 'ZX81 16 KB', imageLimit: 16375, machineCodeLimit: 12000,
+    columns: 32, rows: 24, sound: false
+  };
+
+  function zx81PlanInteger(value, min, max, fallback, notes, name) {
+    var number = parseInt(value, 10);
+    if (isNaN(number)) {
+      if (value != null) notes.push(name + ' érvénytelen, alapérték használva.');
+      return fallback;
+    }
+    if (number < min || number > max) notes.push(name + ' ' + min + '–' + max + ' közé korlátozva.');
+    return Math.max(min, Math.min(max, number));
+  }
+
+  function zx81PlanText(value, fallback, max, notes) {
+    var text = value == null ? fallback : String(value).toUpperCase();
+    if (text.length > max) {
+      notes.push('A cím ' + max + ' karakterre rövidítve.');
+      text = text.slice(0, max);
+    }
+    return text || fallback;
+  }
+
+  function zx81GuessGenre(request) {
+    var text = String(request || '');
+    if (/labirintus|maze/i.test(text)) return 'labirintus';
+    if (/csillag|gyujt|collect/i.test(text)) return 'gyujtogetos';
+    if (/pattogo|bounce/i.test(text)) return 'pattogo';
+    if (/pacman/i.test(text)) return 'pacman';
+    if (/platform|ugras|jump/i.test(text)) return 'platform';
+    if (/galaga|lovold|shooter/i.test(text)) return 'galaga';
+    if (/autos|verseny|race/i.test(text)) return 'autos';
+    if (/kaland|adventure/i.test(text)) return 'kaland';
+    return 'labirintus';
+  }
+
+  function zx81NormalizePlan(request, supplied, source) {
+    var raw = supplied && typeof supplied === 'object' ? supplied : {};
+    var notes = [];
+    var genre = String(raw.genre || zx81GuessGenre(request)).toLowerCase();
+    var defaultLevels = genre === 'labirintus' ? 3 : 1;
+    var defaultEnemies = /galaga|platform|autos|pacman|kaland/.test(genre) ? 1 : 0;
+    var plan = {
+      genre: genre,
+      view: String(raw.view || 'single-screen'),
+      controls: String(raw.controls || '5/6/7/8'),
+      levels: zx81PlanInteger(raw.levels, 1, 9, defaultLevels, notes, 'Pályaszám'),
+      enemies: zx81PlanInteger(raw.enemies, 0, 9, defaultEnemies, notes, 'Ellenfelek'),
+      collectibles: raw.collectibles !== false,
+      score: raw.score !== false,
+      lives: zx81PlanInteger(raw.lives, 1, 9, 3, notes, 'Életek'),
+      difficulty: zx81PlanInteger(raw.difficulty, 1, 5, 2, notes, 'Nehézség'),
+      sound: false,
+      title: zx81PlanText(raw.title, 'RETROHUB ZX81', 32, notes),
+      graphics: String(raw.graphics || 'inverse-title/block-hud'),
+      titleScreen: raw.titleScreen !== false,
+      endScreens: raw.endScreens !== false
+    };
+    if (raw.sound) notes.push('ZX81-en nincs hang: a kért hang elhagyva.');
+    return { plan: plan, notes: notes, source: source || 'heuristic' };
+  }
+
+  function zx81ReadPlan(text) {
+    var match = /```zx81-plan\s*\n([\s\S]*?)```/i.exec(String(text || ''));
+    if (!match) return null;
+    var plan;
+    try { plan = JSON.parse(match[1]); }
+    catch (e) { throw new Error('Hibás zx81-plan JSON: ' + e.message); }
+    if (!plan || typeof plan !== 'object' || Array.isArray(plan)) {
+      throw new Error('A zx81-plan JSON objektum legyen.');
+    }
+    return plan;
+  }
+
+  function zx81SuggestTemplate(plan) {
+    var names = {
+      labirintus: 'labirintus', gyujtogetos: 'gyujtogetos', pattogo: 'pattogo',
+      platform: 'platform', galaga: 'galaga', autos: 'autos', kaland: 'kaland', pacman: 'pacman'
+    };
+    return names[plan.genre] || 'labirintus';
+  }
+
+  function zx81CheckBasic(source) {
+    var issues = [], seen = {};
+    String(source || '').split(/\r?\n/).forEach(function (raw, index) {
+      if (!raw.trim()) return;
+      var match = /^(\d+)\s+/.exec(raw.trim());
+      if (!match) issues.push('Hiányzó BASIC sorszám az ' + (index + 1) + '. sorban.');
+      else {
+        var number = parseInt(match[1], 10);
+        if (seen[number]) issues.push('Ismételt BASIC sorszám: ' + number);
+        seen[number] = true;
+      }
+      if (/[^\x00-\x7F£]/.test(raw)) issues.push('Nem ZX81-kompatibilis karakter az ' + (index + 1) + '. sorban.');
+    });
+    return issues;
+  }
+
+  function zx81CheckResult(result) {
+    var issues = [];
+    if (!result || !result.bytes || result.bytes.length !== result.size) {
+      issues.push('A kimenet mérete és bájt tömbje nem egyezik.');
+      return issues;
+    }
+    if (result.size > ZX81_16K_PROFILE.imageLimit) issues.push('A .p kép nagyobb a 16 KB-os korlátnál.');
+    if (result.mcSize > ZX81_16K_PROFILE.machineCodeLimit) issues.push('A gépi kód meghaladja a 12000 bájtos munkakorlátot.');
+    if (result.kind === 'basic') issues = issues.concat(zx81CheckBasic(result.source));
+    if (result.kind === 'asm' && !/(?:\bORG\s+16514\b|\*\s*=\s*16514)/i.test(result.source || '')) {
+      issues.push('A gépi kód forrása nem ORG 16514 belépési címet használ.');
+    }
+    return issues;
+  }
+
+  function zx81MakeReport(result, planInfo, issues) {
+    return {
+      machine: ZX81_16K_PROFILE.name,
+      sizeBytes: result.size,
+      machineCodeBytes: result.mcSize == null ? null : result.mcSize,
+      basicLines: result.lines == null ? null : result.lines,
+      template: result.template || null,
+      parameters: result.params || null,
+      codeOrigin: result.template ? 'parameterized-template' : 'model-source',
+      plan: planInfo.plan,
+      planSource: planInfo.source,
+      simplifications: planInfo.notes,
+      staticErrors: issues,
+      emulatorProof: result.proof && result.proof.emulator ? result.proof.emulator : 'not-run',
+      hardwareProof: result.proof && result.proof.hardware ? result.proof.hardware : 'not-run'
+    };
+  }
+
+  function zx81NormalizeProof(proof) {
+    if (proof && typeof proof === 'object') {
+      return { emulator: proof.emulator || 'reported', hardware: proof.hardware || 'not-run' };
+    }
+    if (proof === true) return { emulator: 'passed', hardware: 'not-run' };
+    if (proof === false) return { emulator: 'failed', hardware: 'not-run' };
+    return { emulator: proof ? String(proof) : 'not-proven', hardware: 'not-run' };
+  }
+
   /* ---------------- generálási kör ----------------
      chatFn(prompt, system, history) -> Promise<string>
      Alapértelmezés: a meglévő RHAI réteg (Pollinations/OpenRouter/
@@ -86729,6 +86888,7 @@ donkey.desc = 'Donkey Kong stílusú mászás guruló hordókkal, 3-5 gerenda';
   function generate(request, opts) {
     opts = opts || {};
     var rounds = Math.max(1, Math.min(5, opts.rounds || 3));
+    var systemPrompt = opts.systemPrompt || SYS;
     var chatFn = opts.chatFn || function (prompt, system, history) {
       if (!window.RHAI || !window.RHAI.chat) return Promise.reject(new Error('Nincs AI szolgáltató (RHAI)'));
       return window.RHAI.chat(prompt, system, history || []);
@@ -86737,28 +86897,66 @@ donkey.desc = 'Donkey Kong stílusú mászás guruló hordókkal, 3-5 gerenda';
     var history = [];
     var prompt = request;
     var attempt = 0;
+
+    function repair(e) {
+      onLog('Javítási kör: ' + e.message);
+      if (attempt >= rounds) throw new Error('A generálás ' + rounds + ' körben sem sikerült. Utolsó hiba: ' + e.message);
+      prompt = 'The RETROHUB generation or emulator test rejected your reply with this error:\n' + e.message +
+        '\nFix it and reply with a ```zx81-plan JSON block and exactly one ```zx81-template / ```basic / ```asm source block.';
+      return step();
+    }
+
+    function complete(result, planInfo, issues) {
+      result.plan = planInfo.plan;
+      result.planSource = planInfo.source;
+      result.codeOrigin = result.template ? 'parameterized-template' : 'model-source';
+      result.proof = { emulator: 'not-run', hardware: 'not-run' };
+      result.report = zx81MakeReport(result, planInfo, issues);
+      if (opts.load !== false) result.loaded = loadIntoEmulator(result, opts.name);
+      if (typeof opts.emulatorTest === 'function') {
+        return Promise.resolve().then(function () { return opts.emulatorTest(result); }).then(function (proof) {
+          if (proof === false || (proof && proof.emulator === 'failed')) throw new Error('Emulátoros teszt sikertelen.');
+          result.proof = zx81NormalizeProof(proof);
+          result.report = zx81MakeReport(result, planInfo, issues);
+          onLog('Jelentés: ' + result.size + ' bájt; emulátor: ' + result.proof.emulator +
+            '; valódi hardver: ' + result.proof.hardware);
+          return result;
+        }).catch(function (e) { return repair(e); });
+      }
+      return result;
+    }
+
     function step() {
       attempt++;
       onLog('Kör ' + attempt + '/' + rounds + ': kérés a modellhez…');
-      return chatFn(prompt, SYS, history).then(function (reply) {
+      return chatFn(prompt, systemPrompt, history).then(function (reply) {
         history.push({ role: 'user', content: prompt });
         history.push({ role: 'assistant', content: reply });
         try {
+          var modelPlan = zx81ReadPlan(reply);
+          var suppliedPlan = modelPlan || opts.plan;
+          var planInfo = zx81NormalizePlan(request, suppliedPlan,
+            modelPlan ? 'model' : opts.plan ? 'option' : 'heuristic');
+          onLog('Terv: ' + planInfo.plan.genre + ', ' + planInfo.plan.view +
+            ', pályák=' + planInfo.plan.levels + ', életek=' + planInfo.plan.lives);
+          onLog('Gép/korlátok: ' + ZX81_16K_PROFILE.name +
+            (planInfo.notes.length ? '; ' + planInfo.notes.join(' ') : '; nincs egyszerűsítés'));
+          onLog('Vázválasztás: ' + zx81SuggestTemplate(planInfo.plan) +
+            ' (javaslat; a modell forrása dönt)');
+          onLog('Grafikai terv: ' + planInfo.plan.graphics);
           var result = compileReply(reply);
           onLog('Fordítás kész: ' + result.kind + (result.template ? ' (' + result.template + ' sablon)' : '') +
             ', .p méret ' + result.size + ' bájt' +
             (result.mcSize ? ', gépi kód ' + result.mcSize + ' bájt' : '') +
             (result.lines ? ', ' + result.lines + ' BASIC sor' : ''));
+          var issues = zx81CheckResult(result);
+          if (issues.length) throw new Error(issues.join(' '));
+          onLog('Statikus ellenőrzés: rendben; méret=' + result.size + ' bájt');
           result.reply = reply;
           result.roundsUsed = attempt;
-          if (opts.load !== false) result.loaded = loadIntoEmulator(result, opts.name);
-          return result;
+          return complete(result, planInfo, issues);
         } catch (e) {
-          onLog('Fordítási hiba: ' + e.message);
-          if (attempt >= rounds) throw new Error('A generálás ' + rounds + ' körben sem sikerült. Utolsó hiba: ' + e.message);
-          prompt = 'The RETROHUB compiler rejected your code with this error:\n' + e.message +
-            '\nFix it and reply again with EXACTLY ONE fenced block (zx81-template / basic / asm), complete code, nothing else.';
-          return step();
+          return repair(e);
         }
       });
     }
@@ -86769,7 +86967,7 @@ donkey.desc = 'Donkey Kong stílusú mászás guruló hordókkal, 3-5 gerenda';
   function panel(el, row, btn, help, log) {
     var fr = document.createDocumentFragment();
     fr.append(el('h3', null, 'ZX81 AI játékkészítő'));
-    fr.append(help('Modell: 🤖 AI gomb. Sablon/BASIC/assembly → .p fájl, betöltve. Hiba esetén max. 3 javítási kör.'));
+    fr.append(help('Modell: 🤖 AI gomb. Strukturált terv + sablon/BASIC/assembly; a csomagoló készíti a .p fájlt. A betöltés nem azonos az emulátoros teszttel; a jelentés külön jelzi a proof státuszt. Legfeljebb 3 javítási kör.'));
     var ta = el('textarea'); ta.rows = 3;
     ta.placeholder = 'Kérés (pl.: Pac-Man nehéz szellemmel, labirintus 45 másodperccel)';
     var out = el('div', 'rh-ai-log', 'Készen áll.');
@@ -86781,7 +86979,9 @@ donkey.desc = 'Donkey Kong stílusú mászás guruló hordókkal, 3-5 gerenda';
         generate(ta.value, { onLog: function (m) { out.textContent = m; log('ZX81 AI: ' + m); } })
           .then(function (r) {
             last = r;
-            out.textContent = 'Kész ' + r.roundsUsed + ' körben: ' + r.size + ' bájtos .p, ' + (r.loaded || '') + '.';
+            out.textContent = 'Kész ' + r.roundsUsed + ' körben: ' + r.size + ' bájtos .p; emulátor: ' +
+              (r.proof ? r.proof.emulator : 'not-run') + '; hardver: ' + (r.proof ? r.proof.hardware : 'not-run') +
+              (r.loaded ? '; ' + r.loaded : '') + '.';
           })
           .catch(function (e) { out.textContent = 'HIBA: ' + e.message; log('ZX81 AI hiba: ' + e.message); });
       }, 'primary'),
@@ -86807,6 +87007,8 @@ donkey.desc = 'Donkey Kong stílusú mászás guruló hordókkal, 3-5 gerenda';
     zx81codes: zx81codes, compileBasic: compileBasic, basicToP: basicToP,
     assemble: assemble, asmToP: asmToP, machineCodeToP: machineCodeToP,
     compileReply: compileReply, generate: generate,
+    ZX81_16K_PROFILE: ZX81_16K_PROFILE,
+    normalizePlan: zx81NormalizePlan, readPlan: zx81ReadPlan, checkResult: zx81CheckResult,
     registerTemplates: registerTemplates, resolveTemplate: resolveTemplate,
     loadIntoEmulator: loadIntoEmulator, panel: panel
   };
@@ -97058,7 +97260,7 @@ if (typeof window !== 'undefined' && window.RHZX81 && window.RHZX81MC &&
         prog.firstLine, prog.bytes.length)
       .concat(tapBlock(0xFF, prog.bytes));
     return { kind: 'basic', bytes: new Uint8Array(tap), size: tap.length,
-      lines: prog.lines, source: src };
+      lines: prog.lines, programBytes: prog.bytes.length, source: src };
   }
 
   function getAssembler() {
@@ -97077,8 +97279,9 @@ if (typeof window !== 'undefined' && window.RHZX81 && window.RHZX81MC &&
     if (org < 24576 || org > 60000) {
       throw new Error('Gépi kód ORG 24576..60000 közé essen (érkezett: ' + org + ')');
     }
-    if (org + r.bytes.length > 65536) {
-      throw new Error('Gépi kód túlnyúlik a 64K címtéren');
+    var addressLimit = org < 32768 ? 32768 : 65536;
+    if (org + r.bytes.length > addressLimit) {
+      throw new Error('Gépi kód túlnyúlik a ' + addressLimit + ' címen túli tartományon');
     }
     var loader = '10 CLEAR ' + (org - 1) + '\n' +
       '20 LOAD "" CODE ' + org + '\n' +
@@ -97090,7 +97293,8 @@ if (typeof window !== 'undefined' && window.RHZX81 && window.RHZX81MC &&
       .concat(tapHeader(3, name || 'RETROHUB', r.bytes.length, org, 32768))
       .concat(tapBlock(0xFF, r.bytes));
     return { kind: 'asm', bytes: new Uint8Array(tap), size: tap.length,
-      mcSize: r.bytes.length, org: org, source: src };
+      mcSize: r.bytes.length, org: org, addressEnd: org + r.bytes.length,
+      loaderBytes: prog.bytes.length, source: src };
   }
 
   /* ---------------- BASIC programépítő vázakhoz ---------------- */
@@ -101704,17 +101908,90 @@ function tplBoksz(p0) {
     return finish('western', p, P);
   }
 
+  function tplGyujtogetos(p0) {
+    var p = params(p0, 'CSILLAGGYUJTES');
+    var stars = clampInt(p.raw.stars, 3, 3, 20);
+    var time = clampInt(p.raw.time, 60, 15, 300);
+    var lives = clampInt(p.raw.lives, 3, 1, 9);
+    var speed = clampInt(p.raw.speed, 3, 1, 9);
+    var fixed = p.raw.fixedStar === true || p.raw.fixedStar === 1 || p.raw.fixedStar === 'true';
+    var starX = clampInt(p.raw.starX, 18, 0, 31);
+    var starY = clampInt(p.raw.starY, 12, 1, 21);
+    var P = new Prog();
+    var codes = header(P, p, ['hero', 'star'], [
+      'GYUJTS OSSZE ' + stars + ' CSILLAGOT',
+      'OQ VAGY 5678 = MOZGAS',
+      'SZINES GRAFIKA ES BEEP'
+    ]);
+    P.add('LET l=' + lives);
+    P.label('newlife');
+    P.add('CLS');
+    P.add('LET x=16: LET y=12: LET s=0: LET t=' + time + ': LET f=0: LET d=0');
+    if (fixed) P.add('LET a=' + starX + ': LET b=' + starY);
+    else P.add('LET a=INT(RND*30)+1: LET b=INT(RND*18)+2');
+    P.add('PRINT AT b,a; INK ' + p.accent + '; PAPER ' + p.paper + '; CHR$ ' + codes.star);
+    P.label('loop');
+    P.add('PRINT AT 0,0; INK ' + p.accent + '; PAPER ' + p.paper + '; "P:";s;" I:";t;" L:";l');
+    P.add('PRINT AT y,x; INK ' + p.ink + '; PAPER ' + p.paper + '; CHR$ ' + codes.hero);
+    P.add('PAUSE ' + speed);
+    P.add('LET f=f+1');
+    P.add('IF f>=12 THEN LET t=t-1');
+    P.add('IF f>=12 THEN LET f=0');
+    P.add('IF t<=0 THEN GO TO {timeout}');
+    P.add('LET ox=x: LET oy=y');
+    P.add('LET k$=INKEY$');
+    P.add('PRINT AT y,x; INK ' + p.ink + '; PAPER ' + p.paper + '; " "');
+    P.add('IF k$="o" OR k$="O" OR k$="5" THEN LET x=x-1');
+    P.add('IF k$="p" OR k$="P" OR k$="8" THEN LET x=x+1');
+    P.add('IF k$="q" OR k$="Q" OR k$="7" THEN LET y=y-1');
+    P.add('IF k$="a" OR k$="A" OR k$="6" THEN LET y=y+1');
+    P.add('IF x<0 THEN LET x=0');
+    P.add('IF x>31 THEN LET x=31');
+    P.add('IF y<1 THEN LET y=1');
+    P.add('IF y>21 THEN LET y=21');
+    P.add('LET c=0');
+    P.add('IF ox<>a OR oy<>b THEN LET d=1');
+    P.add('IF x=a AND y=b AND d=1 THEN LET c=1');
+    P.add('IF c=1 THEN LET d=0');
+    P.add('IF c=1 THEN LET s=s+1');
+    P.add('IF c=1 THEN PRINT AT b,a; INK ' + p.accent + '; PAPER ' + p.paper + '; " "');
+    if (fixed) P.add('IF c=1 THEN LET a=' + starX + ': LET b=' + starY);
+    else {
+      P.add('IF c=1 THEN LET a=INT(RND*30)+1');
+      P.add('IF c=1 THEN LET b=INT(RND*18)+2');
+    }
+    P.add('IF c=1 THEN PRINT AT b,a; INK ' + p.accent + '; PAPER ' + p.paper + '; CHR$ ' + codes.star);
+    P.add('IF s>=' + stars + ' THEN GO TO {winpre}');
+    P.add('GO TO {loop}');
+    P.label('timeout');
+    P.add('LET l=l-1');
+    P.add('IF l>0 THEN GO TO {newlife}');
+    P.add('GO TO {losepre}');
+    P.label('winpre');
+    P.add('CLS');
+    P.add('GO TO {win}');
+    P.label('losepre');
+    P.add('CLS');
+    P.add('GO TO {lose}');
+    endScreen(P, 'MIND MEGVAN!', 'LEJART AZ IDO');
+    udgData(P, ['hero', 'star']);
+    return finish('gyujtogetos', p, P);
+  }
+
   /* ---------------- tudásbázis rendszerprompt ---------------- */
   var SYS = [
-    'You generate ZX Spectrum 48K games inside RETROHUB. A built-in compiler turns your reply into a loadable .tap file and loads it into the emulator. If compilation fails, the exact error is sent back to you; fix it and reply with the complete corrected code.',
+    'You generate ZX Spectrum 16K and 48K games inside RETROHUB. A built-in compiler turns your reply into a loadable .tap file and loads it into the emulator. If compilation fails, the exact error is sent back to you; fix it and reply with the complete corrected code.',
     '',
-    'Reply with EXACTLY ONE fenced block, nothing else:',
+    'For the structured workflow reply with an optional ```spectrum-plan JSON block followed by EXACTLY ONE source fenced block. Legacy single source blocks are also accepted. The plan describes genre, view, controls, levels, enemies, collectibles, score, lives, difficulty, sound, title, graphics, titleScreen and endScreens; set memory to 16 or 48.',
     '```spectrum-template',
     '{"template":"labirintus","title":"...","time":90,"difficulty":2}',
     '```',
+    'Plan example: ```spectrum-plan {"genre":"gyujtogetos","engine":"mc","memory":16,"levels":1,"lives":3} ``` then a source block.',
     'or ```basic ... ``` with a full BASIC listing, or ```asm ... ``` with Z80 assembly.',
     '',
     'PREFER a template when the request fits one: templates are proven colour game engines with beeper sound, only parameters change. Templates:',
+    '- "gyujtogetos": ZX81-váz felfelé portolva, színes csillaggyűjtés, HUD, életek, idő, BEEP, win/lose és R újraindítás. Params: title, stars (3-20), time (15-300), lives (1-9), speed (1-9), colours. fixedStar/starX/starY csak determinisztikus teszthez.',
+    '- "gyujtogetos_mc": ugyanaz kompakt Z80 gépi kóddal; memory:16 esetén ORG 24576/BUF 32000, memory:48 esetén ORG 32768/BUF 45056.',
     '- "labirintus": colour maze, QAOP movement, dots, chasing ghost, countdown. Params: title, time (20-300 s), difficulty (1-5 ghost speed), speed, wall/paper/ink/accent/border (0-7).',
     '- "platform": platform game, gravity jump (Q), stars, flag goal, 3 lives. Params: title, difficulty, speed, layout (1-3), colours.',
     '- "akcio": Galaga-style shooter, O/P move, SPACE fire, alien formation, bombs, lives. Params: title, rows (2-5), cols (4-9), difficulty, speed, colours.',
@@ -101775,7 +102052,7 @@ function tplBoksz(p0) {
     "- \"rajzolo\": drawing program, cursor, 8 colours, 3 brushes, pen up/down, clear, point goal. Params: title, difficulty, speed, colours, goal, moves.",
     "- \"kaloz\": pirate adventure, sail a sea map, collect gold, cannon vs pirate ship, wind, port, treasure. Params: title, difficulty, speed, colours, gold, food, ammo, treasure (name).",
     "- \"western\": western saloon and duel, drink/poker/ammo choices, reaction-time shootout. Params: title, difficulty, speed, colours, money, rounds (duels to win), bet, hours.",
-    'MACHINE-CODE templates (Z80, full speed, colour + beeper, PREFER these for action/arcade/3D/strategy requests; add "engine":"mc" or use the _mc name): labirintus_mc, platform_mc, galaga_mc, pacman_mc, fps_mc (raycast), thirdperson_mc, openttd_mc, settlers_mc, kaland_mc, autos_mc, sokoban_mc, snake_mc, donkey_mc, breakout_mc, dungeon_mc, rpg_mc, vonatos_mc, repulos_mc, plus useful machine-code apps: naptar_mc (calendar 2000-2035, params year/month/day, QAOP day, F/G month, T/B year), szovegszerkeszto_mc (32x20 text editor, param text, typing/ENTER/DELETE/arrows), szamologep_mc (calculator + - * /, signed -9999..9999). Params: title, speed, difficulty, time, colours. Plain names are the BASIC versions; "engine":"basic" forces BASIC, "engine":"mc" forces machine code where available.',
+    'MACHINE-CODE templates (Z80, full speed, colour + beeper, PREFER these for action/arcade/3D/strategy requests; add "engine":"mc" or use the _mc name): gyujtogetos_mc, labirintus_mc, platform_mc, galaga_mc, pacman_mc, fps_mc (raycast), thirdperson_mc, openttd_mc, settlers_mc, kaland_mc, autos_mc, sokoban_mc, snake_mc, donkey_mc, breakout_mc, dungeon_mc, rpg_mc, vonatos_mc, repulos_mc, plus useful machine-code apps: naptar_mc (calendar 2000-2035, params year/month/day, QAOP day, F/G month, T/B year), szovegszerkeszto_mc (32x20 text editor, param text, typing/ENTER/DELETE/arrows), szamologep_mc (calculator + - * /, signed -9999..9999). Params: title, speed, difficulty, time, colours. Plain names are the BASIC versions; "engine":"basic" forces BASIC, "engine":"mc" forces machine code where available.',
     'MACHINE-CODE OPTIONS: some _mc templates accept an "options" object (flat keys also work), e.g. {"template":"fps_mc","options":{"aliens":true,"splitScreen":"versus"}}. Every option changes the generated machine code. fps_mc: wallVariety (textured/coloured wall types), aliens (armed aliens in the view, they shoot, SPACE shoots back), handWeapon (visible hand/weapon), weaponSwitch (1/2/3 or F, different ammo/damage), pickups (ammo/health/points), goal (goal text on title + win condition; string value = custom text), splitScreen "versus" (two half-screen raycast views, P1 QAOP+SPACE vs P2 Z/X/W/S+C, first to 3 hits) or "coop" (together against aliens). galaga_mc: twoPlayer (P2 Z/X+C), bonusLevel (extra harder final wave), coins (falling money), shop (between waves: 1 life / 2 fast fire / 3 shield), wavePattern "sine"|"zigzag"|"dive". platform_mc: instructions (text or true), collectibles (gems/hearts/keys), enemies (patrolling monsters, stomp them), goal. settlers_mc: resources (F house costs wood+stone, T blacksmith makes weapons, B soldier costs money+weapon), modern (S power plant, houses need energy, G road with a vehicle driving on it), goal. autos_mc and vonatos_mc: splitScreen "versus"|"coop" (two players, autos P1 O/P+Q/A vs P2 Z/X+W/S; vonatos P1 Q/A+SPACE vs P2 W/S+C). repulos_mc has no split screen. GRAPHICS/SETTINGS options for _mc templates: loadingScreen (attribute-graphics loading picture with progress bar before the title), settings (pre-game settings screen: speed/difficulty/sound, 1/2/3 select, Q/A adjust, ENTER start; sound toggles beeper, speed changes game pace, difficulty changes countdown/galaga pace), background (galaga_mc starfield, platform_mc star/mountain backdrop, fps_mc stars in the sky; value true or "mountains"), bigSprites (galaga_mc 2x2 ship and wider aliens), animatedSprites (platform_mc running hero and animated enemies). Combine options freely when the request asks for them; omit options for the plain game.',
     'Vary the cliches: change title, theme, layout, speed, difficulty and colours to fit the request; templates are engines, not fixed games.',
     '',
@@ -101787,11 +102064,13 @@ function tplBoksz(p0) {
     '- UDG: POKE USR "a"+i,byte for i=0..7 defines CHR$ 144; "b"=145 ... "u"=164. Block graphics CHR$ 128-143. ATTR(row,col) returns the attribute byte; SCREEN$(row,col) returns the character there (blank for UDG/graphics).',
     '- Strings: DIM m$(rows,32) makes a string array; m$(r) is a row, m$(r,c) one character, assignment to m$(r,c) works. DATA/READ/RESTORE for maps; RESTORE line before re-reading after restart or READ runs past the data.',
     '- Traps: PRINT AT row 22+ scrolls; long PRINT lines wrap and may scroll; array names are a SINGLE letter only (DIM a(10), DIM m$(10,32)); two-letter array names are a syntax error; variable names must not collide with keywords; FOR loop variables are single letters only (FOR ii is nonsense in BASIC); division by zero and array index out of range stop the program with an error report; RND is 0..1, use INT(RND*n). There is no MOD operator: use a-b*INT(a/b).',
-    '- Machine code: assembled at ORG 32768 by default (24576..60000 allowed), wrapped in a BASIC loader (CLEAR org-1 / LOAD "" CODE org / RANDOMIZE USR org) automatically. Do NOT write the loader. Screen bitmap at 16384 (6144 bytes, interleaved thirds), attributes at 22528 (768 bytes, row*32+col). Keyboard: IN A,(254) with row select in high byte, bits active low; or read LAST_K system variable 23560. Beeper: OUT (254),A bit 4 toggles the speaker, bit 0-2 border colour. IM 1 interrupt at 50 Hz; HALT waits for frame. Return with RET to BASIC or loop forever, but never crash into ROM.',
+    '- Machine code: use ORG 32768 and BUF 45056 for 48K; use ORG 24576 and BUF 32000 for 16K, with the code ending below 32768. The BASIC loader (CLEAR org-1 / LOAD "" CODE org / RANDOMIZE USR org) is generated automatically. Do NOT write the loader. Screen bitmap at 16384 (6144 bytes, interleaved thirds), attributes at 22528 (768 bytes, row*32+col). Keyboard: IN A,(254) with row select in high byte, bits active low; or read LAST_K system variable 23560. Beeper: OUT (254),A bit 4 toggles the speaker, bit 0-2 border colour. IM 1 interrupt at 50 Hz; HALT waits for frame. Return with RET to BASIC or loop forever, but never crash into ROM.',
+    '- Honesty: templates are parameterized reference engines, not output program files. Distinguish fixed template data, parameters and genuinely generated BASIC/assembly; emulator proof and real-hardware proof are separate.',
     '- Quality bar: title screen with instructions, HUD (score/lives/time), win AND lose endings, restart key, colour used deliberately, BEEP effects for actions, no placeholder text.'
   ].join('\n');
 
   var TEMPLATES = {
+    gyujtogetos: { desc: 'ZX81-váz felfelé portolva: színes csillaggyűjtés, életek és beeper', build: tplGyujtogetos },
     labirintus: { desc: 'Színes labirintus szellemmel, visszaszámlálóval', build: tplLabirintus },
     platform: { desc: 'Platformjáték gravitációval, csillagokkal, zászlóval', build: tplPlatform },
     akcio: { desc: 'Galaga-stílusú űrhajós lövöldözős', build: tplAkcio },
@@ -101875,21 +102154,26 @@ function tplBoksz(p0) {
 
   /* ---------------- válasz feldolgozása ---------------- */
   function extractBlock(text) {
-    var m = /```(spectrum-template|basic|asm|z80|assembly)?\s*\n([\s\S]*?)```/i.exec(text);
+    var cleaned = String(text || '').replace(/```spectrum-plan\s*\n[\s\S]*?```/ig, '');
+    var m = /```(spectrum-template|basic|asm|z80|assembly)?\s*\n([\s\S]*?)```/i.exec(cleaned);
     if (m) return { lang: (m[1] || '').toLowerCase(), body: m[2].trim() };
-    var t = String(text).trim();
+    var t = cleaned.trim();
     if (/^\{/.test(t)) return { lang: 'spectrum-template', body: t };
     if (/^\d+\s+\S/m.test(t)) return { lang: 'basic', body: t };
     if (/\b(ld|jp|jr|call|ret)\b/i.test(t)) return { lang: 'asm', body: t };
     throw new Error('A modell válaszában nincs felismerhető kódblokk (spectrum-template / basic / asm kell)');
   }
 
-  function compileReply(text) {
+  function compileReply(text, defaults) {
     var b = extractBlock(text);
     if (b.lang === 'spectrum-template' || /^\{/.test(b.body)) {
       var p;
       try { p = JSON.parse(b.body); }
       catch (e) { throw new Error('Hibás sablon-JSON: ' + e.message); }
+      var merged = {};
+      Object.keys(defaults || {}).forEach(function (k) { merged[k] = defaults[k]; });
+      Object.keys(p).forEach(function (k) { merged[k] = p[k]; });
+      p = merged;
       var t = TEMPLATES[resolveTemplate(p)];
       if (!t) throw new Error('Ismeretlen sablon: ' + p.template +
         ' (van: ' + Object.keys(TEMPLATES).join(', ') + ')');
@@ -101918,12 +102202,210 @@ function tplBoksz(p0) {
     return 'kész (betöltési út nincs)';
   }
 
-  /* ---------------- generálási kör ---------------- */
+  /* ---------------- Spectrum hardverprofilok és strukturált terv ---------------- */
+  var SPECTRUM_16K_PROFILE = {
+    name: 'ZX Spectrum 16 KB', memory: 16, memoryBytes: 16384,
+    imageLimit: 16000, basicLimit: 12000, machineCodeLimit: 8192,
+    orgMin: 24576, orgMax: 32767, addressLimit: 32768,
+    columns: 32, rows: 24, sound: true
+  };
+  var SPECTRUM_48K_PROFILE = {
+    name: 'ZX Spectrum 48 KB', memory: 48, memoryBytes: 49152,
+    imageLimit: 48000, basicLimit: 40000, machineCodeLimit: 40960,
+    orgMin: 24576, orgMax: 60000, addressLimit: 65536,
+    columns: 32, rows: 24, sound: true
+  };
+
+  function spectrumProfile(memory) {
+    return parseInt(memory, 10) === 16 ? SPECTRUM_16K_PROFILE : SPECTRUM_48K_PROFILE;
+  }
+  function spectrumPlanInteger(value, min, max, fallback, notes, name) {
+    var number = parseInt(value, 10);
+    if (isNaN(number)) {
+      if (value != null) notes.push(name + ' érvénytelen, alapérték használva.');
+      return fallback;
+    }
+    if (number < min || number > max) notes.push(name + ' ' + min + '–' + max + ' közé korlátozva.');
+    return Math.max(min, Math.min(max, number));
+  }
+  function spectrumPlanText(value, fallback, max, notes) {
+    var text = value == null ? fallback : String(value).toUpperCase();
+    if (text.length > max) {
+      notes.push('A cím ' + max + ' karakterre rövidítve.');
+      text = text.slice(0, max);
+    }
+    return text || fallback;
+  }
+  function spectrumGuessGenre(request) {
+    var text = String(request || '');
+    if (/csillag|gyujt|collect/i.test(text)) return 'gyujtogetos';
+    if (/labirintus|maze|pacman/i.test(text)) return 'labirintus';
+    if (/galaga|urhajos| shooter|lovold/i.test(text)) return 'galaga';
+    if (/platform|ugras|jump/i.test(text)) return 'platform';
+    if (/autos|verseny|race/i.test(text)) return 'autos';
+    if (/kaland|adventure/i.test(text)) return 'kaland';
+    if (/snake|kigyo/i.test(text)) return 'snake';
+    return 'labirintus';
+  }
+  function spectrumNormalizePlan(request, supplied, source, options) {
+    options = options || {};
+    var raw = supplied && typeof supplied === 'object' ? supplied : {};
+    var notes = [];
+    var memory = parseInt(raw.memory != null ? raw.memory : options.memory, 10);
+    if (!memory) memory = /16\s*k(?:b)?/i.test(String(request || '')) ? 16 : 48;
+    if (memory !== 16 && memory !== 48) {
+      notes.push('A memória ' + memory + ' érték érvénytelen; 48K használva.');
+      memory = 48;
+    }
+    var profile = spectrumProfile(memory);
+    var genre = String(raw.genre || spectrumGuessGenre(request)).toLowerCase();
+    var maxLevels = profile.memory === 16 ? 3 : 9;
+    var maxEnemies = profile.memory === 16 ? 4 : 9;
+    var maxTime = profile.memory === 16 ? 250 : 300;
+    var engine = String(raw.engine || 'basic').toLowerCase();
+    if (['basic', 'mc', 'machine', 'gepikod', 'asm'].indexOf(engine) < 0) {
+      notes.push('Ismeretlen engine: ' + engine + '; BASIC használva.');
+      engine = 'basic';
+    }
+    var plan = {
+      memory: profile.memory,
+      genre: genre,
+      view: String(raw.view || 'single-screen'),
+      controls: String(raw.controls || 'QAOP/5678'),
+      levels: spectrumPlanInteger(raw.levels, 1, maxLevels,
+        genre === 'labirintus' ? 3 : 1, notes, 'Pályaszám'),
+      enemies: spectrumPlanInteger(raw.enemies, 0, maxEnemies,
+        /galaga|platform|autos|pacman|kaland/.test(genre) ? 1 : 0, notes, 'Ellenfelek'),
+      collectibles: raw.collectibles !== false,
+      score: raw.score !== false,
+      lives: spectrumPlanInteger(raw.lives, 1, 9, 3, notes, 'Életek'),
+      difficulty: spectrumPlanInteger(raw.difficulty, 1, 5, 2, notes, 'Nehézség'),
+      time: spectrumPlanInteger(raw.time, 15, maxTime, 60, notes, 'Idő'),
+      sound: raw.sound !== false,
+      title: spectrumPlanText(raw.title, 'RETROHUB SPECTRUM', 30, notes),
+      graphics: String(raw.graphics || (profile.memory === 16 ?
+        'attribute-graphics/compact-16k' : 'attribute-graphics/full-48k')),
+      titleScreen: raw.titleScreen !== false,
+      endScreens: raw.endScreens !== false,
+      engine: engine
+    };
+    if (/\bHAM\b|\bAGA\b/i.test(plan.graphics)) {
+      notes.push('A Spectrum nem HAM/AGA grafikus; attribute-graphics terv használva.');
+      plan.graphics = 'attribute-graphics/' + (profile.memory === 16 ? 'compact-16k' : 'full-48k');
+    }
+    if (profile.memory === 16 && engine !== 'basic') {
+      notes.push('16K gépi kód: ORG 24576 és BUF 32000, a kód vége 32768 előtt.');
+    }
+    return { plan: plan, notes: notes, source: source || 'heuristic', profile: profile };
+  }
+  function spectrumReadPlan(text) {
+    var match = /```spectrum-plan\s*\n([\s\S]*?)```/i.exec(String(text || ''));
+    if (!match) return null;
+    var plan;
+    try { plan = JSON.parse(match[1]); }
+    catch (e) { throw new Error('Hibás spectrum-plan JSON: ' + e.message); }
+    if (!plan || typeof plan !== 'object' || Array.isArray(plan)) {
+      throw new Error('A spectrum-plan JSON objektum legyen.');
+    }
+    return plan;
+  }
+  function spectrumSuggestTemplate(plan) {
+    var basic = {
+      labirintus: 'labirintus', gyujtogetos: 'gyujtogetos', platform: 'platform',
+      galaga: 'akcio', akcio: 'akcio', autos: 'autos', kaland: 'kaland',
+      snake: 'snake', pacman: 'pacman', fps: 'fps', thirdperson: 'thirdperson'
+    };
+    var machine = {
+      labirintus: 'labirintus_mc', gyujtogetos: 'gyujtogetos_mc', platform: 'platform_mc',
+      galaga: 'galaga_mc', akcio: 'galaga_mc', autos: 'autos_mc', kaland: 'kaland_mc',
+      snake: 'snake_mc', pacman: 'pacman_mc', fps: 'fps_mc', thirdperson: 'thirdperson_mc'
+    };
+    var genre = plan && plan.genre ? plan.genre : 'labirintus';
+    var engine = plan && plan.engine ? String(plan.engine).toLowerCase() : 'basic';
+    if (engine !== 'basic') return machine[genre] || 'labirintus_mc';
+    return basic[genre] || 'labirintus';
+  }
+  function spectrumCheckBasic(source) {
+    var issues = [], seen = {};
+    String(source || '').split(/\r?\n/).forEach(function (raw, index) {
+      if (!raw.trim()) return;
+      var match = /^(\d+)\s+/.exec(raw.trim());
+      if (!match) issues.push('Hiányzó BASIC sorszám az ' + (index + 1) + '. sorban.');
+      else {
+        var number = parseInt(match[1], 10);
+        if (seen[number]) issues.push('Ismételt BASIC sorszám: ' + number);
+        seen[number] = true;
+      }
+      if (/[^\x00-\x7F£]/.test(raw)) issues.push('Nem Spectrum-kompatibilis karakter az ' + (index + 1) + '. sorban.');
+    });
+    return issues;
+  }
+  function spectrumCheckResult(result, profile) {
+    profile = profile || SPECTRUM_48K_PROFILE;
+    var issues = [];
+    if (!result || !result.bytes || result.bytes.length !== result.size) {
+      issues.push('A kimenet mérete és bájt tömbje nem egyezik.');
+      return issues;
+    }
+    if (result.size > profile.imageLimit) issues.push('A .tap kép nagyobb a ' + profile.name + ' korlátnál.');
+    if (result.kind === 'basic') {
+      if (result.programBytes > profile.basicLimit) issues.push('A BASIC program túllépi a ' + profile.basicLimit + ' bájtos munkakorlátot.');
+      issues = issues.concat(spectrumCheckBasic(result.source));
+    }
+    if (result.kind === 'asm') {
+      if (result.mcSize > profile.machineCodeLimit) issues.push('A gépi kód túllépi a ' + profile.machineCodeLimit + ' bájtos munkakorlátot.');
+      var match = /\bORG\s+(\d+)/i.exec(result.source || '');
+      var org = match ? parseInt(match[1], 10) : result.org;
+      if (!org) issues.push('A gépi kód forrása nem tartalmaz ORG címet.');
+      else {
+        if (org < profile.orgMin || org > profile.orgMax) issues.push('A ORG ' + org + ' kívül esik a ' + profile.name + ' tartományán.');
+        if (result.mcSize != null && org + result.mcSize > profile.addressLimit) issues.push('A gépi kód vége túllépi a ' + profile.addressLimit + ' címet.');
+        if (profile.memory === 16 && org >= 32768) issues.push('16K módban ORG 32768 nem használható; ORG 24576 szükséges.');
+        if (profile.memory === 16 && /\bBUF\s+EQU\s+45056\b/i.test(result.source || '')) issues.push('16K módban BUF 45056 nem elérhető; BUF 32000 szükséges.');
+      }
+    }
+    return issues;
+  }
+  function spectrumMakeReport(result, planInfo, issues) {
+    var profile = planInfo.profile || SPECTRUM_48K_PROFILE;
+    return {
+      machine: profile.name,
+      memory: profile.memory,
+      sizeBytes: result.size,
+      machineCodeBytes: result.mcSize == null ? null : result.mcSize,
+      basicProgramBytes: result.programBytes == null ? null : result.programBytes,
+      basicLines: result.lines == null ? null : result.lines,
+      org: result.org == null ? null : result.org,
+      addressEnd: result.addressEnd == null ? null : result.addressEnd,
+      template: result.template || null,
+      parameters: result.params || null,
+      codeOrigin: result.template ? 'parameterized-template' : 'model-source',
+      plan: planInfo.plan,
+      planSource: planInfo.source,
+      simplifications: planInfo.notes,
+      staticErrors: issues,
+      emulatorProof: result.proof && result.proof.emulator ? result.proof.emulator : 'not-run',
+      hardwareProof: result.proof && result.proof.hardware ? result.proof.hardware : 'not-run'
+    };
+  }
+  function spectrumNormalizeProof(proof) {
+    if (proof && typeof proof === 'object') {
+      return { emulator: proof.emulator || 'reported', hardware: proof.hardware || 'not-run' };
+    }
+    if (proof === true) return { emulator: 'passed', hardware: 'not-run' };
+    if (proof === false) return { emulator: 'failed', hardware: 'not-run' };
+    return { emulator: proof ? String(proof) : 'not-proven', hardware: 'not-run' };
+  }
+
+  /* ---------------- generálási kör ----------------
+     chatFn(prompt, system, history) -> Promise<string>
+     A terv és a forrás külön blokkban érkezhet; a betöltés önmagában nem proof. */
   function generate(request, opts) {
     opts = opts || {};
     var rounds = Math.max(1, Math.min(5, opts.rounds || 3));
+    var systemPrompt = opts.systemPrompt || SYS;
     var chatFn = opts.chatFn || function (prompt, system, history) {
-      if (!window.RHAI || !window.RHAI.chat) {
+      if (typeof window === 'undefined' || !window.RHAI || !window.RHAI.chat) {
         return Promise.reject(new Error('Nincs AI szolgáltató (RHAI)'));
       }
       return window.RHAI.chat(prompt, system, history || []);
@@ -101932,33 +102414,70 @@ function tplBoksz(p0) {
     var history = [];
     var prompt = request;
     var attempt = 0;
+
+    function repair(e) {
+      onLog('Javítási kör: ' + e.message);
+      if (attempt >= rounds) throw new Error('A generálás ' + rounds + ' körben sem sikerült. Utolsó hiba: ' + e.message);
+      prompt = 'The RETROHUB generation or emulator test rejected your reply with this error:\n' + e.message +
+        '\nFix it and reply with a ```spectrum-plan JSON block and exactly one ```spectrum-template / ```basic / ```asm source block.';
+      return step();
+    }
+    function complete(result, planInfo, issues) {
+      result.plan = planInfo.plan;
+      result.planSource = planInfo.source;
+      result.codeOrigin = result.template ? 'parameterized-template' : 'model-source';
+      result.proof = { emulator: 'not-run', hardware: 'not-run' };
+      result.report = spectrumMakeReport(result, planInfo, issues);
+      if (opts.load !== false) result.loaded = loadIntoEmulator(result, opts.name);
+      if (typeof opts.emulatorTest === 'function') {
+        return Promise.resolve().then(function () { return opts.emulatorTest(result); }).then(function (proof) {
+          if (proof === false || (proof && proof.emulator === 'failed')) throw new Error('Emulátoros teszt sikertelen.');
+          result.proof = spectrumNormalizeProof(proof);
+          result.report = spectrumMakeReport(result, planInfo, issues);
+          onLog('Jelentés: ' + result.size + ' bájt; emulátor: ' + result.proof.emulator +
+            '; valódi hardver: ' + result.proof.hardware);
+          return result;
+        }).catch(function (e) { return repair(e); });
+      }
+      return result;
+    }
     function step() {
       attempt++;
       onLog('Kör ' + attempt + '/' + rounds + ': kérés a modellhez…');
-      return chatFn(prompt, SYS, history).then(function (reply) {
+      return chatFn(prompt, systemPrompt, history).then(function (reply) {
         history.push({ role: 'user', content: prompt });
         history.push({ role: 'assistant', content: reply });
         try {
-          var result = compileReply(reply);
+          var modelPlan = spectrumReadPlan(reply);
+          var suppliedPlan = modelPlan || opts.plan;
+          var planInfo = spectrumNormalizePlan(request, suppliedPlan,
+            modelPlan ? 'model' : opts.plan ? 'option' : 'heuristic', { memory: opts.memory });
+          var profile = planInfo.profile;
+          var suggested = spectrumSuggestTemplate(planInfo.plan);
+          if (/_mc$/.test(suggested) && !TEMPLATES[suggested]) {
+            planInfo.notes.push('A gépi kódú váz nincs regisztrálva; BASIC javaslat használva.');
+            suggested = spectrumSuggestTemplate({ genre: planInfo.plan.genre, engine: 'basic' });
+          }
+          onLog('Terv: ' + planInfo.plan.genre + ', ' + planInfo.plan.view +
+            ', pályák=' + planInfo.plan.levels + ', életek=' + planInfo.plan.lives);
+          onLog('Gép/korlátok: ' + profile.name +
+            (planInfo.notes.length ? '; ' + planInfo.notes.join(' ') : '; nincs egyszerűsítés'));
+          onLog('Vázválasztás: ' + suggested + ' (javaslat; a modell forrása dönt)');
+          onLog('Grafikai terv: ' + planInfo.plan.graphics);
+          var result = compileReply(reply, { template: suggested, memory: profile.memory });
           onLog('Fordítás kész: ' + result.kind +
             (result.template ? ' (' + result.template + ' sablon)' : '') +
             ', .tap méret ' + result.size + ' bájt' +
             (result.mcSize ? ', gépi kód ' + result.mcSize + ' bájt' : '') +
             (result.lines ? ', ' + result.lines + ' BASIC sor' : ''));
+          var issues = spectrumCheckResult(result, profile);
+          if (issues.length) throw new Error(issues.join(' '));
+          onLog('Statikus ellenőrzés: rendben; méret=' + result.size + ' bájt');
           result.reply = reply;
           result.roundsUsed = attempt;
-          if (opts.load !== false) result.loaded = loadIntoEmulator(result, opts.name);
-          return result;
+          return complete(result, planInfo, issues);
         } catch (e) {
-          onLog('Fordítási hiba: ' + e.message);
-          if (attempt >= rounds) {
-            throw new Error('A generálás ' + rounds +
-              ' körben sem sikerült. Utolsó hiba: ' + e.message);
-          }
-          prompt = 'The RETROHUB compiler rejected your code with this error:\n' +
-            e.message + '\nFix it and reply again with EXACTLY ONE fenced ' +
-            'block (spectrum-template / basic / asm), complete code, nothing else.';
-          return step();
+          return repair(e);
         }
       });
     }
@@ -101969,22 +102488,30 @@ function tplBoksz(p0) {
   function panel(el, row, btn, help, log) {
     var fr = document.createDocumentFragment();
     fr.append(el('h3', null, 'Spectrum AI játékkészítő'));
-    fr.append(help('Modell: 🤖 AI gomb. Sablon/BASIC/assembly → .tap fájl, betöltve. Hiba esetén max. 3 javítási kör.'));
+    fr.append(help('Modell: 🤖 AI gomb. Strukturált terv + sablon/BASIC/assembly → .tap. A betöltés nem proof; a jelentés külön mutatja az emulátor és a valódi hardver státuszát. Max. 3 javítási kör.'));
     var ta = el('textarea'); ta.rows = 3;
     ta.placeholder = 'Kérés (pl.: platformjáték nehéz pályával, labirintus 60 másodperccel)';
+    var memory = el('select'); memory.title = 'Célgép memóriája';
+    [[48, '48K (kompatibilis)'], [16, '16K (kompakt)']].forEach(function (item) {
+      var option = document.createElement('option'); option.value = String(item[0]);
+      option.textContent = item[1]; memory.appendChild(option);
+    });
+    memory.value = '48';
     var out = el('div', 'rh-ai-log', 'Készen áll.');
     var last = null;
-    fr.append(ta, row(
+    fr.append(ta, memory, row(
       btn('🎮 Játék generálása', function () {
         if (!ta.value.trim()) return;
         out.textContent = 'Generálás…';
-        generate(ta.value, { onLog: function (m) {
+        generate(ta.value, { memory: memory.value, onLog: function (m) {
             out.textContent = m; log('Spectrum AI: ' + m);
           } })
           .then(function (r) {
             last = r;
             out.textContent = 'Kész ' + r.roundsUsed + ' körben: ' +
-              r.size + ' bájtos .tap, ' + (r.loaded || '') + '.';
+              r.size + ' bájtos .tap; emulátor: ' + (r.proof ? r.proof.emulator : 'not-run') +
+              '; hardver: ' + (r.proof ? r.proof.hardware : 'not-run') +
+              (r.loaded ? '; ' + r.loaded : '') + '.';
           })
           .catch(function (e) {
             out.textContent = 'HIBA: ' + e.message;
@@ -102000,7 +102527,7 @@ function tplBoksz(p0) {
       }),
       btn('🧩 Sablon: labirintus', function () {
         try {
-          last = TEMPLATES.labirintus.build({});
+          last = TEMPLATES.labirintus.build({ memory: memory.value });
           out.textContent = 'Labirintus sablon kész: ' + last.size +
             ' bájt, ' + loadIntoEmulator(last) + '.';
         } catch (e) { out.textContent = 'HIBA: ' + e.message; }
@@ -102014,6 +102541,10 @@ function tplBoksz(p0) {
     tokenizeLine: tokenizeLine, compileBasic: compileBasic,
     basicToTap: basicToTap, asmToTap: asmToTap,
     compileReply: compileReply, generate: generate,
+    SPECTRUM_16K_PROFILE: SPECTRUM_16K_PROFILE, SPECTRUM_48K_PROFILE: SPECTRUM_48K_PROFILE,
+    normalizePlan: spectrumNormalizePlan, readPlan: spectrumReadPlan,
+    suggestTemplate: spectrumSuggestTemplate, checkResult: spectrumCheckResult,
+    makeReport: spectrumMakeReport, normalizeProof: spectrumNormalizeProof,
     registerTemplates: registerTemplates, resolveTemplate: resolveTemplate,
     loadIntoEmulator: loadIntoEmulator, panel: panel
   };
@@ -102023,7 +102554,7 @@ function tplBoksz(p0) {
 
 /* ================================================================
    RETROHUB — ZX Spectrum gépi kódú (Z80) játékvázak
-   A zxspecgen.js 60 BASIC vázának gépi kódú párjai: ugyanazok a
+   A zxspecgen.js 61 BASIC vázának gépi kódú párjai: ugyanazok a
    műfajok színes attribútum-grafikával és beeper hanggal, de
    BASIC helyett valódi Z80 assemblyből fordítva.
 
@@ -102031,8 +102562,9 @@ function tplBoksz(p0) {
      var mc = require('./mc-zxspec.js')({ asmToTap: RHZXSPEC.asmToTap });
      var r = mc.templates.labirintus_mc.build({ title: '...', time: 60 });
    A build(p) paraméterezett assembly forrást készít, és azt adja
-   át a deps.asmToTap(src) függvénynek (ORG 32768, BASIC betöltő:
-   CLEAR / LOAD "" CODE / RANDOMIZE USR — azt az asmToTap teszi rá).
+   át a deps.asmToTap(src) függvénynek (48K: ORG 32768; memory:16:
+   ORG 24576, BASIC betöltő: CLEAR / LOAD "" CODE / RANDOMIZE USR —
+   azt az asmToTap teszi rá).
 
    Közös motor minden vázban:
    - 8x8 csempék (bitmap 16384, attribútum 22528), ROM betűkészlet
@@ -102043,7 +102575,7 @@ function tplBoksz(p0) {
    - HALT-alapú 50 Hz-es időzítés, visszaszámláló, HUD
      (PONT/ELET/IDO), címképernyő, győzelem/vereség képernyő,
      R = újraindítás
-   - térkép-puffer a 45056-os címen (nem része a .tap-nak)
+   - térkép-puffer 48K-ban 45056, 16K-ban 32000 (nem része a .tap-nak)
    ================================================================ */
 'use strict';
 
@@ -102597,8 +103129,14 @@ function commonData(p, o) {
   ].join('\n') + '\n';
 }
 
-function makeSrc(p, o, gameAsm, gameData) {
-  return 'ORG 32768\nBUF EQU 45056\nJP START\n' +
+function makeSrc(p, o, gameAsm, gameData, options) {
+  options = options || {};
+  var memory = parseInt(p.raw && p.raw.memory, 10);
+  var defaultOrg = memory === 16 ? 24576 : 32768;
+  var org = options.org || p.raw.org || defaultOrg;
+  var defaultBuf = org < 32768 ? 32000 : 45056;
+  var buf = options.buf || p.raw.buf || defaultBuf;
+  return 'ORG ' + org + '\nBUF EQU ' + buf + '\nJP START\n' +
     commonRoutines(p) + gameAsm + '\n' + (gameData || '') + '\n' +
     commonData(p, o);
 }
@@ -107310,6 +107848,74 @@ function buildSzamoloMc(p0) {
   }, game, data);
 }
 
+  function buildGyujtoMc(p0) {
+    var p = params(p0, 'CSILLAG MC');
+    var stars = clampInt(p.raw.stars, 3, 3, 20);
+    var time = clampInt(p.raw.time, 60, 15, 250);
+    var lives = clampInt(p.raw.lives, 3, 1, 9);
+    var div = paceDiv(p.speed, 8);
+    var fixed = optOn(p0, 'fixedStar');
+    var memory48 = parseInt(p.raw.memory, 10) === 48;
+    var starX = clampInt(p.raw.starX, 18, 0, 31);
+    var starY = clampInt(p.raw.starY, 12, 1, 21);
+    var inkAttr = attr(p.paper, p.ink);
+    var paperAttr = attr(p.paper, p.paper);
+    var starSetup = (fixed ? setV('CAX', starX) + setV('CAY', starY) : 'CALL COLNEWSTAR\n') + 'CALL COLSTAR\n';
+    var game = startHead() +
+      setV('SCORE', 0) + setV('LIVES', lives) + setV('TIME', time) +
+      setV('FRAME', 0) + setV('PACE', 0) +
+      'COLSTART: LD A,' + paperAttr + '\nCALL INITSCR\n' +
+      setV('CPX', 16) + setV('CPY', 12) + setV('SCORE', 0) +
+      setV('TIME', time) + setV('FRAME', 0) + setV('PACE', 0) +
+      setV('COLARM', 0) + starSetup + 'CALL COLHERO\nCALL HUD\n' +
+      prS('COLHELP', 22, 2, inkAttr) +
+      'COLLOOP: HALT\nCALL CTICK\nCALL SCAN\n' + paceGate(div, 'COLLOOP') +
+      'LD A,(CPX)\nLD (CNX),A\nLD A,(CPY)\nLD (CNY),A\n' +
+      keyBit('K1', 1, 'COLL') + keyBit('K1', 2, 'COLR') +
+      keyBit('K1', 4, 'COLU') + keyBit('K1', 8, 'COLD') +
+      'JP COLCHECK\n' +
+      'COLL: ' + decV('CNX') + 'JP COLCHECK\n' +
+      'COLR: ' + incV('CNX') + 'JP COLCHECK\n' +
+      'COLU: ' + decV('CNY') + 'JP COLCHECK\n' +
+      'COLD: ' + incV('CNY') +
+      'COLCHECK: LD A,(CNX)\nCP 32\nJP C,COLXOK\n' + setV('CNX', 31) +
+      'COLXOK: LD A,(CNY)\nCP 1\nJP NC,COLYHI\n' + setV('CNY', 1) +
+      'COLYHI: LD A,(CNY)\nCP 22\nJP C,COLYOK\n' + setV('CNY', 21) +
+      'COLYOK: LD A,(CPX)\nLD B,A\nLD A,(CAX)\nCP B\nJP NZ,COLARMED\n' +
+      'LD A,(CPY)\nLD B,A\nLD A,(CAY)\nCP B\nJP NZ,COLARMED\n' +
+      'JP COLCAND\n' +
+      'COLARMED: LD A,1\nLD (COLARM),A\n' +
+      'COLCAND: LD A,(CNX)\nLD B,A\nLD A,(CAX)\nCP B\nJP NZ,COLMOVE\n' +
+      'LD A,(CNY)\nLD B,A\nLD A,(CAY)\nCP B\nJP NZ,COLMOVE\n' +
+      'LD A,(COLARM)\nOR A\nJP Z,COLMOVE\n' +
+      'LD A,0\nLD (COLARM),A\n' +
+      'LD A,1\nCALL ADDSCORE\n' + beepS(25, 20) + 'CALL HUD\n' +
+      'LD A,(SCORE)\nCP ' + stars + '\nJP C,COLMOVE\nJP WIN\n' +
+      'LD A,(CAY)\nLD B,A\nLD A,(CAX)\nLD C,A\nLD A,' + TILE.blank +
+      '\nCALL CELL\n' + starSetup +
+      'COLMOVE: LD A,(CPY)\nLD B,A\nLD A,(CPX)\nLD C,A\nLD A,' + TILE.blank +
+      '\nCALL CELL\nLD A,(CNX)\nLD (CPX),A\nLD A,(CNY)\nLD (CPY),A\n' +
+      'CALL COLHERO\nJP COLLOOP\n' +
+      'CTICK: ' + incV('FRAME') + 'LD A,(FRAME)\nCP 50\nRET C\n' + setV('FRAME', 0) +
+      'LD A,(TIME)\nOR A\nRET Z\n' + decV('TIME') + 'CALL HUD\n' +
+      'LD A,(TIME)\nOR A\nJP Z,COLLIFE\nRET\n' +
+      'COLLIFE: ' + decV('LIVES') +
+      'LD A,(LIVES)\nOR A\nJP Z,LOSE\nJP COLSTART\n' +
+      'COLNEWSTAR: CALL RAND\nAND 31\nCP 1\nJP C,COLNEWSTAR\n' +
+      'CP 31\nJP NC,COLNEWSTAR\nLD (CAX),A\nCALL RAND\nAND 31\n' +
+      'CP 2\nJP C,COLNEWSTAR\nCP 20\nJP NC,COLNEWSTAR\nLD (CAY),A\nRET\n' +
+      'COLSTAR: ' + cellXYoff(TILE.star, 'CAY', 'CAX', 0) + 'RET\n' +
+      'COLHERO: ' + cellXYoff(TILE.hero, 'CPY', 'CPX', 0) + 'RET\n';
+    var data = 'COLHELP: DB "OQ MOZGAS, GYUJTS CSILLAGOT",0\n' +
+      'CAX DB 0\nCAY DB 0\nCNX DB 0\nCNY DB 0\nCPX DB 0\nCPY DB 0\nCOLARM DB 0\n';
+    return makeSrc(p, {
+      title: p.title,
+      help: ['OQ VAGY 5678 = MOZGAS', 'GYUJTS ' + stars + ' CSILLAGOT',
+        'IDO: ' + time + ' MP'],
+      win: 'MIND MEGVAN!', lose: 'LEJART AZ IDO'
+    }, game, data, { org: memory48 ? 32768 : 24576, buf: memory48 ? 45056 : 32000 });
+  }
+
 /* ---------------- export ---------------- */
 function createMc(deps) {
   if (!deps || typeof deps.asmToTap !== 'function') {
@@ -107331,6 +107937,9 @@ function createMc(deps) {
   }
   return {
     templates: {
+      gyujtogetos_mc: wrap('gyujtogetos_mc',
+        'ZX81-váz felfelé portolva: Z80 csillaggyűjtés, 16K-s ORG 24576/BUF 32000 vagy 48K-s ORG 32768/BUF 45056, életek és beeper; opciók: fixedStar, starX, starY',
+        buildGyujtoMc),
       labirintus_mc: wrap('labirintus_mc',
         'Gépi kódú labirintus szellemmel, visszaszámlálóval',
         buildLabirintusMc),
