@@ -1,0 +1,14 @@
+Parameterized build:
+PASMO=/tmp/pasmo-src/pasmo python3 fejlesztes/zx81-1k/build.py --set TARGET=2 --set START_LIVES=2 --set START_SPEED=3 --set BLOCK_STEP=5 --title TESZT --output /tmp/zx81-build-variant.p --sym /tmp/zx81-build-variant.sym
+
+Result: 880 bytes; validate.py ok=true; SHA-256 7c9b05df0670c9fae16d551cbf8a1b57b207e39ddae2850326678fcf0b6db437
+
+ZEsarUX 14.0-RC, --machine ZX81 --zx8081mem 1, --emulatorspeed 100
+EMULATOR OCR after loading /tmp/zx81-build-variant.p:
+TESZT
+2 FOGAS = NYER
+2 HIBA = VESZTES
+EMULATOR OCR after pressing 6:
+P:0 L:2
+
+Result: PASS — parameterized title, target/lives text and initial HUD proved in the emulator only.

@@ -1,0 +1,16 @@
+ZEsarUX 14.0-RC - Zorro edition. 14 December 2026
+Build number: 1798188371
+Machine: ZX81, --zx8081mem 1, --emulatorspeed 200
+Proof image: /tmp/game1k-balanced.p (byte-identical to ../block_catcher.p)
+
+TITLE OCR: ZX81 BLOKK FOGAS
+TITLE OCR: 3 FOGAS = NYER
+TITLE OCR: 3 HIBA = VESZTES
+START OCR: P:0 L:3
+AFTER LEFT: player_x=14, block_x=15, score=0, lives=3
+LOSE OCR: P:0 L:0
+LOSE OCR: VEGE. GOMB
+RESTART OCR: P:0 L:3
+
+Result: PASS — lose and restart proved in the emulator only.
+Screenshot: lose.scr / lose.png; restart-after-lose.scr / restart-after-lose.png
