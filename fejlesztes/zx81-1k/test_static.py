@@ -47,6 +47,16 @@ class StaticTemplateTests(unittest.TestCase):
         self.assertEqual(result['memory']['ramtop_free_bytes'], 135)
         self.assertEqual(result['memory']['stack_free_bytes'], 119)
 
+    def test_0x76_in_non_display_data_is_allowed(self):
+        image = bytearray((HERE / 'block_catcher.p').read_bytes())
+        labels = read_labels(HERE / 'block_catcher.sym')
+        image[labels['dfile'] - 0x4009 - 1] = 0x76
+        with tempfile.TemporaryDirectory(prefix='retrohumb-zx81-test-') as temporary:
+            path = Path(temporary) / 'with-0x76.p'
+            path.write_bytes(image)
+            result = validate(path, HERE / 'block_catcher.sym')
+        self.assertTrue(result['ok'])
+
     def test_default_rebuild_is_byte_identical(self):
         self.require_pasmo()
         with tempfile.TemporaryDirectory(prefix='retrohumb-zx81-test-') as temporary:

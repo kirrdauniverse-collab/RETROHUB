@@ -81,11 +81,6 @@ def validate(p_path, sym_path):
     if image[vars_offset] != VARS_MARKER:
         raise ValidationError('invalid vars marker')
 
-    before_dfile = image[:dfile_offset]
-    newline_positions = [BASE + index for index, value in enumerate(before_dfile) if value == 0x76]
-    if newline_positions:
-        raise ValidationError('0x76 in code/data at ' + ','.join(hex(x) for x in newline_positions))
-
     for row in range(ROWS):
         offset = row_table - BASE + row * 2
         actual = int.from_bytes(image[offset:offset + 2], 'little')
