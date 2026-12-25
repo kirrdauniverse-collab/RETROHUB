@@ -5,16 +5,58 @@ cserélhető modellekkel játékot készíteni. A modell a meglévő RHAI
 rétegen át érhető el (Pollinations/OpenRouter online, Ollama/LM
 Studio offline), a felhasználó 🤖 AI beállítása szerint.
 
+## 2026-12-25 — ZX Spectrum 16 KB bővítés
+
+A jelenlegi munkafolyamat két memóriaprofillal működik:
+
+- `SPECTRUM_16K_PROFILE`: 16K, kompakt BASIC-korlát, gépi kód
+  `ORG 24576`, `BUF 32000`, a kód vége 32768 előtt.
+- `SPECTRUM_48K_PROFILE`: a régi 48K viselkedés, `ORG 32768`,
+  `BUF 45056`; a régi válaszok továbbra is elfogadottak.
+
+A modell optional `spectrum-plan` JSON blokkot adhat (műfaj, nézet,
+irányítás, pályák, ellenfelek, gyűjthetők, pont, életek, nehézség,
+idő, hang, grafika, cím- és végképernyő, `memory:16/48`). A rendszer
+normalizálja a tervet, jelzi a hardver miatt elhagyott vagy
+korlátozott elemeket, javasol vázat és grafikai tervet, majd
+statikus méret/cím/BASIC-ellenőrzést és legfeljebb 3 javítókört
+végez. A `codeOrigin` őszintén jelzi a `parameterized-template`
+vagy `model-source` eredetet. A betöltés nem proof: az eredmény
+alapértelmezetten `{emulator:"not-run", hardware:"not-run"}`
+állapotú, és az emulátoros teszt külön státuszt ad.
+
+Új, felfelé portolt váz mindkét rétegben: `gyujtogetos` (BASIC) és
+`gyujtogetos_mc` (Z80). Paraméterek: `title`, `stars`, `time`,
+`lives`, `speed`, színek; determinisztikus teszthez `fixedStar`,
+`starX`, `starY`. A csillag újbóli felvételéhez el kell hagyni,
+majd vissza kell lépni rá; egy helyben állva nem jár ismételt pont.
+A BASIC irányítás elfogadja az `OQ`/ `oq` és `5678` billentyűket.
+
+Aktuális készlet: **61 BASIC váz + 22 gépi kódú váz** (19 játék
+és 3 hasznos gépi kódú alkalmazás). Mind a 61 BASIC váz és mind a
+22 gépi kódú váz lefordult 16K és 48K beállítással is. Tesztek:
+`node fejlesztes/v9/teszt-zxspec-workflow.js` és
+`node fejlesztes/v9/teszt-mc-zxspec.js`.
+
+Emulátor-only bizonyíték: ZEsarUX 14.0-RC, 16K gép, a
+`gyujtogetos_mc` mozgás, három külön csillaggyűjtés, győzelem,
+időjárta életvesztés, végső vesztés és R újraindítás; a BASIC
+változat szintén elérte a győzelmi képernyőt. A képek és a
+`.tap`/`.asm`/`.bas` fájlok a `screenshots/spec-workflow-*`
+néven találhatók. Valódi Spectrum hardveren, hang füllel és
+böngészős panelen még nem bizonyított.
+
 ## Hogyan működik
 
 1. FEJLESZTÉS > AI programozó fül, ZX Spectrum gépen: „Spectrum AI
    játékkészítő" panel, kérés magyarul.
 2. A modell a RHZXSPEC.SYS tudásbázis-rendszerpromptot kapja
    (képernyő/attribútumok, színek, beeper, BASIC- és gépi kód
-   csapdák), és egyetlen blokkban válaszol:
-   - `spectrum-template` JSON: bizonyított játékváz paraméterekkel
+   csapdák), és optional `spectrum-plan` után egy forrásblokkban
+   válaszol (a régi egyblokkos válasz is elfogadott):
+   - `spectrum-template` JSON: paraméterezett játékváz
    - `basic`: teljes BASIC lista
-   - `asm`: Z80 assembly (ORG 32768 alap, 24576..60000)
+   - `asm`: Z80 assembly (16K: ORG 24576; 48K: ORG 32768)
 3. Beépített fordítók: BASIC tokenizáló -> autostart .tap;
    Z80 assembler (a RHZX81.assemble újrahasználva) -> gépi kód
    BASIC betöltővel (CLEAR org-1 / LOAD "" CODE org /
@@ -22,11 +64,15 @@ Studio offline), a felhasználó 🤖 AI beállítása szerint.
 4. A kész .tap betöltődik a futó Spectrum emulátorba
    (`window.__rhSpecLoadTap`: loadTape + ensureIdle + typeLoad +
    playTape), vagy letöltődik fájlként.
-5. Fordítási hibánál a pontos hiba visszamegy a modellnek,
-   legfeljebb 3 körben.
+5. Fordítási, statikus vagy emulátoros teszt hibánál a pontos hiba
+   visszamegy a modellnek, legfeljebb 3 körben. A jelentés külön
+   jelzi a sablonparamétert, a generált forrást, a méretet és a
+   emulátor/hardver proof státuszát.
 
-Forrás: `fejlesztes/v9/zxspecgen.js`, a RETROHUB.html-be ágyazott
-modul azzal bájtra azonos. Teszt: `fejlesztes/v9/teszt-zxspec.py`.
+Forrás: `fejlesztes/v9/zxspecgen.js` és `fejlesztes/v9/mc-zxspec.js`,
+a RETROHUB.html-be ágyazott Spectrum régió ezekkel szinkronban.
+Tesztek: `fejlesztes/v9/teszt-zxspec-workflow.js`,
+`fejlesztes/v9/teszt-mc-zxspec.js`.
 
 ## Sablonok (színes grafika + BEEP hang, paraméterezhető)
 

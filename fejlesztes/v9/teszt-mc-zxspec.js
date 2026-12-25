@@ -57,12 +57,17 @@ names.forEach(function (name) {
     var altParams = Object.assign({}, COMMON_ALT, ALT[name] || {});
     var r2 = tpl.build(altParams);
     check(r.kind === 'asm', 'kind nem asm');
-    check(r.org === 32768, 'ORG nem 32768: ' + r.org);
+    var expectedOrg = name === 'gyujtogetos_mc' ? 24576 : 32768;
+    check(r.org === expectedOrg, 'ORG nem ' + expectedOrg + ': ' + r.org);
     check(r.bytes && r.bytes.length === r.size, 'tap méret eltér');
     check(r.mcSize > 2000, 'gyanúsan kicsi gépi kód: ' + r.mcSize);
     check(r.org + r.mcSize <= 65536, 'gépi kód túlnyúlik');
-    check(r.source.indexOf('ORG 32768') === 0, 'forrás nem ORG-gal indul');
-    check(r2.org === 32768 && r2.mcSize > 2000, 'eltérő param. hibás');
+    check(r.source.indexOf('ORG ' + expectedOrg) === 0, 'forrás nem várt ORG-gal indul');
+    check(r2.org === expectedOrg && r2.mcSize > 2000, 'eltérő param. hibás');
+    var r16 = tpl.build({ memory: 16 });
+    var r48 = tpl.build({ memory: 48 });
+    check(r16.org === 24576 && r16.org + r16.mcSize <= 32768, name + ': hibás 16K térkép');
+    check(r48.org === 32768 && r48.org + r48.mcSize <= 65536, name + ': hibás 48K térkép');
     check(r2.source !== r.source,
       'eltérő paraméter nem változtatott a forráson');
     var tapPath = path.join(OUTDIR, 'mcspec-' + name + '.tap');

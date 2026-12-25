@@ -36,21 +36,25 @@ Bizonyíték: mind a 13 új váz ZEsarUX ZX81 16K-ban futott,
 képernyőképek `screenshots/mc81-<nev>-game.png`, .p fájlok
 ugyanott. Teszt: `fejlesztes/v9/teszt-mc-zx81.js`.
 
-## Spectrum: 60 BASIC + 18 gépi kódú (összesen 78 váz)
+## Spectrum: 61 BASIC + 22 gépi kódú (összesen 83 váz)
 
-Gépi kód (mc-zxspec.js, ORG 32768, .tap, szín+beeper):
+Gépi kód (mc-zxspec.js, .tap, szín+beeper): `gyujtogetos_mc`,
 labirintus_mc, platform_mc, galaga_mc, pacman_mc, fps_mc
 (oszloponkénti raycast), thirdperson_mc, openttd_mc,
 settlers_mc, kaland_mc, autos_mc, sokoban_mc, snake_mc,
 donkey_mc, breakout_mc, dungeon_mc, rpg_mc, vonatos_mc,
-repulos_mc. A donkey/dungeon/rpg gépi kódú váz felfelé
-portolás ZX81-ről/műfajbővítés, BASIC párjuk nincs.
-Csak BASIC maradt a többi 42 váz (gazdasági szimulátorok,
-táblás/kártya/kvíz/sport stb.), ahol a tempó kevésbé kritikus.
-Bizonyíték: 8 váz ZEsarUX Spectrum 48K-ban cím- és
-játékképernyővel (`screenshots/mcspec-<nev>-game.png`),
-mind a 18 Node-ban két paraméterezéssel fordult.
-Teszt: `fejlesztes/v9/teszt-mc-zxspec.js`.
+repulos_mc, valamint `naptar_mc`, `szovegszerkeszto_mc` és
+`szamologep_mc` hasznos alkalmazások. A 22 váz 19 játékot és
+3 alkalmazást fed le. `memory:16` esetén ORG 24576/BUF 32000,
+48K-ban ORG 32768/BUF 45056; mindkét térkép lefordítható.
+A `gyujtogetos_mc` a ZX81 csillaggyűjtő váz felfelé portolt
+változata, életekkel, idővel, BEEP-pel és win/lose/R körrel.
+Bizonyíték: a régi 48K képek mellett a új 16K győzelmi,
+vesztési és újraindítási képek `screenshots/spec-workflow-*`.
+Mind a 22 váz Node-ban két paraméterezéssel és mindkét
+memóriatérképpel fordult. Tesztek:
+`fejlesztes/v9/teszt-mc-zxspec.js` és
+`fejlesztes/v9/teszt-zxspec-workflow.js`.
 
 ## Sebesség BASIC vs gépi kód
 
