@@ -28,6 +28,6 @@ empty_rows: 16
 row_stride: 33
 sha256: ebd849e67e394cb49d8066d2d4ef57b4a559367388bed118d438ec63f9d4c66f
 
-Static tests with Pasmo: 3 tests, OK.
-Static tests without Pasmo: checked-in validation OK; two rebuild tests skipped with an explicit message.
+Static tests with Pasmo: 4 tests, OK, including the 0x76-in-data regression.
+Static tests without Pasmo: 2 structural tests OK; two rebuild tests skipped with an explicit message.
 Existing regression: node fejlesztes/v9/teszt-mc-zx81.js -> MINDEN VAZ FORDUL.

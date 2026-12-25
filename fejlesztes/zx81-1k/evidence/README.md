@@ -1,7 +1,9 @@
 # ZX81 1 KB proof anyagok
 
 A proof kép a `/tmp/game1k-balanced.p` volt, amely bájtra azonos a
-`../block_catcher.p` checked-in fájllal. Mindkettő SHA-256:
+`../block_catcher.p` checked-in referenciafájllal. Ez nem AI-kimeneti
+fájlsablon; a prompt-first szerepet a `../AI_PROMPT.md` írja le. Mindkettő
+SHA-256:
 
 ```text
 ebd849e67e394cb49d8066d2d4ef57b4a559367388bed118d438ec63f9d4c66f

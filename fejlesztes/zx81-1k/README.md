@@ -1,6 +1,6 @@
 # ZX81 1 KB — blokkgrafikás gépi kódú váz
 
-Állapot: **2026-12-25, emulátorban bizonyított alapsablon**. Ez a
+Állapot: **2026-12-25, emulátorban bizonyított referencia-váz**. Ez a
 `ZX81 BLOKK FOGAS` játék egy paraméterezhető, Z80 gépi kódú váz, amely
 1 KB ZX81 RAM-körülmények között fut. A következő, 16 KB-os lépés előtt
 ez lesz a bázisváz és a bizonyítékok alapja.
@@ -11,10 +11,15 @@ ez lesz a bázisváz és a bizonyítékok alapja.
   Nem a régi 16 KB-os `1 REM` / `2 SLOW` / `3 RAND USR` burkolatot használja.
 - Nincs hang, és a ZX81 1 KB-os hardverkorlát miatt a képernyőfájl is
   ugyanabból az 1 KB RAM-ból él.
-- Ez **paraméterezett sablon**, nem az AI által szabadon feltalált motor.
-  A `build.py` csak az `EQU` paramétereket és a DFILE szövegsorait írja
-  át, majd Pasmoval fordít. Az AI-generálási és javítókör még nincs
+- Ez **paraméterezett referencia-váz**, nem az AI által szabadon feltalált
+  motor, és nem közvetlen AI-kimeneti fájlsablon. A `build.py` csak az
+  `EQU` paramétereket és a DFILE szövegsorait írja át, majd Pasmoval
+  reprodukálja a referencia `.p`-t. Az AI-generálási és javítókör még nincs
   ehhez a vázhoz bekötve.
+- A gép- és stílus-specifikus [AI prompt](AI_PROMPT.md) a prompt-first
+  irányt rögzíti: a sablonok belső referenciaanyagok, a modell által
+  adaptált forrás a kimenet, a végleges `.p`-t a célgép packagere készíti.
+  A meglévő 16 KB-os generátor prompt-first átalakítása külön lépés.
 - A bizonyíték ZEsarUX emulátorban készült. Valódi ZX81 hardveren nem
   teszteltünk, ezért nem állítjuk, hogy ott is bizonyított.
 - A kanonikus `RETROHUB.html` nem módosult és nem épült újra. A
@@ -83,8 +88,10 @@ a `RAMTOP` kizárólagos végpontja `0x4400`.
 A display file 8 aktív sort és 16 explicit üres sort tartalmaz; egy sor
 32 karakter plusz 1 sorvégjel, tehát a sorközt 33 bájt. A validátor
 ellenőrzi a DFILE-fejlécet, a sorvégjeleket, a 8 sorcím-tábla bejegyzést,
-a `0x76` bájtilalmat a kód/adatok előtt, a szegmensméretek összegét, valamint
-hogy a kép ne érjen a veremhez vagy a `RAMTOP`-hoz.
+a szegmensméretek összegét, valamint hogy a kép ne érjen a veremhez vagy a
+`RAMTOP`-hoz. A `0x76` nem globális tiltás: REM-/adatpayloadban
+előfordulhat; a DFILE sorvégjelei külön ellenőrzöttek. A LIST-elhetőség és
+a betöltés/autostart külön ellenőrzendő.
 
 ## Fordítás és statikus tesztek
 
