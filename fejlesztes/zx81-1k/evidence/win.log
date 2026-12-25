@@ -1,0 +1,17 @@
+ZEsarUX 14.0-RC - Zorro edition. 14 December 2026
+Build number: 1798188371
+Machine: ZX81, --zx8081mem 1, --emulatorspeed 100
+Proof image: /tmp/game1k-balanced.p (byte-identical to ../block_catcher.p)
+
+TITLE OCR: ZX81 BLOKK FOGAS
+STATE score=0 lives=3 player=15 block=15 y=2
+STATE score=1 lives=3 player=15 block=18 y=2
+STATE score=2 lives=3 player=18 block=21 y=2
+STATE score=3 lives=3 player=21 block=21 y=6
+WIN OCR: P:3 L:3
+WIN OCR: NYERTEL. GOMB
+RESTART score=0 lives=3 player=15
+RESTART OCR: P:0 L:3
+
+Result: PASS — win and restart proved in the emulator only.
+Screenshot: win.scr / win.png; restart.scr / restart.png
