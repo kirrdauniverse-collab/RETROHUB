@@ -1,6 +1,6 @@
 # RETROHUB opciórendszer (v9.4.20)
 
-Sanyi kérésére, visszamenőleg ZX81 → Spectrum → TVC. Opciók
+Sanyi kérésére, visszamenőleg ZX81 → Spectrum → TVC → C16/Plus/4 → C64. Opciók
 `{"options":{...}}` formában vagy lapos kulccsal; minden opciónak valódi
 gépi kód hatása van, opció nélkül az alapjáték fut.
 
@@ -28,8 +28,13 @@ gépi kód hatása van, opció nélkül az alapjáték fut.
 - C16/Plus/4: a meglévő gépi kódú opciók mellett `memory` (16/64),
   `sound`, valamint a `gyujtogetos_mc` `stars`, `levels`, `enemies`,
   `fixedStar`, `starX`, `starY` paraméterei.
-- Vázszámok: ZX81 14 gépi kód, Spectrum 22 gépi kód, TVC 21
-  (18 játék + 3 app), C16/Plus/4 22 (19 játék + 3 app).
+- C64 és TVC: a Plus/4 gyűjtős váza hardver-specifikus Z80/6502
+  megvalósítással; `levels` 1–5, `enemies` 0–2, `stars` 3–20,
+  `fixedStar`/`starX`/`starY` determinisztikus teszthez. A TVC-n
+  `sound:false` a hanggenerátort is kikapcsolja.
+- Vázszámok: ZX81 14 gépi kód, Spectrum 22 gépi kód, TVC 22
+  (19 játék + 3 app), C16/Plus/4 22 (19 játék + 3 app), C64 22
+  (19 játék + 3 app).
 
 ## Őszinte korlátok
 - ZX81: LAST_K miatt két játékos nem tud egyszerre gombot tartani
@@ -44,3 +49,5 @@ gépi kód hatása van, opció nélkül az alapjáték fut.
 
 Bizonyíték: `screenshots/opcio81-*`, `opciospec-*`, `opciotvc-*`
 (képek + .p/.tap/.cas/.wav), ZEsarUX (ZX81/Spectrum) és tvcsim (TVC).
+Ezek korábbi, kisebb vázkészletes bizonyítékok; a C64/TVC 22 vázas
+bővítés új statikus/workflow-ellenőrzése nem emulátoros bizonyíték.

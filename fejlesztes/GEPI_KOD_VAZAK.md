@@ -99,14 +99,28 @@ Részletek és a bizonyítékok korlátai:
   a 22 scriptblokk szintaxisa rendben, a regisztráció
   Node-ban böngésző-szimulációval bizonyított (25/78 váz).
 
-## TVC: 18 gépi kódú váz (v9.4.19, felfelé portolás Spectrumból)
+## Commodore 64: 22 gépi kódú váz (19 játék + 3 app)
+
+A `c64gen.js` modul a Plus/4 64K vázait VIC-II/SID hardverréteggel
+portolja: `gyujtogetos_mc` 1–5 pályával, 0–2 ellenféllel és elérhető
+csillagokkal; a kód `$080D–$9FFF` tartományban marad a BASIC ROM miatt.
+Strukturált `c64-plan`, statikus ORG/PRG-ellenőrzés és külön proof
+mezők tartoznak hozzá. A 2026-12-15-ös VICE-bizonyíték a korábbi
+21 vázas állapotra vonatkozik; az új 22 vázas kör statikus/Node-teszt.
+Részletek: [C64_GENERALAS.md](C64_GENERALAS.md).
+
+## TVC: 22 gépi kódú váz (19 játék + 3 app; 2026-12-26 bővítés)
 
 Gépi kód (tvcgen.js, ORG $1A03, .cas + .wav, 4 színű paletta +
-hanggenerátor): labirintus_mc, platform_mc, galaga_mc, pacman_mc,
-fps_mc (sugárvetés), thirdperson_mc, openttd_mc, settlers_mc,
+hanggenerátor): gyujtogetos_mc, labirintus_mc, platform_mc, galaga_mc,
+pacman_mc, fps_mc (sugárvetés), thirdperson_mc, openttd_mc, settlers_mc,
 kaland_mc, autos_mc, sokoban_mc, snake_mc, donkey_mc, breakout_mc,
-dungeon_mc, rpg_mc, vonatos_mc, repulos_mc. BASIC váz TVC-n nincs.
-Bizonyíték: mind a 18 váz TVC-szimulátorban futott cím- és
-játékképernyővel (`screenshots/tvc/`), WAV CRC-ellenőrzéssel,
-külső modell próbával (`proba-tvc-ai-2026-12-14/`).
+dungeon_mc, rpg_mc, vonatos_mc, repulos_mc, naptar_mc,
+szovegszerkeszto_mc, szamologep_mc. BASIC váz TVC-n nincs.
+A `gyujtogetos_mc` Z80-ban 1–5 pályát, 0–2 ellenfelet és flood-filllel
+elérhető csillagokat ad; `tvc-plan` és külön proof mezők is vannak.
+A korábbi bizonyíték: mind a 18 váz TVC-szimulátorban futott
+cím- és játékképernyővel (`screenshots/tvc/`), WAV CRC-ellenőrzéssel,
+külső modell próbával (`proba-tvc-ai-2026-12-14/`). Az új 22 vázas
+kör statikus/workflow-teszt, nem új emulátoros bizonyíték.
 Részletek: [TVC_GENERALAS.md](TVC_GENERALAS.md).
