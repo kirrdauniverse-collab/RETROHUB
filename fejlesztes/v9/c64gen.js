@@ -34,6 +34,13 @@
   var VICCOL = [0, 6, 2, 4, 5, 3, 7, 1];
   function vicCol(c) { return VICCOL[c & 7]; }
 
+  var C64_64K_PROFILE = {
+    name: 'Commodore 64 64 KB', memory: 64, memoryBytes: 65536,
+    addressLimit: 0xA000, imageLimit: 40000, machineCodeLimit: 38000,
+    org: 0x080D,
+    note: 'A C64 64K RAM-ja nem szabad lineáris kócterület: a kód és az adatok a BASIC ROM ($A000) alatt maradnak.'
+  };
+
   function params(p, defTitle) {
     p = p || {};
     return {
@@ -45,6 +52,9 @@
       border: col(p.border, 1), paper: col(p.paper, 0),
       ink: col(p.ink, 7), accent: col(p.accent, 6),
       wall: col(p.wall, 4), sky: col(p.sky, 1), ground: col(p.ground, 4),
+      memory: C64_64K_PROFILE.memory,
+      sound: p.sound === undefined && (!p.options || p.options.sound === undefined) ?
+        true : optOn(p.options && p.options.sound !== undefined ? p.options.sound : p.sound),
       raw: p
     };
   }
@@ -62,6 +72,7 @@
   }
   function optOn(v) {
     if (v === undefined || v === null) return false;
+    if (typeof v === 'boolean') return v;
     if (typeof v === 'string')
       return !/^(0|false|no|off|nem|)$/i.test(v.trim());
     if (typeof v === 'number') return v !== 0;
@@ -238,6 +249,7 @@
     }
     /* pass 1: címkék */
     var pc = org;
+    var origins = [], originValid = true;
     var parsed = [];
     lines.forEach(function (raw, ln) {
       var line = raw.replace(/;.*$/, '').trim();
@@ -248,8 +260,11 @@
         sym[m[1]] = v; if (v < 0x100) zpSym[m[1]] = true;
         return;
       }
-      if ((m = /^\*?\s*=\s*(.+)$/.exec(line)) || (m = /^\.org\s+(.+)$/i.exec(line))) {
-        pc = evalExpr(m[1], pc).val; return;
+      if ((m = /^\*?\s*=\s*(.+)$/.exec(line)) || (m = /^(?:\.org|org)\s+(.+)$/i.exec(line))) {
+        if (parsed.length || origins.length || pc !== org) originValid = false;
+        pc = evalExpr(m[1], pc).val;
+        origins.push(pc);
+        return;
       }
       if ((m = /^([A-Za-z_][\w]*):\s*(.*)$/.exec(line))) {
         if (sym[m[1]] !== undefined)
@@ -361,7 +376,8 @@
     });
     var bytes = new Uint8Array(out.length);
     for (var i = 0; i < out.length; i++) bytes[i] = out[i] || 0;
-    return { bytes: bytes, org: org, end: org + bytes.length, symbols: sym };
+    return { bytes: bytes, org: org, end: org + bytes.length, symbols: sym,
+      origins: origins, originValid: originValid };
   }
   /* PETSCII képernyőkód */
   function screenCode(ch) {
@@ -381,14 +397,27 @@
     prg.set(stub, 0); prg.set(code, stub.length);
     return prg;
   }
-  function asmToPrg(src) {
-    var r = assemble(src, 0x080D);
-    if (r.end > 0xA000)
-      throw new Error('A kód túl hosszú (vége $' +
-        r.end.toString(16) + ' > $A000, BASIC ROM alá nem mehet)');
+  function asmToPrg(src, options) {
+    options = options || {};
+    var profile = C64_64K_PROFILE, org = profile.org;
+    var requestedOrg = options.org;
+    if (typeof requestedOrg === 'string' && /^\$[0-9a-f]+$/i.test(requestedOrg))
+      requestedOrg = parseInt(requestedOrg.slice(1), 16);
+    if (options.org != null && Number(requestedOrg) !== org)
+      throw new Error('A C64 PRG betöltője csak ORG $080D-t fogad el');
+    var r = assemble(src, org);
+    if (!r.originValid || r.origins.some(function (value) { return value !== org; }))
+      throw new Error('A PRG forrása nem $080D-ről indulhat; a betöltő címe nem cserélhető');
+    if (r.end > profile.addressLimit)
+      throw new Error('A kód nem fér a ' + profile.name + ' memóriájába (vége $' +
+        r.end.toString(16) + ' > $' + profile.addressLimit.toString(16) + ')');
+    if (r.bytes.length > profile.machineCodeLimit)
+      throw new Error('A gépi kód túllépi a ' + profile.machineCodeLimit + ' bájtos munkakorlátot');
     var prg = makePrg(r.bytes);
     return { kind: 'asm', bytes: prg, prg: prg, size: prg.length,
-             mcSize: r.bytes.length };
+             mcSize: r.bytes.length, org: r.org, addressEnd: r.end,
+             source: src, params: options, memory: profile.memory,
+             profile: profile.name };
   }
 
   /* ---------------- billentyűmátrix (CIA1) ----------------
@@ -451,7 +480,6 @@
       'tx = $0C', 'ty = $0D', 'tcol = $0E', 'tchar = $0F',
       'start:',
       '        sei', '        cld',
-      '        ldx #$ff', '        txs',
       '        lda #$' + vicCol(P.border).toString(16),
       '        sta $d020',
       '        lda #$' + vicCol(P.paper).toString(16),
@@ -466,7 +494,7 @@
       '        lda #' + P.lives, '        sta lives',
       '        lda #' + paceV, '        sta pace_v',
       '        lda #' + P.difficulty, '        sta diff_v',
-      '        lda #1', '        sta sound_on');
+      '        lda #' + (P.sound ? 1 : 0), '        sta sound_on');
     if (G.loading) L('        jsr loading_screen');
     if (G.settings) L('        jsr settings_screen');
     L('title_screen:',
@@ -517,7 +545,11 @@
       'lose_game:',
       '        lda #0', '        sta won',
       'end_screen:',
-      '        jsr beep_win',
+      '        lda won', '        beq end_lose_sound',
+      '        jsr beep_win', '        jmp end_sound_done',
+      'end_lose_sound:',
+      '        jsr beep_bad',
+      'end_sound_done:',
       '        jsr cls_bg',
       '        jsr sprite_show',
       '        lda #8', '        sta ty',
@@ -743,8 +775,9 @@
       '        lda tmp2', '        sta $d401',
       '        lda #0', '        sta $d400',
       '        lda #$21', '        sta $d404',
+      '        stx cnt2',
       'beep_wait:',
-      '        jsr delay', '        dex', '        bne beep_wait',
+      '        jsr delay', '        dec cnt2', '        bne beep_wait',
       '        lda #$20', '        sta $d404',
       'beep_done:',
       '        rts',
@@ -936,7 +969,7 @@
         'set_sel: db 0');
     L('score: db 0', 'score_hi: db 0', 'lives: db 3',
       'time_sec: db 120', 'time_hi: db 0', 'frame_cnt: db 50',
-      'pace_v: db 6', 'diff_v: db 2', 'sound_on: db 1', 'won: db 0');
+      'pace_v: db 6', 'diff_v: db 2', 'sound_on: db ' + (P.sound ? 1 : 0), 'won: db 0');
     /* ---- SID + hardver sprite (C64 erősségek) ---- */
     L('sid_init:',
       '        ldx #24', '        lda #0',
@@ -984,15 +1017,19 @@
 
   function buildGame(P, desc, controls, body, extra, G) {
     G = G || gfxOpts(P.raw);
+    var profile = C64_64K_PROFILE;
     var src = engineAsm(P, desc, controls, G) + '\n' + body +
       (extra ? '\n' + extra : '');
-    var r = assemble(src, 0x080D);
-    if (r.end > 0xA000)
-      throw new Error('A váz túl hosszú (vége $' +
+    var r = assemble(src, profile.org);
+    if (r.end > profile.addressLimit)
+      throw new Error('A váz nem fér a ' + profile.name + ' memóriájába (vége $' +
         r.end.toString(16) + ')');
+    if (r.bytes.length > profile.machineCodeLimit)
+      throw new Error('A váz gépi kódja túllépi a ' + profile.machineCodeLimit + ' bájtos korlátot');
     var prg = makePrg(r.bytes);
     return { kind: 'template', bytes: prg, prg: prg, size: prg.length,
-             mcSize: r.bytes.length, asm: src };
+             mcSize: r.bytes.length, asm: src, org: r.org, addressEnd: r.end,
+             memory: profile.memory, profile: profile.name };
   }
 
   /* ---------------- rácsos játékok közös részei ---------------- */
@@ -1031,11 +1068,18 @@
     }).join('\n');
   }
   /* térkép rajzolása: map_data 32x20, eltolás x=4,y=3 */
-  function drawMapAsm(P) {
+  function drawMapAsm(P, pointer, indirect) {
+    pointer = pointer || 'map_data';
+    var pointerAsm = indirect ? [
+      '        lda ' + pointer, '        sta ptr',
+      '        lda ' + pointer + '+1', '        sta ptr+1'
+    ] : [
+      '        lda #<' + pointer, '        sta ptr',
+      '        lda #>' + pointer, '        sta ptr+1'
+    ];
     return [
       'draw_map:',
-      '        lda #<map_data', '        sta ptr',
-      '        lda #>map_data', '        sta ptr+1',
+      pointerAsm[0], pointerAsm[1], pointerAsm[2], pointerAsm[3],
       '        ldy #0',
       'dm_row:',
       '        sty cnt2', '        ldx #0',
@@ -4128,7 +4172,146 @@
       L.join('\n'));
   }
 
+  function reachableMapCells(rows) {
+    var seen = {}, queue = [[1, 1]], cells = [];
+    seen['1,1'] = true;
+    for (var head = 0; head < queue.length; head++) {
+      var q = queue[head], x = q[0], y = q[1];
+      if (y < 0 || y >= rows.length || x < 0 || x >= rows[y].length ||
+          rows[y][x] === '#') continue;
+      cells.push([x, y]);
+      [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]].forEach(function (next) {
+        var key = next[0] + ',' + next[1];
+        if (!seen[key]) { seen[key] = true; queue.push(next); }
+      });
+    }
+    return cells;
+  }
+
+  function gyujtoMaps(P) {
+    var o = optObj(P.raw, ['levels', 'enemies', 'stars', 'fixedStar', 'starX', 'starY']);
+    var levels = clampInt(o.levels, 3, 1, 5);
+    var stars = clampInt(o.stars, 3, 3, 20);
+    var bonusStars = 4;
+    var enemies = clampInt(o.enemies, 2, 0, 2);
+    var fixed = optOn(o.fixedStar);
+    var starX = clampInt(o.starX, 3, 1, 30);
+    var starY = clampInt(o.starY, 1, 1, 18);
+    var fixedKey = starX + ',' + starY;
+    if (fixed && ((starX === 1 && starY === 1) || (starX === 2 && starY === 1) ||
+        (starX === 1 && starY === 2) || (starX === 30 && starY === 1) ||
+        (starX === 30 && starY === 18) || (starX === 29 && starY === 18) ||
+        (starX === 30 && starY === 17)))
+      throw new Error('A fixedStar cellája a kezdő- vagy ellenfélpozíció; válassz másik cellát');
+    var maps = [];
+    for (var level = 0; level < levels; level++) {
+      var baseSeed = 7300 + level * 997 + P.difficulty * 31;
+      var rows = null, needed = stars + bonusStars - (fixed ? 1 : 0);
+      for (var attempt = 0; attempt < 64 && !rows; attempt++) {
+        var trial = mazeRows(baseSeed + attempt * 7919);
+        var reserved = {};
+        [[1,1],[2,1],[1,2],[30,1],[30,18],[29,18],[30,17]].forEach(function (q) {
+          reserved[q[0] + ',' + q[1]] = true;
+          trial[q[1]][q[0]] = ' ';
+        });
+        var reachable = reachableMapCells(trial), reachableKeys = {};
+        reachable.forEach(function (q) { reachableKeys[q[0] + ',' + q[1]] = true; });
+        if (fixed && (!reachableKeys[fixedKey] ||
+            (trial[starY][starX] !== '.' && trial[starY][starX] !== ' '))) continue;
+        var trialCandidates = reachable.filter(function (q) {
+          var key = q[0] + ',' + q[1], cell = trial[q[1]][q[0]];
+          return (cell === '.' || cell === ' ') && !reserved[key] && key !== fixedKey;
+        });
+        if (trialCandidates.length < needed) continue;
+        var shuffleSeed = baseSeed + attempt * 7919;
+        for (var i = trialCandidates.length - 1; i > 0; i--) {
+          shuffleSeed = (shuffleSeed * 1103515245 + 12345) & 0x7FFFFFFF;
+          var j = shuffleSeed % (i + 1), tmp = trialCandidates[i];
+          trialCandidates[i] = trialCandidates[j]; trialCandidates[j] = tmp;
+        }
+        if (fixed) trial[starY][starX] = '*';
+        for (var n = 0; n < needed; n++) {
+          var q = trialCandidates[n]; trial[q[1]][q[0]] = '*';
+        }
+        rows = trial;
+      }
+      if (!rows)
+        throw new Error('A csillaggyűjtő pályához nincs elég elérhető szabad cella; csökkentsd a stars/levels értéket');
+      maps.push(rows);
+    }
+    return { maps: maps, levels: levels, stars: stars, bonusStars: bonusStars, enemies: enemies };
+  }
+
+  function tplGyujtogetos(p) {
+    var P = params(p, 'CSILLAGGYUJTES');
+    var info = gyujtoMaps(P);
+    var levels = info.levels, target = info.stars, enemies = info.enemies;
+    var L = [];
+    function add() { for (var i = 0; i < arguments.length; i++) L.push(arguments[i]); }
+    add('game_start:', '        lda #1', '        sta level', 'level_select:',
+      '        lda level');
+    for (var i = 1; i <= levels; i++) add('        cmp #' + i, '        beq gy_level' + i);
+    add('        jmp gy_level1');
+    for (var j = 1; j <= levels; j++) {
+      add('gy_level' + j + ':', '        lda #<map_level' + j,
+        '        sta map_ptr', '        lda #>map_level' + j,
+        '        sta map_ptr+1', '        jmp gy_level_common');
+    }
+    add('gy_level_common:', '        jsr cls_bg', '        lda #0', '        sta collected',
+      '        lda #' + (P.time & 255), '        sta time_sec',
+      '        lda #' + ((P.time >> 8) & 255), '        sta time_hi',
+      '        lda #50', '        sta frame_cnt',
+      '        lda #1', '        sta px', '        sta py',
+      '        jsr draw_map', '        jsr draw_hud', '        jsr draw_player');
+    if (enemies > 0) {
+      add('        lda #30', '        sta gx', '        lda #1', '        sta gy',
+        '        lda #46', '        sta g_under', '        jsr g_draw');
+    }
+    if (enemies > 1) {
+      add('        lda #30', '        sta hx', '        lda #18', '        sta hy',
+        '        lda #46', '        sta h_under', '        jsr h_draw');
+    }
+    add('gy_loop:', '        jsr wait_frame', '        jsr tick_time',
+      '        bcs gy_timeout', '        dec pace_cnt', '        bne gy_ghosts',
+      '        lda pace_v', '        sta pace_cnt', '        jsr pm_move',
+      '        lda moved', '        beq gy_ghosts', '        lda step_char',
+      '        cmp #42', '        bne gy_draw', '        inc collected',
+      '        inc score', '        jsr beep_hit', '        jsr draw_hud',
+      '        lda collected', '        cmp #' + target, '        bcc gy_draw',
+      '        jmp gy_next_level', 'gy_draw:', '        jsr draw_player',
+      '        jsr draw_hud', 'gy_ghosts:');
+    if (enemies > 0) {
+      add('        jsr g_step', '        lda gx', '        cmp px',
+        '        bne gy_ghost_h', '        lda gy', '        cmp py',
+        '        beq gy_life_lost', 'gy_ghost_h:');
+    }
+    if (enemies > 1) {
+      add('        jsr h_step', '        lda hx', '        cmp px',
+        '        bne gy_ghosts_done', '        lda hy', '        cmp py',
+        '        beq gy_life_lost');
+    }
+    add('gy_ghosts_done:', '        jmp gy_loop', 'gy_next_level:',
+      '        lda level', '        cmp #' + levels, '        beq win_game',
+      '        inc level', '        jmp level_select', 'gy_timeout:',
+      'gy_life_lost:', '        dec lives', '        jsr beep_bad',
+      '        lda lives', '        beq lose_game', '        jmp level_select',
+      drawMapAsm(P, 'map_ptr', true), playerMoveAsm([], 'pm'));
+    if (enemies > 0) add(ghostAsm('g', Math.max(8, 18 - P.difficulty * 2), 7, 0x32));
+    if (enemies > 1) add(ghostAsm('h', Math.max(10, 22 - P.difficulty * 2), 8, 0x34));
+    add(GRID_VARS, 'level: db 1', 'collected: db 0', 'map_ptr: dw map_level1');
+    info.maps.forEach(function (rows, index) {
+      add('map_level' + (index + 1) + ':', mapDb(rows));
+    });
+    return buildGame(P, c64Description(P, info),
+      ['Q/A/O/P = MOZGAS', 'GYUJTS ' + target + ' CSILLAGOT/Palya',
+       'ESC = KILEPES'], L.join('\n'));
+  }
+  function c64Description(P, info) {
+    return info.levels + ' palya, ' + info.enemies + ' ellenfel, VIC-II 16 szin, SID + hardver sprite';
+  }
+
   var TEMPLATES = {
+    gyujtogetos_mc: { desc: 'C64 64K többpályás csillaggyűjtés VIC-II színnel, SID hanggal és hardver sprite-okkal; opciók: stars, levels, enemies, fixedStar, starX, starY, globális grafikai opciók', options: ['stars','levels','enemies','fixedStar','starX','starY','loadingScreen','background','settings','sprites'], build: tplGyujtogetos },
     labirintus_mc: { desc: 'Labirintus szellemmel, pontokkal, kijárattal; globális opciók: loadingScreen, background, settings, sprites', options: ['loadingScreen','background','settings','sprites'], build: tplLabirintus },
     platform_mc: { desc: 'Platformjáték gravitációval, csillagokkal; opciók: instructions, collectibles, enemies, goal; globális opciók: loadingScreen, background, settings, sprites', options: ['instructions','collectibles','enemies','goal','loadingScreen','background','settings','sprites'], build: tplPlatform },
     galaga_mc: { desc: 'Űrhajós lövöldözős idegen flottával; opciók: twoPlayer, bonusLevel, coins, shop, wavePattern; globális opciók: loadingScreen, background, settings, sprites', options: ['twoPlayer','bonusLevel','coins','shop','wavePattern','loadingScreen','background','settings','sprites'], build: tplGalaga },
@@ -4168,13 +4351,15 @@
   var SYS = [
     'You generate Commodore 64 games and useful apps inside RETROHUB. A built-in compiler turns your reply into a loadable .prg file. If compilation fails, the exact error is sent back to you; fix it and reply with the complete corrected code.',
     '',
-    'Reply with EXACTLY ONE fenced block, nothing else:',
+    'For the structured workflow reply with an optional ```c64-plan JSON block followed by EXACTLY ONE source fenced block. Legacy single source blocks are also accepted. The plan describes genre, view, controls, levels, enemies, collectibles, score, lives, difficulty, time, sound, title, graphics, titleScreen and endScreens; C64 always uses the 64K profile.',
     '```c64-template',
     '{"template":"fps","title":"...","time":120,"difficulty":3}',
     '```',
+    'Plan example: ```c64-plan {"genre":"gyujtogetos","engine":"mc","levels":3,"enemies":2} ``` then a source block.',
     'or ```asm ... ``` with 6502 assembly (ORG $080D, BASIC stub 10 SYS2061 added automatically).',
     '',
-    'PREFER a template when the request fits one: templates are proven 6502 machine-code engines with VIC-II colour text graphics, hardware sprites on title/end screens, SID sound and joystick port 2 support, only parameters change. All templates are machine code; there is no BASIC engine on C64. Templates:',
+    'PREFER a template when the request fits one: templates are parameterized 6502 machine-code reference engines with VIC-II colour text graphics, hardware sprites on title/end screens, SID sound and joystick port 2 support. Distinguish fixed template data, parameters and genuinely generated assembly; report emulator and real-hardware proof separately. All templates are machine code; there is no BASIC engine on C64. Templates:',
+    '- "gyujtogetos": multi-level star collection with HUD, score, lives, timer, SID effects, title/end screens and restart. Options stars (3-20), levels (1-5), enemies (0-2), fixedStar/starX/starY for deterministic tests; four bonus stars per level.',
     '- "labirintus": maze, QAOP movement, dots, chasing ghost, exit, countdown.',
     '- "platform": gravity platformer, Q jump, stars, flag goal. Options: instructions, collectibles, enemies, goal.',
     '- "galaga": space shooter, O/P move, SPACE fire, alien fleet. Options: twoPlayer, bonusLevel, coins, shop, wavePattern.',
@@ -4202,7 +4387,7 @@
     '- galaga options: twoPlayer (second ship, P2 keys 4/6 move, shared score/lives); bonusLevel bool|1-3 (extra faster wave(s), double points); coins (killed aliens drop falling coins); shop (RETURN opens shop: 1 extra life, 2 rapid fire, 3 shield; paid with coins if coins on, else score); wavePattern "sine"|"zigzag"|"dive"|"swarm".',
     '- platform options: instructions bool|string; collectibles bool|count (coins besides stars); enemies bool|count (patrolling monsters, stomp from above); goal string|number (stars needed)|{text,stars,coins,score} checked at the flag.',
     '- settlers options: resources (wood/stone/weapon counters, SPACE harvests tree/rock, key 4 soldier, key 5 forge); modern (key 6 road, key 7 power plant adds energy, buildings over energy halve income); goal number (buildings)|string|{text,buildings,soldiers,money,energy}.',
-    '- GLOBAL options for EVERY template: loadingScreen true|"space"|"race"|"castle"|"generic"|{theme,text}; background true|"stars"|"checker"|"grid"|"dots"; settings true (pre-start settings: Q/A select, O/P change speed/difficulty/sound, SPACE starts); sprites true (big title sprite, animated hero, big galaga ship).',
+    '- GLOBAL options for EVERY template: loadingScreen true|"space"|"race"|"castle"|"generic"|{theme,text}; background true|"stars"|"checker"|"grid"|"dots"; settings true (pre-start settings: Q/A select, O/P change speed/difficulty/sound, SPACE starts); sprites true (big title art and text-art effects; the title/end hardware sprites are separate); sound false disables SID initially.',
     '- autos/vonatos/repulos options: splitScreen "versus"|"coop" (two-player split view, P1 QAOP/QA, P2 digit keys 8/5/4/6).',
     'Vary the cliches: change title, theme, speed, difficulty and colours to fit the request; templates are engines, not fixed games.',
     '',
@@ -4213,37 +4398,211 @@
     '- SID sound $D400-$D418: voice1 freq $D400/$D401, pulse width $D402/$D403, control $D404 (bit0 gate, $10 triangle, $20 sawtooth, $40 pulse, $80 noise), attack/decay $D405, sustain/release $D406, volume/filter $D418 (low nibble volume, $0F max). Gate off by clearing bit0, do not zero the waveform bits mid-note.',
     '- Keyboard CIA1: write column selector (one bit low) to $DC00, read rows $DC01, pressed key bit = 0. Q: sel $7F mask $40; A: $FD/$04; O: $EF/$40; P: $DF/$02; SPACE: $7F/$10; RETURN: $FE/$02; RUN/STOP: $7F/$80; digits 1:$7F/$01 2:$7F/$08 3:$FD/$01 4:$FD/$08 5:$FB/$01 6:$FB/$08 7:$F7/$01 8:$F7/$08 9:$EF/$01 0:$EF/$08. Set $DC02=$FF (PA output), $DC03=$00 (PB input) at start.',
     '- Joystick port 2: write $FF to $DC00, read $DC00, active low bits: up $01, down $02, left $04, right $08, fire $10. Templates map it to Q/A/O/P/SPACE. Joystick port 1 shares $DC01 with keyboard rows and disturbs key scanning; prefer port 2.',
-    '- Raster line low byte $D012 for frame sync (poll ~240, PAL). SEI at start; exit with sprites off, SID off, CLI, RTS back to BASIC.',
+    '- Raster line low byte $D012 for frame sync (poll ~240, PAL). SEI at start; do NOT use TXS at entry because BASIC SYS needs its caller stack; exit with sprites off, SID off, CLI, RTS back to BASIC.',
     '- Traps: colour RAM is $D800 not $0800 (that is C16); screen is $0400 not $0C00; BASIC starts $0801 not $1001; cls writing 1024 bytes overwrites sprite pointers at $07F8, rewrite them after every clear; code at $A000+ executes BASIC ROM, not your RAM; $01 processor port banking is best left alone.',
+    '- Honesty: templates are parameterized reference engines, not output program files. Distinguish fixed template data, parameters and genuinely generated assembly. Emulator proof and real-hardware proof are separate; loading is not proof.',
     '- Quality bar: title screen with instructions, HUD (score/lives/time), win AND lose endings, restart key, VIC colours used deliberately, SID effects for actions, no placeholder text.'
   ].join('\n');
 
   function extractBlock(text) {
-    var m = /```(c64-template|asm|6502|assembly)?\s*\n([\s\S]*?)```/i.exec(text);
+    var source = String(text || '').replace(/```c64-plan\s*[\s\S]*?```/ig, '');
+    var m = /```(c64-template|asm|6502|assembly)?\s*\n([\s\S]*?)```/i.exec(source);
     if (m) return { lang: (m[1] || '').toLowerCase(), body: m[2].trim() };
-    var t = String(text).trim();
+    var t = source.trim();
     if (/^\{/.test(t)) return { lang: 'c64-template', body: t };
     if (/\b(lda|sta|jmp|jsr|rts)\b/i.test(t)) return { lang: 'asm', body: t };
     throw new Error('A modell válaszában nincs felismerhető kódblokk (c64-template / asm kell)');
   }
-  function compileReply(text) {
+  function compileReply(text, defaults) {
     var b = extractBlock(text);
     if (b.lang === 'c64-template' || /^\{/.test(b.body)) {
       var p;
       try { p = JSON.parse(b.body); }
       catch (e) { throw new Error('Hibás sablon-JSON: ' + e.message); }
+      var merged = {};
+      Object.keys(defaults || {}).forEach(function (k) { merged[k] = defaults[k]; });
+      Object.keys(p).forEach(function (k) { merged[k] = p[k]; });
+      if (p.options && defaults && defaults.options) {
+        merged.options = Object.assign({}, defaults.options, p.options);
+      }
+      p = merged;
       var name = resolveTemplate(p);
       var t = TEMPLATES[name];
       if (!t) throw new Error('Ismeretlen sablon: ' + p.template +
         ' (van: ' + Object.keys(TEMPLATES).join(', ') + ')');
       var r = t.build(p);
       r.template = name;
+      r.params = p;
+      r.source = r.asm || '';
       return r;
     }
-    return asmToPrg(b.body);
+    return asmToPrg(b.body, defaults || {});
+  }
+
+  function c64PlanInteger(value, min, max, fallback, notes, name) {
+    var number = parseInt(value, 10);
+    if (isNaN(number)) {
+      if (value != null) notes.push(name + ' érvénytelen, alapérték használva.');
+      return fallback;
+    }
+    if (number < min || number > max) notes.push(name + ' ' + min + '–' + max + ' közé korlátozva.');
+    return Math.max(min, Math.min(max, number));
+  }
+  function c64PlanText(value, fallback, max, notes) {
+    var text = value == null ? fallback : String(value).toUpperCase();
+    if (text.length > max) {
+      notes.push('A cím ' + max + ' karakterre rövidítve.');
+      text = text.slice(0, max);
+    }
+    return text || fallback;
+  }
+  function c64GuessGenre(request) {
+    var text = String(request || '');
+    if (/csillag|gyujt|collect/i.test(text)) return 'gyujtogetos';
+    if (/labirintus|maze|pacman/i.test(text)) return 'labirintus';
+    if (/galaga|urhajos|shooter|lovold/i.test(text)) return 'galaga';
+    if (/platform|ugras|jump/i.test(text)) return 'platform';
+    if (/autos|verseny|race/i.test(text)) return 'autos';
+    if (/kaland|adventure/i.test(text)) return 'kaland';
+    if (/snake|kigyo/i.test(text)) return 'snake';
+    return 'labirintus';
+  }
+  function c64NormalizePlan(request, supplied, source, options) {
+    var raw = supplied && typeof supplied === 'object' ? supplied : {};
+    var notes = [];
+    if (raw.memory != null && parseInt(raw.memory, 10) !== 64)
+      notes.push('A C64 csak 64K profilt támogat; 64K használva.');
+    var profile = C64_64K_PROFILE;
+    var genre = String(raw.genre || c64GuessGenre(request)).toLowerCase();
+    var engine = String(raw.engine || 'mc').toLowerCase();
+    if (engine === 'basic') {
+      notes.push('A C64 generátor csak gépi kódot támogat; BASIC kérés gépi kódra egyszerűsítve.');
+      engine = 'mc';
+    }
+    if (['mc', 'machine', 'gepikod', 'asm'].indexOf(engine) < 0) {
+      notes.push('Ismeretlen engine: ' + engine + '; gépi kód használva.');
+      engine = 'mc';
+    }
+    var graphics = String(raw.graphics || 'VIC-II karaktergrafika/hardver sprite/SID');
+    if (/\bHAM\b|\bAGA\b|\bTED\b/i.test(graphics)) {
+      notes.push('A C64 VIC-II-t és SID-et használ; a kért grafika cserélve.');
+      graphics = 'VIC-II karaktergrafika/hardver sprite/SID';
+    }
+    var plan = {
+      memory: 64,
+      genre: genre,
+      view: String(raw.view || 'single-screen'),
+      controls: String(raw.controls || 'QAOP'),
+      levels: c64PlanInteger(raw.levels, 1, 5,
+        genre === 'gyujtogetos' ? 3 : 1, notes, 'Pályaszám'),
+      enemies: c64PlanInteger(raw.enemies, 0, 2,
+        genre === 'gyujtogetos' ? 2 : 0, notes, 'Ellenfelek'),
+      collectibles: raw.collectibles !== false,
+      stars: c64PlanInteger(raw.stars, 3, 20, 3, notes, 'Csillagok'),
+      score: raw.score !== false,
+      lives: c64PlanInteger(raw.lives, 1, 9, 3, notes, 'Életek'),
+      difficulty: c64PlanInteger(raw.difficulty, 1, 5, 2, notes, 'Nehézség'),
+      time: c64PlanInteger(raw.time, 20, 600, 120, notes, 'Idő'),
+      sound: optOn(raw.sound === undefined ? true : raw.sound),
+      title: c64PlanText(raw.title, 'RETROHUB C64', 34, notes),
+      graphics: graphics,
+      titleScreen: raw.titleScreen !== false,
+      endScreens: raw.endScreens !== false,
+      engine: engine
+    };
+    if (!plan.titleScreen || !plan.endScreens)
+      notes.push('A közös motor cím- és végképernyőt mindig készít.');
+    return { plan: plan, notes: notes, source: source || 'heuristic', profile: profile };
+  }
+  function c64ReadPlan(text) {
+    var match = /```c64-plan\s*([\s\S]*?)```/i.exec(String(text || ''));
+    if (!match) return null;
+    var plan;
+    try { plan = JSON.parse(match[1].trim()); }
+    catch (e) { throw new Error('Hibás c64-plan JSON: ' + e.message); }
+    if (!plan || typeof plan !== 'object' || Array.isArray(plan))
+      throw new Error('A c64-plan JSON objektum legyen.');
+    return plan;
+  }
+  function c64SuggestTemplate(plan) {
+    var machine = {
+      labirintus: 'labirintus_mc', gyujtogetos: 'gyujtogetos_mc',
+      platform: 'platform_mc', galaga: 'galaga_mc', akcio: 'galaga_mc',
+      autos: 'autos_mc', kaland: 'kaland_mc', snake: 'snake_mc',
+      pacman: 'pacman_mc', fps: 'fps_mc', thirdperson: 'thirdperson_mc',
+      openttd: 'openttd_mc', strategia: 'openttd_mc', settlers: 'settlers_mc',
+      varosepito: 'settlers_mc', szoveges: 'kaland_mc', dungeon: 'dungeon_mc',
+      rpg: 'rpg_mc', sokoban: 'sokoban_mc', puzzle: 'sokoban_mc',
+      donkey: 'donkey_mc', breakout: 'breakout_mc', vonatos: 'vonatos_mc',
+      repulos: 'repulos_mc', repuloharc: 'repulos_mc', naptar: 'naptar_mc',
+      calendar: 'naptar_mc', szovegszerkeszto: 'szovegszerkeszto_mc',
+      editor: 'szovegszerkeszto_mc', szamologep: 'szamologep_mc',
+      calculator: 'szamologep_mc'
+    };
+    return machine[plan && plan.genre] || 'labirintus_mc';
+  }
+  function c64CheckResult(result, profile) {
+    profile = profile || C64_64K_PROFILE;
+    var issues = [];
+    if (!result || !result.bytes || result.bytes.length !== result.size) {
+      issues.push('A kimenet mérete és bájt tömbje nem egyezik.');
+      return issues;
+    }
+    if (result.size > profile.imageLimit)
+      issues.push('A .prg kép nagyobb a ' + profile.name + ' korlátnál.');
+    if (result.mcSize > profile.machineCodeLimit)
+      issues.push('A gépi kód túllépi a ' + profile.machineCodeLimit + ' bájtos munkakorlátot.');
+    if (result.org !== profile.org)
+      issues.push('A ORG ' + result.org + ' nem a ' + profile.name + ' betöltőjéhez tartozó $080D cím.');
+    if (result.addressEnd != null && result.addressEnd > profile.addressLimit)
+      issues.push('A gépi kód vége túllépi a ' + profile.name + ' határát.');
+    if (result.org != null && result.mcSize != null && result.addressEnd != null &&
+        result.addressEnd !== result.org + result.mcSize)
+      issues.push('A ORG, a gépi kód mérete és a kód vége nem konzisztens.');
+    if (result.bytes.length >= 2 &&
+        (result.bytes[0] | (result.bytes[1] << 8)) !== 0x0801)
+      issues.push('A PRG betöltési címe nem $0801.');
+    if (result.memory != null && result.memory !== profile.memory)
+      issues.push('Az eredmény memóriaprofilja eltér a tervtől.');
+    if (result.profile && result.profile !== profile.name)
+      issues.push('Az eredmény profilja eltér a tervtől.');
+    return issues;
+  }
+  function c64MakeReport(result, planInfo, issues) {
+    var profile = planInfo.profile || C64_64K_PROFILE;
+    return {
+      machine: profile.name,
+      memory: profile.memory,
+      sizeBytes: result.size,
+      machineCodeBytes: result.mcSize == null ? null : result.mcSize,
+      org: result.org == null ? null : result.org,
+      addressEnd: result.addressEnd == null ? null : result.addressEnd,
+      template: result.template || null,
+      parameters: result.params || null,
+      codeOrigin: result.template ? 'parameterized-template' : 'model-source',
+      plan: planInfo.plan,
+      planSource: planInfo.source,
+      simplifications: planInfo.notes,
+      profileNote: profile.note || null,
+      staticErrors: issues,
+      emulatorProof: result.proof && result.proof.emulator ? result.proof.emulator : 'not-run',
+      hardwareProof: result.proof && result.proof.hardware ? result.proof.hardware : 'not-run'
+    };
+  }
+  function c64NormalizeProof(proof) {
+    if (proof && typeof proof === 'object') {
+      return { emulator: proof.emulator || 'reported', hardware: proof.hardware || 'not-run' };
+    }
+    if (proof === true) return { emulator: 'passed', hardware: 'not-run' };
+    if (proof === false) return { emulator: 'failed', hardware: 'not-run' };
+    return { emulator: proof ? String(proof) : 'not-proven', hardware: 'not-run' };
   }
 
   function loadIntoEmulator(result, name) {
+    if (typeof window !== 'undefined' && typeof window.__rhC64LoadPrg === 'function') {
+      window.__rhC64LoadPrg(result.bytes);
+      return 'emulátorba betöltve';
+    }
     if (typeof document !== 'undefined') {
       var blob = new Blob([result.bytes], { type: 'application/octet-stream' });
       var a = document.createElement('a');
@@ -4258,38 +4617,90 @@
   function generate(request, opts) {
     opts = opts || {};
     var rounds = Math.max(1, Math.min(5, opts.rounds || 3));
+    var systemPrompt = opts.systemPrompt || SYS;
     var chatFn = opts.chatFn || function (prompt, system, history) {
-      if (!window.RHAI || !window.RHAI.chat)
+      if (typeof window === 'undefined' || !window.RHAI || !window.RHAI.chat)
         return Promise.reject(new Error('Nincs AI szolgáltató (RHAI)'));
       return window.RHAI.chat(prompt, system, history || []);
     };
     var onLog = opts.onLog || function () {};
     var history = [], prompt = request, attempt = 0;
+    function repair(e) {
+      onLog('Javítási kör: ' + e.message);
+      if (attempt >= rounds)
+        throw new Error('A generálás ' + rounds +
+          ' körben sem sikerült. Utolsó hiba: ' + e.message);
+      prompt = 'The RETROHUB generation or emulator test rejected your reply with this error:\n' +
+        e.message + '\nFix it and reply with a ```c64-plan JSON block and exactly one ' +
+        '```c64-template / ```asm source block.';
+      return step();
+    }
+    function complete(result, planInfo, issues) {
+      result.plan = planInfo.plan;
+      result.planSource = planInfo.source;
+      result.codeOrigin = result.template ? 'parameterized-template' : 'model-source';
+      result.proof = { emulator: 'not-run', hardware: 'not-run' };
+      result.report = c64MakeReport(result, planInfo, issues);
+      if (opts.load !== false) result.loaded = loadIntoEmulator(result, opts.name);
+      if (typeof opts.emulatorTest === 'function') {
+        return Promise.resolve().then(function () { return opts.emulatorTest(result); })
+          .then(function (proof) {
+            if (proof === false || (proof && proof.emulator === 'failed'))
+              throw new Error('Emulátoros teszt sikertelen.');
+            result.proof = c64NormalizeProof(proof);
+            result.report = c64MakeReport(result, planInfo, issues);
+            onLog('Jelentés: ' + result.size + ' bájt; emulátor: ' +
+              result.proof.emulator + '; valódi hardver: ' + result.proof.hardware);
+            return result;
+          }).catch(function (e) { return repair(e); });
+      }
+      return result;
+    }
     function step() {
       attempt++;
       onLog('Kör ' + attempt + '/' + rounds + ': kérés a modellhez…');
-      return chatFn(prompt, SYS, history).then(function (reply) {
+      return chatFn(prompt, systemPrompt, history).then(function (reply) {
         history.push({ role: 'user', content: prompt });
         history.push({ role: 'assistant', content: reply });
         try {
-          var result = compileReply(reply);
+          var modelPlan = c64ReadPlan(reply);
+          var suppliedPlan = modelPlan || opts.plan;
+          var planInfo = c64NormalizePlan(request, suppliedPlan,
+            modelPlan ? 'model' : opts.plan ? 'option' : 'heuristic', { memory: opts.memory });
+          var profile = planInfo.profile;
+          var suggested = c64SuggestTemplate(planInfo.plan);
+          if (!TEMPLATES[suggested]) {
+            planInfo.notes.push('A javasolt váz nincs regisztrálva; labirintus váz használva.');
+            suggested = 'labirintus_mc';
+          }
+          onLog('Terv: ' + planInfo.plan.genre + ', ' + planInfo.plan.view +
+            ', pályák=' + planInfo.plan.levels + ', életek=' + planInfo.plan.lives);
+          onLog('Gép/korlátok: ' + profile.name +
+            (planInfo.notes.length ? '; ' + planInfo.notes.join(' ') : '; nincs egyszerűsítés'));
+          onLog('Vázválasztás: ' + suggested + ' (javaslat; a modell forrása dönt)');
+          onLog('Grafikai terv: ' + planInfo.plan.graphics);
+          var defaults = {
+            template: suggested, memory: profile.memory, sound: planInfo.plan.sound,
+            title: planInfo.plan.title, lives: planInfo.plan.lives,
+            difficulty: planInfo.plan.difficulty, time: planInfo.plan.time
+          };
+          if (suggested === 'gyujtogetos_mc') {
+            defaults.levels = planInfo.plan.levels;
+            defaults.enemies = planInfo.plan.enemies;
+            defaults.stars = planInfo.plan.stars;
+          }
+          var result = compileReply(reply, defaults);
           onLog('Fordítás kész: ' + result.kind +
             (result.template ? ' (' + result.template + ' sablon)' : '') +
-            ', .prg méret ' + result.size + ' bájt, gépi kód ' +
-            result.mcSize + ' bájt');
+            ', .prg méret ' + result.size + ' bájt, gépi kód ' + result.mcSize + ' bájt');
+          var issues = c64CheckResult(result, profile);
+          if (issues.length) throw new Error(issues.join(' '));
+          onLog('Statikus ellenőrzés: rendben; méret=' + result.size + ' bájt');
           result.reply = reply;
           result.roundsUsed = attempt;
-          if (opts.load !== false) result.loaded = loadIntoEmulator(result, opts.name);
-          return result;
+          return complete(result, planInfo, issues);
         } catch (e) {
-          onLog('Fordítási hiba: ' + e.message);
-          if (attempt >= rounds)
-            throw new Error('A generálás ' + rounds +
-              ' körben sem sikerült. Utolsó hiba: ' + e.message);
-          prompt = 'The RETROHUB compiler rejected your code with this error:\n' +
-            e.message + '\nFix it and reply again with EXACTLY ONE fenced ' +
-            'block (c64-template / asm), complete code, nothing else.';
-          return step();
+          return repair(e);
         }
       });
     }
@@ -4299,9 +4710,9 @@
   function panel(el, row, btn, help, log) {
     var fr = document.createDocumentFragment();
     fr.append(el('h3', null, 'C64 AI játékkészítő'));
-    fr.append(help('Modell: 🤖 AI gomb. Sablon/assembly → .prg fájl. Hiba esetén max. 3 javítási kör.'));
+    fr.append(help('Modell: 🤖 AI gomb. Terv + 6502 sablon/assembly → .prg. C64 64K, kód $080D–$A000 alatt. A jelentés külön mutatja az emulátor és a valódi hardver státuszát. Max. 3 javítási kör.'));
     var ta = el('textarea'); ta.rows = 3;
-    ta.placeholder = 'Kérés (pl.: FPS labirintus idegenekkel, telepes építő)';
+    ta.placeholder = 'Kérés (pl.: C64 többpályás csillaggyűjtés SID-del)';
     var out = el('div', 'rh-ai-log', 'Készen áll.');
     var last = null;
     function download(bytes, name) {
@@ -4320,7 +4731,9 @@
           .then(function (r) {
             last = r;
             out.textContent = 'Kész ' + r.roundsUsed + ' körben: ' +
-              r.size + ' bájtos .prg, ' + (r.loaded || '') + '.';
+              r.size + ' bájtos .prg; emulátor: ' + (r.proof ? r.proof.emulator : 'not-run') +
+              '; hardver: ' + (r.proof ? r.proof.hardware : 'not-run') +
+              (r.loaded ? '; ' + r.loaded : '') + '.';
           })
           .catch(function (e) {
             out.textContent = 'HIBA: ' + e.message;
@@ -4344,8 +4757,12 @@
 
   var api = {
     SYS: SYS, TEMPLATES: TEMPLATES, KEYS: KEYS,
+    C64_64K_PROFILE: C64_64K_PROFILE,
     assemble: assemble, asmToPrg: asmToPrg, makePrg: makePrg,
     compileReply: compileReply, generate: generate,
+    normalizePlan: c64NormalizePlan, readPlan: c64ReadPlan,
+    suggestTemplate: c64SuggestTemplate, checkResult: c64CheckResult,
+    makeReport: c64MakeReport, normalizeProof: c64NormalizeProof,
     resolveTemplate: resolveTemplate,
     loadIntoEmulator: loadIntoEmulator, panel: panel
   };

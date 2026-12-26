@@ -1,70 +1,123 @@
-# RETROHUB C16 generálás (v9.4.21)
+# RETROHUB C16 / Plus/4 generálás
 
-Commodore 16 / Plus/4 AI-generálási kör (`RHC16`), a ZX81 → Spectrum →
-TVC után felfelé portolva, ugyanazzal a műfaj- és opciókészlettel.
-Modul: `fejlesztes/v9/c16gen.js` (a `RETROHUB.html`-be ágyazva is,
-szinkronban tartandó, mert a build külső útvonalak miatt nem
-reprodukálható a repóból).
+Frissítve: 2026-12-25.
+
+Commodore 16 / Plus/4 AI-generálási kör (`RHC16`), a korábbi ZX81 és
+Spectrum munka felfelé portolt, közös felületű változata. A modul:
+`fejlesztes/v9/c16gen.js`; a kanonikus `RETROHUB.html` megfelelő
+szekciója ezzel szinkronban tartandó. A HTML nem építhető újra
+reprodukálhatóan a repóból, lásd `BUILD_HIANY.md`.
 
 ## Mit tud
 
-- 21 gépi kódú (6502) váz: labirintus, platform, galaga, pacman, fps,
-  thirdperson, openttd, settlers, kaland, autos, sokoban, snake,
-  donkey, breakout, dungeon, rpg, vonatos, repulos + 3 hasznos app
-  (naptar, szovegszerkeszto, szamologep). BASIC váz C16-on nincs,
-  az `engine:"basic"` kérés hibával elutasítva.
-- Kimenet `.prg`, BASIC stub `10 SYS4109`, kód $100D-től, C16 16K
-  RAM-ba ($3FFF-ig) fér, Plus/4-en is fut.
-- TED 40×25 szöveg, képernyő $0C00, színmemória $0800, 121 szín,
-  keret $FF19, háttér $FF15, TED hang (2 négyszög + zaj,
-  $FF0E–$FF12). Nincs sprite.
-- Billentyűmátrix: oszlopválasztó $FD30, sorolvasás $FF08.
-  QAOP + SPACE az alap, P2 számbillentyűkkel.
-- Saját kétmenetes 6502 assembler címkékkel, equate-ekkel,
-  hosszú branch bővítéssel (fordított feltétel + JMP), így a modell
-  szabad assemblyt is adhat (`asm` blokk).
-- Opciórendszer a TVC-vel azonos: fps (wallVariety, aliens,
-  handWeapon, weaponSwitch, pickups, goal, splitScreen versus/coop),
-  galaga (twoPlayer, bonusLevel, coins, shop, wavePattern), platform
-  (instructions, collectibles, enemies, goal), settlers (resources,
-  modern, goal), autos/vonatos/repulos splitScreen, globálisan
-  loadingScreen, background, settings, sprites. Részletek:
-  [OPCIORENDSZER.md](OPCIORENDSZER.md).
-- Generálási kör 3 fordulóval: fordítási hiba visszamegy a modellnek.
-  Panel a C16 oldal AI részében, .prg letöltéssel.
+- **22 gépi kódú (6502) váz: 19 játék és 3 hasznos app.** A régi
+  labirintus, platform, galaga, pacman, fps, thirdperson, openttd,
+  settlers, kaland, autos, sokoban, snake, donkey, breakout, dungeon,
+  rpg, vonatos, repulos vázak mellett új a `gyujtogetos_mc`; az appok:
+  `naptar_mc`, `szovegszerkeszto_mc`, `szamologep_mc`.
+- BASIC váz C16/Plus/4-en nincs; az `engine:"basic"` kérés hibával
+  elutasítva. A tervnormalizálás ezt kérés esetén gépi kódra
+  egyszerűsíti és naplózza.
+- TED 40×25 szöveg, képernyő `$0C00`, színmemória `$0800`, 121 szín,
+  keret `$FF19`, háttér `$FF15`, TED hang (`$FF0E–$FF12`). Nincs
+  hardveres sprite; a nagy címkép text-art.
+- Billentyűmátrix: oszlopválasztó `$FD30`, sorolvasás `$FF08`.
+  QAOP + SPACE az alap; a meglévő vázak P2 billentyűi megmaradnak.
+- A közös motor a BASIC `SYS` hívó veremét megőrzi; a win és lose
+  képernyő külön hangeffektet használ.
+- Saját kétmenetes 6502 assembler címkékkel, equate-ekkel és hosszú
+  branch bővítéssel. A modell `asm` blokkot is adhat.
 
-## Bizonyíték (2026-12-15)
+## Memóriaprofilok és PRG
 
-- `node fejlesztes/v9/teszt-c16.js`: mind a 21 váz fordul 5
-  paraméterezéssel (alap, szélső értékek, teljes opciókészlet,
-  splitScreen versus/coop), PRG szerkezet és 16K korlát ellenőrizve,
-  átlag gépi kód 2408 bájt.
-- VICE `xplus4` c16pal emulátor (ROM a RETROHUB beágyazott
-  készletéből, tesztre, nem került repóba): mind a 21 váz
-  címképernyője és játékképernyője képernyőképpel bizonyítva
-  (`screenshots/c16/contact-game.png`, `contact-play.png`).
-  A játékképernyők autostart-változattal készültek (címképernyő
-  SPACE-várakozása átugorva), a SPACE-indítást külön, xdotool
-  billentyűlenyomással igazoltuk VICE-ban (labirintus elindult).
-- Külső modell: `proba-c16-2026-12-15/` — Pollinations
-  (`custom.pollinations` connector, kért modell `openai`, válaszoló
-  `gpt-5.4-nano-2026-03-17`), HTTP 200, 5,17 s, első körben
-  `fps_mc` sablon minden kért opcióval, 4752 bájtos .prg,
-  beállításképernyő VICE-ban képernyőképpel
-  (`screenshots/c16/ai-fps-title.png`). A modell bizonyított vázat
-  paraméterezett, nem szabad 6502 kódot írt; kéréstől eltérően
-  versus osztott képernyőt is bekapcsolt, a célszöveg magyarsága
-  hibás, ékezetek a gépen nem jelennek meg.
+A felületen egy közös C16/Plus/4 panel van, memóriaválasztóval; külön
+alkalmazás vagy emulátorkülönváltozat nincs.
+
+| Profil | Kód kezdete | Biztonságos vége | Gépi kód munkakorlát |
+| --- | --- | --- | --- |
+| Commodore 16 16 KB | `$100D` | `$4000` (nem érhető el) | 12000 bájt |
+| Commodore Plus/4 64 KB | `$100D` | `$8000` (nem érhető el) | 32000 bájt |
+
+A Plus/4 64K **nem lineáris, szabad kócterület**: a ROM/banking miatt
+a generált kód a `$100D–$7FFF` alsó RAM-ablakban marad. Nem állítjuk,
+hogy a teljes 64 KB összefüggő kódterület.
+
+A kimenet `.prg`: betöltési cím `$1001`, BASIC stub `10 SYS4109`,
+gépi kód `$100D`-től. A betöltő csak `$100D` ORG-t fogad el; a
+`$100D` szöveges és numerikus `options.org` is ellenőrizhető. A forrás
+címének, a gépi kód méretének és a kód végének konzisztensnek kell
+lennie.
+
+## Új gyűjtős váz
+
+`gyujtogetos_mc` a Spectrum gyűjtős játéklogikájának C16/Plus/4
+profilú, paraméterezett változata:
+
+- C16: egy pálya, nulla vagy egy ellenfél.
+- Plus/4: 1–5 pálya, nulla vagy két ellenfél.
+- `stars`: 3–20 kötelező csillag pályánként; a győzelmi cél ennyi.
+- Plus/4-en további 4 **bónusz** csillag kerülhet a pályára; ezek nem
+  növelik a kötelező célt.
+- `fixedStar`, `starX`, `starY`: determinisztikus tesztparaméterek.
+- Címképernyő, HUD, pontszám, életek, idő, TED hangeffektek, win/lose
+  és újraindítás.
+
+A térképgenerátor flood filllel meghatározza a játékos kezdőpontjából
+elérhető cellákat. Minden kötelező és bónusz csillag ilyen cellára
+kerül; a kezdő- és ellenfélpozíciók nem lehetnek `fixedStar`
+koordináták. Ha nincs elég elérhető cella, a fordítás hibával
+áll le, nem helyez el elérhetetlen győzelmi feltételt.
+
+## Generálási kör
+
+A modell válasza lehet régi, egy forrásblokkos forma vagy
+`c16-plan` JSON + egy `c16-template`/`asm` blokk. A workflow lépései:
+igény- és tervnormalizálás, gép/korlát-ellenőrzés, vázjavaslat,
+grafikai terv, fordítás, statikus ellenőrzés, legfeljebb 3 javítási
+kör, majd jelentés. A sablon, a paraméter és a valóban modell által
+írt assembly külön jelölve van (`parameterized-template` /
+`model-source`).
+
+A panel jelenleg `.prg`-fájlként letölti az eredményt. A
+`window.__rhC16LoadPrg` hook létezik a modulban, de a C16 maghoz
+való bekötése ebben a munkában nincs bizonyítva; automatikus
+emulátorbetöltést nem állítunk.
+
+## Bizonyíték és tesztek
+
+### 2026-12-25-i aktuális munka
+
+- `node fejlesztes/v9/teszt-c16.js`: mind a 22 váz több
+  paraméterezéssel fordul; PRG-stub, méret, memóriahatár, ORG,
+  `addressEnd`, hang- és opciókapcsolók ellenőrizve. A teszt
+  flood filllel is ellenőrzi, hogy minden generált pályán a kötelező
+  cél és a bónuszcsillagok elérhetők.
+- `node fejlesztes/v9/teszt-c16-workflow.js`: 44 vázbuild (mindkét
+  memóriaprofil, mind a 22 váz), tervnormalizálás, javítókör és
+  bizonyíték-státusz teszt.
+- Szandboxos CPU-diagnosztika (nem VICE): a kanonikus HTML
+  `Cpu6502` osztályával a normál `start` → címképernyő → SPACE
+  indításon csillagfelvételt, győzelmet, vesztést, Plus/4
+  pályaváltást és végső győzelmet futtatott le; egy minimális
+  SYS/RTS diagnosztika a hívó verem megőrzését is igazolta. Ez
+  fejlesztési hibaellenőrzés, **nem** teljes emulátoros teszt,
+  képernyőképes bizonyíték vagy hardverbizonyíték.
+
+### Korábbi, 2026-12-15-i 21 vázas állapot
+
+A régi jegyzet és a `screenshots/c16/`, `proba-c16-2026-12-15/`
+anyagok az akkori 21 vázas állapotra vonatkoznak. A korábbi VICE
+`xplus4` `c16pal` képernyőképek és külső modellpróba történeti
+bizonyíték; a mostani 22. váz és a memóriaprofil-/javítókör-munka
+nem kapott új VICE-képernyőképet.
 
 ## Őszinte korlátok
 
-- A generált .prg a panelből letöltődik, a RETROHUB C16 magjába nem
-  töltődik be automatikusan (kézzel betölthető).
-- Böngészős kulcs nélküli generálás Sanyi gépén még nem bizonyított;
-  a külső modell bizonyítás Node-ban, connectoron át történt.
-- Valódi C16/Plus/4 hardveren, kazettán és lemezen nem tesztelt;
-  TED hang füllel nem ellenőrzött.
-- FPS sugárvetés cellalépéses, idegen csak középen jelenik meg;
-  autos split nézet közös úton két autóval, nem két külön render.
-- A RETROHUB saját C16 magjában a futtatás külön nem bizonyított,
-  csak VICE-ban.
+- A jelen körben VICE/`xplus4` nem volt elérhető a szandboxban, ezért
+  új VICE-emulátoros bizonyíték nem készült.
+- Valódi C16/Plus/4 hardveren, kazettán/lemezén nem tesztelt; a TED
+  hang füllel nem ellenőrzött.
+- Böngészős panel-futtatás és a C16 mag automatikus betöltése ezen a
+  munkán nem bizonyított.
+- A korábbi vázak regressziós fordítása fut, de a teljes régi
+  játékkörök újra-játszása VICE-ban ezen a munkán nem történt meg.

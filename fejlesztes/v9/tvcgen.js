@@ -41,6 +41,9 @@
       border: col(p.border, 1), paper: col(p.paper, 0),
       ink: col(p.ink, 7), accent: col(p.accent, 6),
       wall: col(p.wall, 4), sky: col(p.sky, 1), ground: col(p.ground, 4),
+      memory: 64,
+      sound: p.sound === undefined && (!p.options || p.options.sound === undefined) ?
+        true : optOn(p.options && p.options.sound !== undefined ? p.options.sound : p.sound),
       raw: p
     };
   }
@@ -64,6 +67,7 @@
   }
   function optOn(v) {
     if (v === undefined || v === null) return false;
+    if (typeof v === 'boolean') return v;
     if (typeof v === 'string')
       return !/^(0|false|no|off|nem|)$/i.test(v.trim());
     if (typeof v === 'number') return v !== 0;
@@ -157,6 +161,12 @@
      Kép: BASIC sor a $19EF címen (10 PRINT USR(6659)), kód $1A03-tól.
      CAS fejléc a MUSE TVC port build.py formátuma szerint. */
   var ORG = 0x1A03;
+  var TVC_64K_PROFILE = {
+    name: 'Videoton TVC 64K', memory: 64, memoryBytes: 65536,
+    addressLimit: 0x8000, imageLimit: 33000,
+    machineCodeLimit: 0x8000 - ORG, org: ORG,
+    note: 'A TVC 64K lapozott memoria: a generalt kod a $1A03-$7FFF tartomanyban marad; a VID video es az U3 puffer nem szabad linearis kodterulet.'
+  };
   var LOADER = [0x0F, 0x0A, 0x00, 0xDD, 32, 85, 83, 82, 0x96,
                 54, 54, 53, 57, 0x95, 0xFF, 0, 0, 0, 0, 0];
   function makeImage(code) {
@@ -261,16 +271,50 @@
     return wav;
   }
 
-  function asmToCas(src, name) {
+  function tvcOrgNumber(value) {
+    var text = String(value == null ? '' : value).trim();
+    if (/^\$[0-9a-f]+$/i.test(text)) return parseInt(text.slice(1), 16);
+    if (/^0x[0-9a-f]+$/i.test(text)) return parseInt(text.slice(2), 16);
+    if (/^\d+$/.test(text)) return parseInt(text, 10);
+    return NaN;
+  }
+  function tvcCheckSourceOrigin(src) {
+    var lines = String(src || '').split(/\r?\n/), seenStatement = false, origins = 0;
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i].split(';')[0].trim();
+      if (!line) continue;
+      var match = /^(?:ORG\s+(\S+)|\*\s*=\s*(\S+))/i.exec(line);
+      if (match) {
+        origins++;
+        var value = tvcOrgNumber(match[1] || match[2]);
+        if (seenStatement || origins > 1 || value !== ORG)
+          throw new Error('A TVC CAS forrasa csak az elso ORG $1A03 iranyval indulhat');
+        continue;
+      }
+      seenStatement = true;
+    }
+  }
+  function asmToCas(src, name, options) {
+    options = options || {};
+    var requestedOrg = options.org == null ? ORG : tvcOrgNumber(options.org);
+    if (requestedOrg !== ORG)
+      throw new Error('A TVC CAS betoltoje csak ORG $1A03-t fogad el');
+    tvcCheckSourceOrigin(src);
     var r = getAssemble()(src, ORG);
-    if (ORG + r.bytes.length > 0x8000)
+    if (r.org !== ORG)
+      throw new Error('A TVC CAS forrasa nem $1A03-cimrol indul');
+    if (ORG + r.bytes.length > TVC_64K_PROFILE.addressLimit)
       throw new Error('A gépi kód túl nagy: ' + r.bytes.length +
-        ' bájt (max ' + (0x8000 - ORG) + ')');
+        ' bájt (max ' + TVC_64K_PROFILE.machineCodeLimit + ')');
+    if (r.bytes.length > TVC_64K_PROFILE.machineCodeLimit)
+      throw new Error('A gépi kód túllépi a ' + TVC_64K_PROFILE.machineCodeLimit + ' bájtos munkakorlátot');
     var image = makeImage(r.bytes);
     var cas = makeCas(image);
     return {
       kind: 'asm', bytes: cas, cas: cas, wav: makeWav(image, name),
-      size: cas.length, mcSize: r.bytes.length, org: ORG, source: src
+      size: cas.length, mcSize: r.bytes.length, org: ORG,
+      addressEnd: ORG + r.bytes.length, source: src, params: options,
+      memory: TVC_64K_PROFILE.memory, profile: TVC_64K_PROFILE.name
     };
   }
 
@@ -806,9 +850,9 @@ wfSync].join('\n') : 'wait_frame ' + wfSync.slice(8);
 '        ld (LIVES),a',
 '        ld hl,' + P.time,
 '        ld (TIMEV),hl',
+'        ld a,' + (P.sound ? 1 : 0) + '\n        ld (SETSND),a',
 G.settings ? '        ld a,5\n        ld (SETSPD),a\n        ld a,' +
-  P.difficulty + '\n        ld (SETDIF),a\n        ld a,1\n' +
-  '        ld (SETSND),a\n        xor a\n        ld (SETDONE),a\n' +
+  P.difficulty + '\n        ld (SETDIF),a\n        xor a\n        ld (SETDONE),a\n' +
   '        ld (SETSEL),a' : '',
 G.loading ? '        call loading_screen' : '',
 '        call cls',
@@ -1262,11 +1306,9 @@ wfAsm,
 'dig_tab db 0,8, 0,64, 0,4, 0,2, 0,128, 0,1, 0,16, 1,128, 1,2, 1,4',
 '; ---------- hang ----------',
 '; beep A=hang(0-15) B=kepkocka',
-'beep' + (G.settings ?
-  '\n        push af\n        ld a,(SETSND)\n        or a\n' +
+'beep\n        push af\n        ld a,(SETSND)\n        or a\n' +
   '        jr nz,bp_on\n        pop af\n        ret\n' +
-  'bp_on   ld a,1\n        ld (BEEPING),a\n        pop af' : '') +
-  '\n        push bc',
+  'bp_on   ld a,1\n        ld (BEEPING),a\n        pop af\n        push bc',
 '        push hl',
 '        push de',
 '        ld e,b',
@@ -1292,7 +1334,7 @@ wfAsm,
 '        out (5),a',
 '        ld a,1',
 '        out (6),a',
-G.settings ? '        xor a\n        ld (BEEPING),a' : '',
+'        xor a\n        ld (BEEPING),a',
 '        pop de',
 '        pop hl',
 '        pop bc',
@@ -1300,7 +1342,10 @@ G.settings ? '        xor a\n        ld (BEEPING),a' : '',
 'note_div dw 3349,3392,3431,3468,3503,3537,3568,3598',
 '        dw 3626,3652,3677,3701,3724,3746,3767,3787',
 '; play_melody HL: hang(1-16,255 szunet,0 veg), hossz parok',
-'play_melody ld a,(hl)',
+'play_melody ld a,(SETSND)',
+'        or a',
+'        ret z',
+'        ld a,(hl)',
 '        or a',
 '        ret z',
 '        inc hl',
@@ -1431,9 +1476,11 @@ dbLines(tileBytes(), 16),
 
   function buildGame(P, desc, controls, body, extra) {
     var src = engineAsm(P, desc, controls) + '\n' + body + '\n' + (extra || '');
-    var r = asmToCas(src, P.title);
+    var r = asmToCas(src, P.title, P.raw || {});
     r.template = P.raw && P.raw.template;
     r.title = P.title;
+    r.params = P.raw || {};
+    r.asm = src;
     return r;
   }
 
@@ -9285,7 +9332,166 @@ dbLines(buf, 20));
       B.join('\n'));
   }
 
+  function reachableMapCells(rows) {
+    var seen = {}, queue = [[1, 1]], cells = [];
+    seen['1,1'] = true;
+    for (var head = 0; head < queue.length; head++) {
+      var q = queue[head], x = q[0], y = q[1];
+      if (y < 0 || y >= rows.length || x < 0 || x >= rows[y].length ||
+          rows[y][x] === TILE.wall || rows[y][x] === TILE.brick) continue;
+      cells.push([x, y]);
+      [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]].forEach(function (next) {
+        var key = next[0] + ',' + next[1];
+        if (!seen[key]) { seen[key] = true; queue.push(next); }
+      });
+    }
+    return cells;
+  }
+
+  function gyujtoMaps(P) {
+    var o = optObj(P.raw, ['levels', 'enemies', 'stars', 'fixedStar', 'starX', 'starY']);
+    var levels = clampInt(o.levels, 3, 1, 5);
+    var stars = clampInt(o.stars, 3, 3, 20);
+    var bonusStars = 4;
+    var enemies = clampInt(o.enemies, 2, 0, 2);
+    var fixed = optOn(o.fixedStar);
+    var starX = clampInt(o.starX, 3, 1, 30);
+    var starY = clampInt(o.starY, 1, 1, 18);
+    var fixedKey = starX + ',' + starY;
+    if (fixed && ((starX === 1 && starY === 1) || (starX === 2 && starY === 1) ||
+        (starX === 1 && starY === 2) || (starX === 30 && starY === 1) ||
+        (starX === 30 && starY === 18) || (starX === 29 && starY === 18) ||
+        (starX === 30 && starY === 17)))
+      throw new Error('A fixedStar cellaja a kezdo- vagy ellenfelpozicio; valassz masik cellat');
+    var maps = [];
+    for (var level = 0; level < levels; level++) {
+      var baseSeed = 7300 + level * 997 + P.difficulty * 31;
+      var rows = null, needed = stars + bonusStars - (fixed ? 1 : 0);
+      for (var attempt = 0; attempt < 64 && !rows; attempt++) {
+        var trial = mazeRows(TILE.blank, baseSeed + attempt * 7919);
+        var reserved = {};
+        [[1,1],[2,1],[1,2],[30,1],[30,18],[29,18],[30,17]].forEach(function (q) {
+          reserved[q[0] + ',' + q[1]] = true;
+          trial[q[1]][q[0]] = TILE.blank;
+        });
+        var reachable = reachableMapCells(trial), reachableKeys = {};
+        reachable.forEach(function (q) { reachableKeys[q[0] + ',' + q[1]] = true; });
+        if (fixed && (!reachableKeys[fixedKey] || trial[starY][starX] !== TILE.blank)) continue;
+        var candidates = reachable.filter(function (q) {
+          var key = q[0] + ',' + q[1];
+          return trial[q[1]][q[0]] === TILE.blank && !reserved[key] && key !== fixedKey;
+        });
+        if (candidates.length < needed) continue;
+        var shuffleSeed = baseSeed + attempt * 7919;
+        for (var i = candidates.length - 1; i > 0; i--) {
+          shuffleSeed = (shuffleSeed * 1103515245 + 12345) & 0x7FFFFFFF;
+          var j = shuffleSeed % (i + 1), tmp = candidates[i];
+          candidates[i] = candidates[j]; candidates[j] = tmp;
+        }
+        if (fixed) trial[starY][starX] = TILE.star;
+        for (var n = 0; n < needed; n++) {
+          var q = candidates[n]; trial[q[1]][q[0]] = TILE.star;
+        }
+        rows = trial;
+      }
+      if (!rows)
+        throw new Error('A csillaggyujto palyahoz nincs eleg elerheto szabad cella; csokkentsd a stars/levels erteket');
+      maps.push(rows);
+    }
+    return { maps: maps, levels: levels, stars: stars, bonusStars: bonusStars, enemies: enemies };
+  }
+
+  function tvcGhostAsm(prefix, xVar, yVar, difficulty) {
+    var L = [];
+    function add() { for (var i = 0; i < arguments.length; i++) L.push(arguments[i]); }
+    add(prefix + '_erase ld a,(' + yVar + ')', '        ld d,a',
+      '        ld a,(' + xVar + ')', '        ld e,a',
+      '        call map_get', '        call draw_tile',
+      prefix + '_x ld a,(' + xVar + ')', '        ld b,a',
+      '        ld a,(PX)', '        cp b', '        jp z,' + prefix + '_y',
+      '        jp c,' + prefix + '_left', '        inc b', '        jp ' + prefix + '_tryx',
+      prefix + '_left dec b', prefix + '_tryx ld a,(' + yVar + ')',
+      '        ld d,a', '        ld a,b', '        ld e,a',
+      '        call map_get', '        cp ' + TILE.wall, '        jp z,' + prefix + '_y',
+      '        cp ' + TILE.brick, '        jp z,' + prefix + '_y',
+      '        ld a,b', '        ld (' + xVar + '),a', '        jp ' + prefix + '_draw',
+      prefix + '_y ld a,(' + yVar + ')', '        ld b,a',
+      '        ld a,(PY)', '        cp b', '        jp ' + prefix + '_draw',
+      '        jp c,' + prefix + '_up', '        inc b', '        jp ' + prefix + '_tryy',
+      prefix + '_up dec b', prefix + '_tryy ld d,b',
+      '        ld a,(' + xVar + ')', '        ld e,a',
+      '        call map_get', '        cp ' + TILE.wall, '        jp ' + prefix + '_draw',
+      '        cp ' + TILE.brick, '        jp ' + prefix + '_draw',
+      '        ld a,b', '        ld (' + yVar + '),a', prefix + '_draw ld a,(' + yVar + ')',
+      '        ld d,a', '        ld a,(' + xVar + ')', '        ld e,a',
+      '        ld a,' + TILE.ghost, '        call draw_tile',
+      '        ld a,(' + xVar + ')', '        ld b,a',
+      '        ld a,(PX)', '        cp b', '        jp nz,' + prefix + '_done',
+      '        ld a,(' + yVar + ')', '        ld b,a',
+      '        ld a,(PY)', '        cp b', '        jp nz,' + prefix + '_done',
+      '        jp gy_life_lost', prefix + '_done');
+    return L.join('\n');
+  }
+
+  function tplGyujtogetos(p) {
+    var P = params(p, 'CSILLAGGYUJTES');
+    var info = gyujtoMaps(P);
+    var levels = info.levels, target = info.stars, enemies = info.enemies;
+    var L = [];
+    function add() { for (var i = 0; i < arguments.length; i++) L.push(arguments[i]); }
+    add('GYLEVEL equ 0xC02A', 'GYCOLLECT equ 0xC02B',
+      'GHX equ 0xC02C', 'GHY equ 0xC02D', 'game_start',
+      '        ld a,1', '        ld (GYLEVEL),a', 'gy_level_select:',
+      '        ld a,(GYLEVEL)');
+    for (var i = 1; i <= levels; i++) add('        cp ' + i, '        jr z,gy_level' + i);
+    add('        jr gy_level1');
+    for (var j = 1; j <= levels; j++) add('gy_level' + j + ':',
+      '        ld hl,map_level' + j, '        jr gy_load_map');
+    add('gy_load_map: ld de,MAPBUF+64', '        ld bc,672', '        ldir',
+      '        call draw_map', '        xor a', '        ld (GYCOLLECT),a',
+      '        ld a,1', '        ld (PX),a', '        ld a,3', '        ld (PY),a',
+      '        ld a,30', '        ld (ENX),a', '        ld a,3', '        ld (ENY),a');
+    if (enemies > 1) add('        ld a,30', '        ld (GHX),a',
+      '        ld a,20', '        ld (GHY),a');
+    add('        ld d,3', '        ld a,30', '        ld e,a',
+      '        call map_get', '        call draw_tile',
+      '        ld d,3', '        ld a,30', '        ld e,a',
+      '        ld a,' + TILE.ghost, '        call draw_tile',
+      '        call draw_player');
+    if (enemies > 1) add('        ld d,20', '        ld a,30', '        ld e,a',
+      '        call map_get', '        call draw_tile',
+      '        ld d,20', '        ld a,30', '        ld e,a',
+      '        ld a,' + TILE.ghost, '        call draw_tile');
+    add('gy_loop: call wait_frame', '        call keys_read', '        bit 6,a',
+      '        jp nz,exit_basic', '        call tick_time', '        jp c,lose_game',
+      '        ld a,(FRAME)', '        and ' + (pace(P.speed, 9) - 1),
+      '        jr nz,gy_enemies', '        call move_try', '        jr nc,gy_enemies',
+      '        call erase_player', '        ld a,(GX)', '        ld (PX),a',
+      '        ld a,(GY)', '        ld (PY),a', '        ld d,a',
+      '        ld a,(PX)', '        ld e,a', '        call map_get',
+      '        cp ' + TILE.star, '        jr nz,gy_draw', '        ld a,' + TILE.blank,
+      '        call map_set', '        ld hl,10', '        call add_score',
+      '        call sfx_pick', '        ld a,(GYCOLLECT)', '        inc a',
+      '        ld (GYCOLLECT),a', '        cp ' + target, '        jr c,gy_draw',
+      '        jp gy_next_level', 'gy_draw: call draw_player', '        call hud',
+      'gy_enemies: ld a,(FRAME)', '        and ' + Math.max(1, 8 - P.difficulty),
+      '        jp nz,gy_enemies_done');
+    if (enemies > 0) add(tvcGhostAsm('gy1', 'ENX', 'ENY', P.difficulty));
+    if (enemies > 1) add(tvcGhostAsm('gy2', 'GHX', 'GHY', P.difficulty));
+    add('gy_enemies_done: jp gy_loop', 'gy_next_level: ld a,(GYLEVEL)',
+      '        cp ' + levels, '        jr z,gy_win', '        ld a,(GYLEVEL)',
+      '        inc a', '        ld (GYLEVEL),a', '        jp gy_level_select',
+      'gy_win: jp win_game', 'gy_life_lost: call sfx_hit', '        call lose_life',
+      '        jp c,lose_game', '        jp gy_level_select', MOVE_TRY);
+    info.maps.forEach(function (rows, index) {
+      add('map_level' + (index + 1) + ':', mapDb(rows));
+    });
+    return buildGame(P, levels + ' palya, ' + enemies + ' ellenfel, 4 szin + hanggenerator',
+      ['Q/A/O/P = MOZGAS', 'GYUJTS ' + target + ' CSILLAGOT/PALYA'], L.join('\n'));
+  }
+
   var TEMPLATES = {
+    gyujtogetos_mc: { desc: 'TVC 64K tobbpalayas csillaggyujtes 4-szinu palettaval, ket ellenfellel es hanggeneratorral; opcik: stars, levels, enemies, fixedStar, starX, starY, globalis grafikai opciok', options: ['stars','levels','enemies','fixedStar','starX','starY','loadingScreen','background','settings','sprites'], build: tplGyujtogetos },
     labirintus_mc: { desc: 'Labirintus szellemmel, pontokkal, kijárattal; globális opciók: loadingScreen, background, settings, sprites', options: ['loadingScreen','background','settings','sprites'], build: tplLabirintus },
     platform_mc: { desc: 'Platformjáték gravitációval, csillagokkal; opciók: instructions, collectibles, enemies, goal; globális opciók: loadingScreen, background, settings, sprites', options: ['instructions','collectibles','enemies','goal','loadingScreen','background','settings','sprites'], build: tplPlatform },
     galaga_mc: { desc: 'Űrhajós lövöldözős idegen flottával; opciók: twoPlayer, bonusLevel, coins, shop, wavePattern; globális opciók: loadingScreen, background, settings, sprites', options: ['twoPlayer','bonusLevel','coins','shop','wavePattern','loadingScreen','background','settings','sprites'], build: tplGalaga },
@@ -9324,13 +9530,15 @@ dbLines(buf, 20));
   var SYS = [
     'You generate Videoton TVC 64K games and useful apps inside RETROHUB. A built-in compiler turns your reply into a loadable .cas cassette file (plus .wav for real hardware). If compilation fails, the exact error is sent back to you; fix it and reply with the complete corrected code.',
     '',
-    'Reply with EXACTLY ONE fenced block, nothing else:',
+    'For the structured workflow reply with an optional ```tvc-plan JSON block followed by EXACTLY ONE source fenced block. Legacy single source blocks are also accepted. The plan describes genre, view, controls, levels, enemies, collectibles, score, lives, difficulty, time, sound, title, graphics, titleScreen and endScreens; TVC always uses the 64K paging profile.',
     '```tvc-template',
     '{"template":"fps","title":"...","time":120,"difficulty":3}',
     '```',
+    'Plan example: ```tvc-plan {"genre":"gyujtogetos","engine":"mc","levels":3,"enemies":2} ``` then a source block.',
     'or ```asm ... ``` with Z80 assembly (ORG $1A03, loader added automatically).',
     '',
-    'PREFER a template when the request fits one: templates are proven Z80 machine-code engines with 4-colour palette graphics and sound-generator effects, only parameters change. All templates are machine code; there is no BASIC engine on TVC. Templates:',
+    'PREFER a template when the request fits one: templates are parameterized Z80 machine-code reference engines with 4-colour palette graphics and sound-generator effects, only parameters change. Distinguish fixed template data, parameters and genuinely generated assembly; report emulator and real-hardware proof separately. All templates are machine code; there is no BASIC engine on TVC. Templates:',
+    '- "gyujtogetos": multi-level star collection with HUD, score, lives, timer, TVC sound, title/end screens and restart. 1-5 levels, zero to two enemies; options stars (3-20), levels, enemies, fixedStar/starX/starY for deterministic tests; four bonus stars per level, all reachable.',
     '- "labirintus": maze, QAOP movement, dots, chasing ghost, exit, countdown.',
     '- "platform": gravity platformer, Q jump, stars, flag goal. Options: instructions, collectibles, enemies, goal.',
     '- "galaga": space shooter, O/P move, SPACE fire, alien fleet. Options: twoPlayer, bonusLevel, coins, shop, wavePattern.',
@@ -9352,18 +9560,19 @@ dbLines(buf, 20));
     '- "naptar": USEFUL APP calendar, month view with highlighted day, O/P month, Q/A year. Params/options: year (1900-2100), month, day.',
     '- "szovegszerkeszto": USEFUL APP text editor, type on the QWERTZ matrix (uppercase), blinking cursor, arrows, backspace, enter, 20 lines x 30 chars, character counter. Option: text (initial text, \\n line breaks). No save to cassette.',
     '- "szamologep": USEFUL APP calculator, digits, SPACE cycles + - * /, ENTER computes, Q deletes, remainder shown, overflow/divide-by-zero error.',
-    'Common params: title, time (20-600 s), difficulty (1-5), speed (1-9), lives (1-9), colours paper/wall/accent/ink/border (0-7: black blue red magenta green cyan yellow white). Extra params: galaga rows/cols, snake target, autos/repulos distance, vonatos stations, openttd goal, settlers goal, thirdperson distance.',
+    'Common params: title, time (20-600 s), difficulty (1-5), speed (1-9), lives (1-9), sound bool, colours paper/wall/accent/ink/border (0-7: black blue red magenta green cyan yellow white). Extra params: galaga rows/cols, snake target, autos/repulos distance, vonatos stations, openttd goal, settlers goal, thirdperson distance.',
     'OPTIONS (real machine-code changes, not decoration): pass inside "options" object or as flat keys; the options object wins if both given. Omit options for the classic behaviour. Example: {"template":"fps","title":"URALLOMAS","options":{"aliens":true,"handWeapon":true,"splitScreen":"coop"}}',
     '- fps options: wallVariety (4 wall types, colour/pattern by type and distance); aliens bool|count (armed aliens patrol toward you, shoot when they see you, SPACE shoots back, HP in status line); handWeapon (visible gun at the bottom of the view, muzzle flash); weaponSwitch (keys 1/2/3 pistol/shotgun/rifle with different damage, spread and ammo; implies handWeapon); pickups (health/ammo/treasure items in the maze, billboard-rendered); goal string or {text,kills,pickups,score,exit} (exit defaults on unless numeric conditions given); splitScreen "versus"|"coop" (two half-screen raycast views, P1 QAOP+SPACE, P2 keys 8/5 step, 4/6 turn, 0 fire, 7 cycle weapon; versus = frag race, default 3, goal kills/frags sets target; coop = aliens implied, shared kill goal).',
     '- galaga options: twoPlayer (second ship, P2 keys 4/6 move, 5 fire, shared score/lives); bonusLevel bool|1-3 (extra faster wave(s) after clearing the fleet, double points); coins (killed aliens drop falling coins, catch for points and currency); shop (ENTER opens shop between action: 1 extra life, 2 rapid fire, 3 shield; paid with coins if coins on, else score); wavePattern "sine"|"zigzag"|"dive"|"swarm" (fleet movement pattern).',
     '- platform options: instructions bool|string (instruction line in game); collectibles bool|count (coins, heart, key besides stars); enemies bool|count (patrolling monsters, touch costs a life, stomp from above for points); goal string|number (stars needed)|{text,stars,coins,score} checked at the flag.',
     '- settlers options: resources (wood/stone/weapon counters, SPACE harvests tree/rock you stand on, house costs wood+stone, town wood+stone, farm wood, key 4 soldier costs money+weapon, key 5 forge produces weapons); modern (key 6 road boosts income, key 7 power plant adds energy, buildings over energy capacity halve income); goal number (buildings)|string|{text,buildings,soldiers,money,energy}.',
-    '- GLOBAL options for EVERY template (games and apps): loadingScreen true|"space"|"race"|"castle"|"generic"|{theme,text} (title + 4-colour tile graphics + progress bar before the title screen); background true|"stars"|"checker"|"grid"|"dots" (pattern fills the screen and every blank tile; per-frame-redrawn views like autos/thirdperson overwrite it); settings true (pre-start settings screen: Q/A select, O/P change speed 1-9 relative, difficulty 1-5 adjusting lives/time, sound on/off, SPACE starts); sprites true (animated running hero, alien and monster frames; galaga gets a big 2-tile spaceship).',
+    '- GLOBAL options for EVERY template (games and apps): loadingScreen true|"space"|"race"|"castle"|"generic"|{theme,text} (title + 4-colour tile graphics + progress bar before the title screen); background true|"stars"|"checker"|"grid"|"dots" (pattern fills the screen and every blank tile; per-frame-redrawn views like autos/thirdperson overwrite it); settings true (pre-start settings screen: Q/A select, O/P change speed 1-9 relative, difficulty 1-5 adjusting lives/time, sound on/off, SPACE starts); sprites true (animated running hero, alien and monster frames; galaga gets a big 2-tile spaceship); sound false disables the TVC sound generator initially.',
     '- autos/vonatos/repulos options: splitScreen "versus"|"coop" (two-player split view on one screen, P1 QAOP/QA, P2 digit keys 8/5/4/6; versus first to finish/land wins, coop both must finish).',
     'Vary the cliches: change title, theme, speed, difficulty and colours to fit the request; templates are engines, not fixed games.',
     '',
     'VIDEOTON TVC 64K KNOWLEDGE (hard-won, obey it):',
-    '- Z80 @ 3.125 MHz. Memory paging port 2: $90 = U0|U1|VID|U3 (code below $8000, VRAM at $8000, buffers/stack U3 at $C000), $70 = BASIC. Generated code runs at ORG $1A03 via BASIC line 10 PRINT USR(6659), autostart from cassette. Do NOT write the loader.',
+    '- Z80 @ 3.125 MHz. Memory paging port 2: $90 = U0|U1|VID|U3 (code below $8000, VRAM at $8000, buffers/stack U3 at $C000), $70 = BASIC. The 64K machine is NOT a linear code area. Generated code runs at ORG $1A03 via BASIC line 10 PRINT USR(6659), autostart from cassette. Do NOT write the loader.',
+    '- Honesty: templates are parameterized reference engines, not output cassette files. Emulator proof and real-hardware proof are separate; loading a CAS is not proof.',
     '- Video: 4-colour mode 256x240 (port 6 bits 0-1 = 1, bits 2-5 volume). VRAM $8000, 64 bytes/line, each byte 4 pixels: pixel i colour low bit at bit 7-i, high bit at bit 3-i. Text 32x24 with 8x10 cells (row stride 640 bytes). Palette ports $60-$63, colour byte bits: intensity bit6, green bit4, red bit2, blue bit0 (16 colours). Border port 0. No attribute clash: every pixel has its own 2-bit colour.',
     '- Sound generator (better than a beeper): pitch divisor low byte port 4, high nibble + enable bit4 port 5, volume bits 2-5 of port 6. Frequency = 195312.5/(4096-divisor). Note divisors C4..: 3349,3392,3431,3468,3503,3537,3568,3598,3626,3652,3677,3701,3724,3746,3767,3787.',
     '- Keyboard matrix: select row 0-7 on port 3, read port $58 active low. Q row2 bit6, A row4 bit6, O row3 bit2, P row3 bit6, SPACE row7 bit5, R row2 bit7, ESC row7 bit3, ENTER row5 bit4. Digits: 1 row0 bit6, 2 row0 bit2, 3 row0 bit1.',
@@ -9373,39 +9582,208 @@ dbLines(buf, 20));
     '- Quality bar: title screen with instructions, HUD (score/lives/time), win AND lose endings, restart key, palette colours used deliberately, sound effects for actions, no placeholder text.'
   ].join('\n');
 
+  function tvcPlanInteger(value, min, max, fallback, notes, name) {
+    var number = parseInt(value, 10);
+    if (isNaN(number)) {
+      if (value != null) notes.push(name + ' érvénytelen, alapérték használva.');
+      return fallback;
+    }
+    if (number < min || number > max) notes.push(name + ' ' + min + '–' + max + ' közé korlátozva.');
+    return Math.max(min, Math.min(max, number));
+  }
+  function tvcPlanText(value, fallback, max, notes) {
+    var text = value == null ? fallback : String(value).toUpperCase();
+    if (text.length > max) {
+      notes.push('A cím ' + max + ' karakterre rövidítve.');
+      text = text.slice(0, max);
+    }
+    return text || fallback;
+  }
+  function tvcGuessGenre(request) {
+    var text = String(request || '');
+    if (/csillag|gyujt|collect/i.test(text)) return 'gyujtogetos';
+    if (/labirintus|maze|pacman/i.test(text)) return 'labirintus';
+    if (/galaga|urhajos|shooter|lovold/i.test(text)) return 'galaga';
+    if (/platform|ugras|jump/i.test(text)) return 'platform';
+    if (/autos|verseny|race/i.test(text)) return 'autos';
+    if (/kaland|adventure/i.test(text)) return 'kaland';
+    if (/snake|kigyo/i.test(text)) return 'snake';
+    return 'labirintus';
+  }
+  function tvcNormalizePlan(request, supplied, source) {
+    var raw = supplied && typeof supplied === 'object' ? supplied : {};
+    var notes = [];
+    if (raw.memory != null && parseInt(raw.memory, 10) !== 64)
+      notes.push('A TVC csak 64K profilt támogat; 64K használva.');
+    var genre = String(raw.genre || tvcGuessGenre(request)).toLowerCase();
+    var engine = String(raw.engine || 'mc').toLowerCase();
+    if (engine === 'basic') {
+      notes.push('A TVC generátor csak Z80 gépi kódot támogat; BASIC kérés gépi kódra egyszerűsítve.');
+      engine = 'mc';
+    }
+    if (['mc', 'machine', 'gepikod', 'asm', 'z80'].indexOf(engine) < 0) {
+      notes.push('Ismeretlen engine: ' + engine + '; Z80 gépi kód használva.');
+      engine = 'mc';
+    }
+    var graphics = String(raw.graphics || 'TVC 4-színű paletta/Z80 hanggenerátor');
+    if (/\bHAM\b|\bAGA\b|hardver.?sprite|hardware.?sprite/i.test(graphics)) {
+      notes.push('A TVC nem HAM/AGA és nincs hardver sprite; a saját 4 színű palettát használjuk.');
+      graphics = 'TVC 4-színű paletta/Z80 hanggenerátor';
+    }
+    var plan = {
+      memory: 64, genre: genre,
+      view: String(raw.view || 'single-screen'), controls: String(raw.controls || 'QAOP'),
+      levels: tvcPlanInteger(raw.levels, 1, 5,
+        genre === 'gyujtogetos' ? 3 : 1, notes, 'Pályaszám'),
+      enemies: tvcPlanInteger(raw.enemies, 0, 2,
+        genre === 'gyujtogetos' ? 2 : 0, notes, 'Ellenfelek'),
+      collectibles: raw.collectibles !== false,
+      stars: tvcPlanInteger(raw.stars, 3, 20, 3, notes, 'Csillagok'),
+      score: raw.score !== false,
+      lives: tvcPlanInteger(raw.lives, 1, 9, 3, notes, 'Életek'),
+      difficulty: tvcPlanInteger(raw.difficulty, 1, 5, 2, notes, 'Nehézség'),
+      time: tvcPlanInteger(raw.time, 20, 600, 120, notes, 'Idő'),
+      sound: optOn(raw.sound === undefined ? true : raw.sound),
+      title: tvcPlanText(raw.title, 'RETROHUB TVC', 28, notes),
+      graphics: graphics, titleScreen: raw.titleScreen !== false,
+      endScreens: raw.endScreens !== false, engine: engine
+    };
+    if (!plan.titleScreen || !plan.endScreens)
+      notes.push('A közös motor cím- és végképernyőt mindig készít.');
+    return { plan: plan, notes: notes, source: source || 'heuristic', profile: TVC_64K_PROFILE };
+  }
+  function tvcReadPlan(text) {
+    var match = /```tvc-plan\s*([\s\S]*?)```/i.exec(String(text || ''));
+    if (!match) return null;
+    var plan;
+    try { plan = JSON.parse(match[1].trim()); }
+    catch (e) { throw new Error('Hibás tvc-plan JSON: ' + e.message); }
+    if (!plan || typeof plan !== 'object' || Array.isArray(plan))
+      throw new Error('A tvc-plan JSON objektum legyen.');
+    return plan;
+  }
+  function tvcSuggestTemplate(plan) {
+    var machine = {
+      labirintus: 'labirintus_mc', gyujtogetos: 'gyujtogetos_mc',
+      platform: 'platform_mc', galaga: 'galaga_mc', akcio: 'galaga_mc',
+      autos: 'autos_mc', kaland: 'kaland_mc', snake: 'snake_mc',
+      pacman: 'pacman_mc', fps: 'fps_mc', thirdperson: 'thirdperson_mc',
+      openttd: 'openttd_mc', strategia: 'openttd_mc', settlers: 'settlers_mc',
+      varosepito: 'settlers_mc', szoveges: 'kaland_mc', dungeon: 'dungeon_mc',
+      rpg: 'rpg_mc', sokoban: 'sokoban_mc', puzzle: 'sokoban_mc',
+      donkey: 'donkey_mc', breakout: 'breakout_mc', vonatos: 'vonatos_mc',
+      repulos: 'repulos_mc', repuloharc: 'repulos_mc', naptar: 'naptar_mc',
+      calendar: 'naptar_mc', szovegszerkeszto: 'szovegszerkeszto_mc',
+      editor: 'szovegszerkeszto_mc', szamologep: 'szamologep_mc',
+      calculator: 'szamologep_mc'
+    };
+    return machine[plan && plan.genre] || 'labirintus_mc';
+  }
+  function tvcCheckResult(result, profile) {
+    profile = profile || TVC_64K_PROFILE;
+    var issues = [], cas = result && (result.cas || result.bytes);
+    if (!result || !cas || cas.length !== result.size) {
+      issues.push('A CAS mérete és bájt tömbje nem egyezik.');
+      return issues;
+    }
+    if (result.size > profile.imageLimit)
+      issues.push('A CAS kép nagyobb a ' + profile.name + ' korlátnál.');
+    if (result.mcSize > profile.machineCodeLimit)
+      issues.push('A gépi kód túllépi a ' + profile.machineCodeLimit + ' bájtos munkakorlátot.');
+    if (result.org !== profile.org)
+      issues.push('A ORG ' + result.org + ' nem a TVC $1A03 betöltőjéhez tartozik.');
+    if (result.addressEnd != null && result.addressEnd > profile.addressLimit)
+      issues.push('A gépi kód vége túllépi a $8000 határt.');
+    if (result.org != null && result.mcSize != null && result.addressEnd != null &&
+        result.addressEnd !== result.org + result.mcSize)
+      issues.push('A ORG, a gépi kód mérete és a kód vége nem konzisztens.');
+    if (result.memory != null && result.memory !== profile.memory)
+      issues.push('Az eredmény memóriaprofilja eltér a tervtől.');
+    if (result.profile && result.profile !== profile.name)
+      issues.push('Az eredmény profilja eltér a tervtől.');
+    if (cas.length >= 0x91) {
+      if (cas[0] !== 0x11) issues.push('A CAS blokkfejléc nem 0x11.');
+      if (cas[0x81] !== 1) issues.push('A CAS programfájl jelző nem 1.');
+      var payload = cas[0x82] | (cas[0x83] << 8);
+      if (0x90 + payload !== cas.length) issues.push('A CAS payload mérete nem konzisztens.');
+      if (cas[0x84] !== 0xFF) issues.push('A CAS autostart jelző hiányzik.');
+      if (cas[0x90] !== 0x0F) issues.push('A CAS BASIC betöltősora hiányzik.');
+    }
+    return issues;
+  }
+  function tvcMakeReport(result, planInfo, issues) {
+    var profile = planInfo.profile || TVC_64K_PROFILE;
+    return {
+      machine: profile.name, memory: profile.memory,
+      sizeBytes: result.size, cassetteBytes: result.cas ? result.cas.length : null,
+      wavBytes: result.wav ? result.wav.length : null,
+      machineCodeBytes: result.mcSize == null ? null : result.mcSize,
+      org: result.org == null ? null : result.org,
+      addressEnd: result.addressEnd == null ? null : result.addressEnd,
+      template: result.template || null, parameters: result.params || null,
+      codeOrigin: result.template ? 'parameterized-template' : 'model-source',
+      plan: planInfo.plan, planSource: planInfo.source,
+      simplifications: planInfo.notes, profileNote: profile.note || null,
+      staticErrors: issues,
+      emulatorProof: result.proof && result.proof.emulator ? result.proof.emulator : 'not-run',
+      hardwareProof: result.proof && result.proof.hardware ? result.proof.hardware : 'not-run'
+    };
+  }
+  function tvcNormalizeProof(proof) {
+    if (proof && typeof proof === 'object')
+      return { emulator: proof.emulator || 'reported', hardware: proof.hardware || 'not-run' };
+    if (proof === true) return { emulator: 'passed', hardware: 'not-run' };
+    if (proof === false) return { emulator: 'failed', hardware: 'not-run' };
+    return { emulator: proof ? String(proof) : 'not-proven', hardware: 'not-run' };
+  }
+
   function extractBlock(text) {
-    var m = /```(tvc-template|asm|z80|assembly)?\s*\n([\s\S]*?)```/i.exec(text);
+    var source = String(text || '').replace(/```tvc-plan\s*[\s\S]*?```/ig, '');
+    var m = /```(tvc-template|asm|z80|assembly)?\s*\n([\s\S]*?)```/i.exec(source);
     if (m) return { lang: (m[1] || '').toLowerCase(), body: m[2].trim() };
-    var t = String(text).trim();
+    var t = source.trim();
     if (/^\{/.test(t)) return { lang: 'tvc-template', body: t };
     if (/\b(ld|jp|jr|call|ret)\b/i.test(t)) return { lang: 'asm', body: t };
     throw new Error('A modell válaszában nincs felismerhető kódblokk (tvc-template / asm kell)');
   }
-  function compileReply(text) {
+  function compileReply(text, defaults) {
     var b = extractBlock(text);
     if (b.lang === 'tvc-template' || /^\{/.test(b.body)) {
       var p;
       try { p = JSON.parse(b.body); }
       catch (e) { throw new Error('Hibás sablon-JSON: ' + e.message); }
+      var merged = {};
+      Object.keys(defaults || {}).forEach(function (k) { merged[k] = defaults[k]; });
+      Object.keys(p).forEach(function (k) { merged[k] = p[k]; });
+      if (p.options && defaults && defaults.options)
+        merged.options = Object.assign({}, defaults.options, p.options);
+      p = merged;
       var name = resolveTemplate(p);
       var t = TEMPLATES[name];
       if (!t) throw new Error('Ismeretlen sablon: ' + p.template +
         ' (van: ' + Object.keys(TEMPLATES).join(', ') + ')');
       var r = t.build(p);
+      r.kind = 'template';
       r.template = name;
+      r.params = p;
+      r.source = r.asm || r.source || '';
       return r;
     }
-    return asmToCas(b.body);
+    return asmToCas(b.body, defaults && defaults.title, defaults || {});
   }
 
   function loadIntoEmulator(result, name) {
+    if (typeof window !== 'undefined' && typeof window.__rhTvcLoadCas === 'function') {
+      window.__rhTvcLoadCas(result.cas || result.bytes);
+      return 'emulátorba betöltve';
+    }
     if (typeof document !== 'undefined') {
       var blob = new Blob([result.bytes], { type: 'application/octet-stream' });
       var a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
       a.download = name || 'RETROHUB-AI.cas'; a.click();
       setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
-      return 'letöltve .cas fájlként (TVC mag betöltési útja még nincs bekötve)';
+      return 'letöltve .cas fájlként (TVC magba kézzel tölthető)';
     }
     return 'kész (betöltési út nincs)';
   }
@@ -9414,38 +9792,90 @@ dbLines(buf, 20));
   function generate(request, opts) {
     opts = opts || {};
     var rounds = Math.max(1, Math.min(5, opts.rounds || 3));
+    var systemPrompt = opts.systemPrompt || SYS;
     var chatFn = opts.chatFn || function (prompt, system, history) {
-      if (!window.RHAI || !window.RHAI.chat)
+      if (typeof window === 'undefined' || !window.RHAI || !window.RHAI.chat)
         return Promise.reject(new Error('Nincs AI szolgáltató (RHAI)'));
       return window.RHAI.chat(prompt, system, history || []);
     };
     var onLog = opts.onLog || function () {};
     var history = [], prompt = request, attempt = 0;
+    function repair(e) {
+      onLog('Javítási kör: ' + e.message);
+      if (attempt >= rounds)
+        throw new Error('A generálás ' + rounds +
+          ' körben sem sikerült. Utolsó hiba: ' + e.message);
+      prompt = 'The RETROHUB generation or emulator test rejected your reply with this error:\n' +
+        e.message + '\nFix it and reply with a ```tvc-plan JSON block and exactly one ' +
+        '```tvc-template / ```asm source block.';
+      return step();
+    }
+    function complete(result, planInfo, issues) {
+      result.plan = planInfo.plan;
+      result.planSource = planInfo.source;
+      result.codeOrigin = result.template ? 'parameterized-template' : 'model-source';
+      result.proof = { emulator: 'not-run', hardware: 'not-run' };
+      result.report = tvcMakeReport(result, planInfo, issues);
+      if (opts.load !== false) result.loaded = loadIntoEmulator(result, opts.name);
+      if (typeof opts.emulatorTest === 'function') {
+        return Promise.resolve().then(function () { return opts.emulatorTest(result); })
+          .then(function (proof) {
+            if (proof === false || (proof && proof.emulator === 'failed'))
+              throw new Error('Emulátoros teszt sikertelen.');
+            result.proof = tvcNormalizeProof(proof);
+            result.report = tvcMakeReport(result, planInfo, issues);
+            onLog('Jelentés: ' + result.size + ' bájt; emulátor: ' +
+              result.proof.emulator + '; valódi hardver: ' + result.proof.hardware);
+            return result;
+          }).catch(function (e) { return repair(e); });
+      }
+      return result;
+    }
     function step() {
       attempt++;
       onLog('Kör ' + attempt + '/' + rounds + ': kérés a modellhez…');
-      return chatFn(prompt, SYS, history).then(function (reply) {
+      return chatFn(prompt, systemPrompt, history).then(function (reply) {
         history.push({ role: 'user', content: prompt });
         history.push({ role: 'assistant', content: reply });
         try {
-          var result = compileReply(reply);
+          var modelPlan = tvcReadPlan(reply);
+          var suppliedPlan = modelPlan || opts.plan;
+          var planInfo = tvcNormalizePlan(request, suppliedPlan,
+            modelPlan ? 'model' : opts.plan ? 'option' : 'heuristic');
+          var profile = planInfo.profile;
+          var suggested = tvcSuggestTemplate(planInfo.plan);
+          if (!TEMPLATES[suggested]) {
+            planInfo.notes.push('A javasolt váz nincs regisztrálva; labirintus váz használva.');
+            suggested = 'labirintus_mc';
+          }
+          onLog('Terv: ' + planInfo.plan.genre + ', ' + planInfo.plan.view +
+            ', pályák=' + planInfo.plan.levels + ', életek=' + planInfo.plan.lives);
+          onLog('Gép/korlátok: ' + profile.name +
+            (planInfo.notes.length ? '; ' + planInfo.notes.join(' ') : '; nincs egyszerűsítés'));
+          onLog('Vázválasztás: ' + suggested + ' (javaslat; a modell forrása dönt)');
+          onLog('Grafikai terv: ' + planInfo.plan.graphics);
+          var defaults = {
+            template: suggested, memory: profile.memory, sound: planInfo.plan.sound,
+            title: planInfo.plan.title, lives: planInfo.plan.lives,
+            difficulty: planInfo.plan.difficulty, time: planInfo.plan.time
+          };
+          if (suggested === 'gyujtogetos_mc') {
+            defaults.levels = planInfo.plan.levels;
+            defaults.enemies = planInfo.plan.enemies;
+            defaults.stars = planInfo.plan.stars;
+          }
+          var result = compileReply(reply, defaults);
           onLog('Fordítás kész: ' + result.kind +
             (result.template ? ' (' + result.template + ' sablon)' : '') +
-            ', .cas méret ' + result.size + ' bájt, gépi kód ' +
-            result.mcSize + ' bájt');
+            ', .cas méret ' + result.size + ' bájt, gépi kód ' + result.mcSize + ' bájt');
+          var issues = tvcCheckResult(result, profile);
+          if (issues.length) throw new Error(issues.join(' '));
+          onLog('Statikus ellenőrzés: rendben; méret=' + result.size + ' bájt');
           result.reply = reply;
           result.roundsUsed = attempt;
-          if (opts.load !== false) result.loaded = loadIntoEmulator(result, opts.name);
-          return result;
+          return complete(result, planInfo, issues);
         } catch (e) {
-          onLog('Fordítási hiba: ' + e.message);
-          if (attempt >= rounds)
-            throw new Error('A generálás ' + rounds +
-              ' körben sem sikerült. Utolsó hiba: ' + e.message);
-          prompt = 'The RETROHUB compiler rejected your code with this error:\n' +
-            e.message + '\nFix it and reply again with EXACTLY ONE fenced ' +
-            'block (tvc-template / asm), complete code, nothing else.';
-          return step();
+          return repair(e);
         }
       });
     }
@@ -9456,9 +9886,9 @@ dbLines(buf, 20));
   function panel(el, row, btn, help, log) {
     var fr = document.createDocumentFragment();
     fr.append(el('h3', null, 'TVC AI játékkészítő'));
-    fr.append(help('Modell: 🤖 AI gomb. Sablon/assembly → .cas fájl (valódi géphez .wav is). Hiba esetén max. 3 javítási kör.'));
+    fr.append(help('Modell: 🤖 AI gomb. Terv + Z80 sablon/assembly → .cas (.wav valódi géphez). A jelentés külön mutatja az emulátor és a valódi hardver státuszát. Max. 3 javítási kör.'));
     var ta = el('textarea'); ta.rows = 3;
-    ta.placeholder = 'Kérés (pl.: FPS labirintus sötét hangulattal, telepes építő)';
+    ta.placeholder = 'Kérés (pl.: TVC többpályás csillaggyűjtés hanggal, FPS idegenekkel)';
     var out = el('div', 'rh-ai-log', 'Készen áll.');
     var last = null;
     function download(bytes, name) {
@@ -9477,7 +9907,9 @@ dbLines(buf, 20));
           .then(function (r) {
             last = r;
             out.textContent = 'Kész ' + r.roundsUsed + ' körben: ' +
-              r.size + ' bájtos .cas, ' + (r.loaded || '') + '.';
+              r.size + ' bájtos .cas; emulátor: ' + (r.proof ? r.proof.emulator : 'not-run') +
+              '; hardver: ' + (r.proof ? r.proof.hardware : 'not-run') +
+              (r.loaded ? '; ' + r.loaded : '') + '.';
           })
           .catch(function (e) {
             out.textContent = 'HIBA: ' + e.message;
@@ -9505,8 +9937,14 @@ dbLines(buf, 20));
 
   var api = {
     SYS: SYS, TEMPLATES: TEMPLATES, TILE: TILE,
+    TVC_64K_PROFILE: TVC_64K_PROFILE,
+    assemble: function (src, org) { return getAssemble()(src, org == null ? ORG : org); },
     asmToCas: asmToCas, makeCas: makeCas, makeWav: makeWav,
     compileReply: compileReply, generate: generate,
+    normalizePlan: tvcNormalizePlan, readPlan: tvcReadPlan,
+    suggestTemplate: tvcSuggestTemplate, checkResult: tvcCheckResult,
+    makeReport: tvcMakeReport, normalizeProof: tvcNormalizeProof,
+    gyujtoMaps: gyujtoMaps, reachableMapCells: reachableMapCells,
     resolveTemplate: resolveTemplate,
     loadIntoEmulator: loadIntoEmulator, panel: panel
   };

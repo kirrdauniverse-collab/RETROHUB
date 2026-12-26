@@ -29,7 +29,11 @@ felhasználó 🤖 AI beállítása szerint.
 - `labirintus`: a bizonyított LABIRINTUS.p gépi kódú motorja,
   eljárással generált pálya, visszaszámláló, szintek.
   Paraméterek: title, time, levelStep, minTime, wall, player, exit.
-- `gyujtogetos`: BASIC csillaggyűjtögetős, pont + idő.
+- `gyujtogetos`: BASIC csillaggyűjtögetős, blokkgrafikás címsávval,
+  pontozással, idővel és életekkel. Paraméterek: `title`, `stars`
+  (3–20), `time` (15–300), `lives` (1–9), `speed` (PAUSE 1–20).
+  Egy aktív csillag van; az `A`/`B` koordináták és a `C` jelző
+  explicit játéállapot, nem a display file bizonytalan `PEEK`-je.
 - `pattogo`: BASIC PLOT pattogó labda.
 
 ## Bizonyíték (2026-12-13)
@@ -96,3 +100,63 @@ egészben tolódik; vonatos/repulos győzelem-útja kódszinten
 ellenőrzött, emulátorban a vereség-utak és több győzelem bizonyított.
 VB81/valódi gépen nem tesztelt. A RETROHUB.html böngészőben ebben
 a körben sem futott (nincs headless böngésző).
+
+## v9.4.29 — prompt-first generálás és bizonyított gyűjtögetős kör
+(2026-12-25)
+
+A `zx81gen.js` most optional `zx81-plan` JSON blokkot is elfogad.
+A terv normalizálása, a ZX81 16 KB korlátellenőrzés és az
+egyszerűsítési jegyzetek, a vázjavaslat, a grafikai terv, a statikus
+ellenőrzés, a kódszármazás és az őszinte jelentés külön lépések.
+A modell választhat `zx81-template`, `basic` vagy `asm` blokkot;
+a sablon referens/promptanyag, nem kimeneti `.p` fájl. A javítókör
+alapértelmezésben 3, legfeljebb 5 kör. A betöltés önmagában nem
+bizonyíték: a proof állapot alapértelmezésben `not-run/not-run`.
+
+A `0x76` nem globális tiltott bájt. REM/Data sorban szerepelhet;
+nem kell listázható programként megjeleníteni. Betöltés után a
+SAVE/NXTLIN autostart, illetve a `0/0` jelzés utáni `RUN` vagy
+`RANDOMIZE USR xxxxx` a megfelelő indítási mód.
+
+### Gyűjtögetős váz
+
+A `gyujtogetos` blokkgrafikás/inverz címsávot, pontozást, időt,
+életeket és beállítható sebességet ad. A korábbi display-file
+`PEEK` ütközésellenőrzés helyett egy aktív csillag `A`/`B`
+koordinátái és a `C` jelző határozzák meg a gyűjtést; így a
+képernyőfájl átrendeződése nem változtatja meg a játékszabályt.
+
+### Emulátoros bizonyíték (nem valódi hardver)
+
+ZEsarUX 14.0-RC, Zorro edition, 14 December 2026, build
+`1798219414`, `--machine ZX81 --zx8081mem 16` beállítással.
+A ZRCP `send-keys-ascii` billentyűzet és a BASIC változók
+olvasása szerinti végigjátszás:
+
+- `screenshots/zx81-workflow-gyujtogetos-play.p`: 2331 bájt,
+  59 BASIC sor, SHA-256
+  `b4732538680318b20063ac202dc1fefe1e61bcb1bcd4a88284a93504861e174e`.
+  A játék `S=0 -> 1 -> 2 -> 3` állapotokat ért el; a győzelem
+  képernyője: `MIND MEGVAN. IDO: 278`, `UGYES VOLTAL`.
+  Képek: `zx81-workflow-gyujtogetos-title.png`,
+  `zx81-workflow-gyujtogetos-game.png`,
+  `zx81-workflow-gyujtogetos-win.png`.
+- `screenshots/zx81-workflow-gyujtogetos-lose.p`: 2330 bájt,
+  59 BASIC sor, SHA-256
+  `5e123e9d4d9664c9076bf19b219d1b5dfd2dfe5ba84a2f6835d4205f1431cf8b`.
+  `time=15`, `lives=2`, `speed=1`: az első időlejárat után
+  `L=1` és új `T=15`; a második után `LEJART AZ IDO. PONT: 0`.
+  Újraindítás után `L=2`, `S=0`, futó idő és játék képernyő.
+  Képek: `zx81-workflow-gyujtogetos-life-lost.png`,
+  `zx81-workflow-gyujtogetos-lose.png`,
+  `zx81-workflow-gyujtogetos-restart.png`.
+
+A fenti eredmények kizárólag ZEsarUX-emulátorban bizonyítottak.
+Valódi ZX81 hardveren, VB81-ben és böngészős RETROHUB-futásban
+ez a kör nem bizonyított. A HTML ellenőrzése: 22 scriptblokk
+`node --check` szintaxisa rendben; a beágyazott modul megegyezik
+a `fejlesztes/v9/zx81gen.js` forrással, és a workflow tesztek
+lefutottak. A korábbi sablonok regressziós fordítása:
+`MINDEN VAZ FORDUL`; a `pattogo` regressziós futtatásban a
+`REGRESSZIO` cím látható, `ERR_NR=FF`, és az `X`/`Y` labdapozíció
+változott.

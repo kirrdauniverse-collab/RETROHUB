@@ -8,11 +8,12 @@ reprodukálható a repóból).
 
 ## Mit tud
 
-- 21 gépi kódú (6502) váz: labirintus, platform, galaga, pacman, fps,
-  thirdperson, openttd, settlers, kaland, autos, sokoban, snake,
-  donkey, breakout, dungeon, rpg, vonatos, repulos + 3 hasznos app
-  (naptar, szovegszerkeszto, szamologep). BASIC váz C64-en nincs,
-  az `engine:"basic"` kérés hibával elutasítva.
+- 22 gépi kódú (6502) váz: gyujtogetos, labirintus, platform, galaga,
+  pacman, fps, thirdperson, openttd, settlers, kaland, autos, sokoban,
+  snake, donkey, breakout, dungeon, rpg, vonatos, repulos + 3 hasznos app
+  (naptar, szovegszerkeszto, szamologep). BASIC váz C64-en nincs;
+  a közvetlen `compileReply` elutasítja az `engine:"basic"` kérést,
+  a strukturált tervben pedig gépi kódra egyszerűsíti és naplózza.
 - Kimenet `.prg`, BASIC stub `10 SYS2061`, kód $080D-től, $A000
   alatt marad (BASIC ROM alá nem megy).
 - VIC-II 40×25 szöveg, képernyő $0400, színmemória $D800, keret
@@ -38,8 +39,16 @@ reprodukálható a repóból).
   [OPCIORENDSZER.md](OPCIORENDSZER.md).
 - Generálási kör 3 fordulóval: fordítási hiba visszamegy a modellnek.
   Panel a C64 oldal AI részében, .prg letöltéssel.
+- `C64_64K_PROFILE`: 64K RAM, de a kód/adat `$080D–$9FFF` tartományban
+  marad a BASIC ROM (`$A000`) miatt; ORG és PRG-cím statikusan ellenőrzött.
+- Új `gyujtogetos_mc`: 1–5 pálya, 0–2 ellenfél, 3–20 kötelező csillag,
+  pályánként 4 bónuszcsillag; a csillagok flood-filllel elérhetők.
+- Strukturált `c64-plan`: terv, sablonjavaslat, statikus ellenőrzés,
+  korlátos javítási kör, külön emulátor/hardver proof mezők. A BASIC
+  `SYS` verme nem íródik felül (`TXS` tiltva a belépésnél).
+- `sound:false` lapos és nested opcióban is kikapcsolja a SID-et.
 
-## Bizonyíték (2026-12-15)
+## Bizonyíték (2026-12-15, akkor 21 váz)
 
 - `node fejlesztes/v9/teszt-c64.js`: mind a 21 váz fordul 5
   paraméterezéssel (alap, szélső értékek, teljes opciókészlet,
@@ -64,9 +73,23 @@ reprodukálható a repóból).
   írt; a kért betöltőképet/hátteret/beállításképernyőt nem kapcsolta
   be, ékezetek a gépen nem jelennek meg.
 
+## 2026-12-26 statikus és workflow ellenőrzés
+
+- `node fejlesztes/v9/teszt-c64.js`: mind a 22 váz fordult; az új
+  gyűjtős pályák mérete, elérhetősége, ORG/PRG konzisztencia, hangkapcsoló
+  és BASIC-veremmegőrzés ellenőrizve. Átlag gépi kód 2913 bájt.
+- `node fejlesztes/v9/teszt-c64-workflow.js`: tervparseolás, nested
+  opciók, javítási körök, proof-státuszok és 22 vázbuild: MINDEN TESZT OK.
+- Ezek statikus/Node-ellenőrzések. Új VICE-képernyőkép, végigjátszás
+  vagy valódi C64-hardveres bizonyíték ebben a körben nem készült;
+  a fenti 2026-12-15-ös VICE-eredmények a korábbi 21 vázas állapotra
+  vonatkoznak.
+
 ## Őszinte korlátok
 
-- A generált .prg a panelből letöltődik, a RETROHUB C64 magjába nem
+- A generált .prg alapértelmezésben a panelből letöltődik; ha a host
+  `__rhC64LoadPrg` hookot ad, azt használja. Ez betöltési segédlet, nem
+  emulátoros vagy hardveres bizonyíték. A RETROHUB C64 magjába nem
   töltődik be automatikusan (kézzel betölthető).
 - Böngészős kulcs nélküli generálás Sanyi gépén még nem bizonyított;
   a külső modell bizonyítás Node-ban, connectoron át történt.

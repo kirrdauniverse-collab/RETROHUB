@@ -1,0 +1,13 @@
+ZEsarUX 14.0-RC - Zorro edition. 14 December 2026
+Build number: 1798188371
+Machine: ZX81, --zx8081mem 1, --emulatorspeed 50
+Proof image: /tmp/game1k-balanced.p (byte-identical to ../block_catcher.p)
+
+The adaptive left-key test reached the boundary and attempted one more left step.
+FINAL player_x=0 row6_col0=52
+OCR: P:0 L:2
+OCR: O                               (player visible at the left edge)
+
+Result: PASS — left boundary and player rendering proved in the emulator only.
+Screenshot: boundary.scr / boundary.png. The ZRCP OCR and memory read are
+the text proof; the sparse PNG did not yield text from a separate OCR pass.

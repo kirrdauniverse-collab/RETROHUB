@@ -214,7 +214,7 @@
         prog.firstLine, prog.bytes.length)
       .concat(tapBlock(0xFF, prog.bytes));
     return { kind: 'basic', bytes: new Uint8Array(tap), size: tap.length,
-      lines: prog.lines, source: src };
+      lines: prog.lines, programBytes: prog.bytes.length, source: src };
   }
 
   function getAssembler() {
@@ -233,8 +233,9 @@
     if (org < 24576 || org > 60000) {
       throw new Error('Gépi kód ORG 24576..60000 közé essen (érkezett: ' + org + ')');
     }
-    if (org + r.bytes.length > 65536) {
-      throw new Error('Gépi kód túlnyúlik a 64K címtéren');
+    var addressLimit = org < 32768 ? 32768 : 65536;
+    if (org + r.bytes.length > addressLimit) {
+      throw new Error('Gépi kód túlnyúlik a ' + addressLimit + ' címen túli tartományon');
     }
     var loader = '10 CLEAR ' + (org - 1) + '\n' +
       '20 LOAD "" CODE ' + org + '\n' +
@@ -246,7 +247,8 @@
       .concat(tapHeader(3, name || 'RETROHUB', r.bytes.length, org, 32768))
       .concat(tapBlock(0xFF, r.bytes));
     return { kind: 'asm', bytes: new Uint8Array(tap), size: tap.length,
-      mcSize: r.bytes.length, org: org, source: src };
+      mcSize: r.bytes.length, org: org, addressEnd: org + r.bytes.length,
+      loaderBytes: prog.bytes.length, source: src };
   }
 
   /* ---------------- BASIC programépítő vázakhoz ---------------- */
@@ -4860,17 +4862,90 @@ function tplBoksz(p0) {
     return finish('western', p, P);
   }
 
+  function tplGyujtogetos(p0) {
+    var p = params(p0, 'CSILLAGGYUJTES');
+    var stars = clampInt(p.raw.stars, 3, 3, 20);
+    var time = clampInt(p.raw.time, 60, 15, 300);
+    var lives = clampInt(p.raw.lives, 3, 1, 9);
+    var speed = clampInt(p.raw.speed, 3, 1, 9);
+    var fixed = p.raw.fixedStar === true || p.raw.fixedStar === 1 || p.raw.fixedStar === 'true';
+    var starX = clampInt(p.raw.starX, 18, 0, 31);
+    var starY = clampInt(p.raw.starY, 12, 1, 21);
+    var P = new Prog();
+    var codes = header(P, p, ['hero', 'star'], [
+      'GYUJTS OSSZE ' + stars + ' CSILLAGOT',
+      'OQ VAGY 5678 = MOZGAS',
+      'SZINES GRAFIKA ES BEEP'
+    ]);
+    P.add('LET l=' + lives);
+    P.label('newlife');
+    P.add('CLS');
+    P.add('LET x=16: LET y=12: LET s=0: LET t=' + time + ': LET f=0: LET d=0');
+    if (fixed) P.add('LET a=' + starX + ': LET b=' + starY);
+    else P.add('LET a=INT(RND*30)+1: LET b=INT(RND*18)+2');
+    P.add('PRINT AT b,a; INK ' + p.accent + '; PAPER ' + p.paper + '; CHR$ ' + codes.star);
+    P.label('loop');
+    P.add('PRINT AT 0,0; INK ' + p.accent + '; PAPER ' + p.paper + '; "P:";s;" I:";t;" L:";l');
+    P.add('PRINT AT y,x; INK ' + p.ink + '; PAPER ' + p.paper + '; CHR$ ' + codes.hero);
+    P.add('PAUSE ' + speed);
+    P.add('LET f=f+1');
+    P.add('IF f>=12 THEN LET t=t-1');
+    P.add('IF f>=12 THEN LET f=0');
+    P.add('IF t<=0 THEN GO TO {timeout}');
+    P.add('LET ox=x: LET oy=y');
+    P.add('LET k$=INKEY$');
+    P.add('PRINT AT y,x; INK ' + p.ink + '; PAPER ' + p.paper + '; " "');
+    P.add('IF k$="o" OR k$="O" OR k$="5" THEN LET x=x-1');
+    P.add('IF k$="p" OR k$="P" OR k$="8" THEN LET x=x+1');
+    P.add('IF k$="q" OR k$="Q" OR k$="7" THEN LET y=y-1');
+    P.add('IF k$="a" OR k$="A" OR k$="6" THEN LET y=y+1');
+    P.add('IF x<0 THEN LET x=0');
+    P.add('IF x>31 THEN LET x=31');
+    P.add('IF y<1 THEN LET y=1');
+    P.add('IF y>21 THEN LET y=21');
+    P.add('LET c=0');
+    P.add('IF ox<>a OR oy<>b THEN LET d=1');
+    P.add('IF x=a AND y=b AND d=1 THEN LET c=1');
+    P.add('IF c=1 THEN LET d=0');
+    P.add('IF c=1 THEN LET s=s+1');
+    P.add('IF c=1 THEN PRINT AT b,a; INK ' + p.accent + '; PAPER ' + p.paper + '; " "');
+    if (fixed) P.add('IF c=1 THEN LET a=' + starX + ': LET b=' + starY);
+    else {
+      P.add('IF c=1 THEN LET a=INT(RND*30)+1');
+      P.add('IF c=1 THEN LET b=INT(RND*18)+2');
+    }
+    P.add('IF c=1 THEN PRINT AT b,a; INK ' + p.accent + '; PAPER ' + p.paper + '; CHR$ ' + codes.star);
+    P.add('IF s>=' + stars + ' THEN GO TO {winpre}');
+    P.add('GO TO {loop}');
+    P.label('timeout');
+    P.add('LET l=l-1');
+    P.add('IF l>0 THEN GO TO {newlife}');
+    P.add('GO TO {losepre}');
+    P.label('winpre');
+    P.add('CLS');
+    P.add('GO TO {win}');
+    P.label('losepre');
+    P.add('CLS');
+    P.add('GO TO {lose}');
+    endScreen(P, 'MIND MEGVAN!', 'LEJART AZ IDO');
+    udgData(P, ['hero', 'star']);
+    return finish('gyujtogetos', p, P);
+  }
+
   /* ---------------- tudásbázis rendszerprompt ---------------- */
   var SYS = [
-    'You generate ZX Spectrum 48K games inside RETROHUB. A built-in compiler turns your reply into a loadable .tap file and loads it into the emulator. If compilation fails, the exact error is sent back to you; fix it and reply with the complete corrected code.',
+    'You generate ZX Spectrum 16K and 48K games inside RETROHUB. A built-in compiler turns your reply into a loadable .tap file and loads it into the emulator. If compilation fails, the exact error is sent back to you; fix it and reply with the complete corrected code.',
     '',
-    'Reply with EXACTLY ONE fenced block, nothing else:',
+    'For the structured workflow reply with an optional ```spectrum-plan JSON block followed by EXACTLY ONE source fenced block. Legacy single source blocks are also accepted. The plan describes genre, view, controls, levels, enemies, collectibles, score, lives, difficulty, sound, title, graphics, titleScreen and endScreens; set memory to 16 or 48.',
     '```spectrum-template',
     '{"template":"labirintus","title":"...","time":90,"difficulty":2}',
     '```',
+    'Plan example: ```spectrum-plan {"genre":"gyujtogetos","engine":"mc","memory":16,"levels":1,"lives":3} ``` then a source block.',
     'or ```basic ... ``` with a full BASIC listing, or ```asm ... ``` with Z80 assembly.',
     '',
     'PREFER a template when the request fits one: templates are proven colour game engines with beeper sound, only parameters change. Templates:',
+    '- "gyujtogetos": ZX81-váz felfelé portolva, színes csillaggyűjtés, HUD, életek, idő, BEEP, win/lose és R újraindítás. Params: title, stars (3-20), time (15-300), lives (1-9), speed (1-9), colours. fixedStar/starX/starY csak determinisztikus teszthez.',
+    '- "gyujtogetos_mc": ugyanaz kompakt Z80 gépi kóddal; memory:16 esetén ORG 24576/BUF 32000, memory:48 esetén ORG 32768/BUF 45056.',
     '- "labirintus": colour maze, QAOP movement, dots, chasing ghost, countdown. Params: title, time (20-300 s), difficulty (1-5 ghost speed), speed, wall/paper/ink/accent/border (0-7).',
     '- "platform": platform game, gravity jump (Q), stars, flag goal, 3 lives. Params: title, difficulty, speed, layout (1-3), colours.',
     '- "akcio": Galaga-style shooter, O/P move, SPACE fire, alien formation, bombs, lives. Params: title, rows (2-5), cols (4-9), difficulty, speed, colours.',
@@ -4931,7 +5006,7 @@ function tplBoksz(p0) {
     "- \"rajzolo\": drawing program, cursor, 8 colours, 3 brushes, pen up/down, clear, point goal. Params: title, difficulty, speed, colours, goal, moves.",
     "- \"kaloz\": pirate adventure, sail a sea map, collect gold, cannon vs pirate ship, wind, port, treasure. Params: title, difficulty, speed, colours, gold, food, ammo, treasure (name).",
     "- \"western\": western saloon and duel, drink/poker/ammo choices, reaction-time shootout. Params: title, difficulty, speed, colours, money, rounds (duels to win), bet, hours.",
-    'MACHINE-CODE templates (Z80, full speed, colour + beeper, PREFER these for action/arcade/3D/strategy requests; add "engine":"mc" or use the _mc name): labirintus_mc, platform_mc, galaga_mc, pacman_mc, fps_mc (raycast), thirdperson_mc, openttd_mc, settlers_mc, kaland_mc, autos_mc, sokoban_mc, snake_mc, donkey_mc, breakout_mc, dungeon_mc, rpg_mc, vonatos_mc, repulos_mc, plus useful machine-code apps: naptar_mc (calendar 2000-2035, params year/month/day, QAOP day, F/G month, T/B year), szovegszerkeszto_mc (32x20 text editor, param text, typing/ENTER/DELETE/arrows), szamologep_mc (calculator + - * /, signed -9999..9999). Params: title, speed, difficulty, time, colours. Plain names are the BASIC versions; "engine":"basic" forces BASIC, "engine":"mc" forces machine code where available.',
+    'MACHINE-CODE templates (Z80, full speed, colour + beeper, PREFER these for action/arcade/3D/strategy requests; add "engine":"mc" or use the _mc name): gyujtogetos_mc, labirintus_mc, platform_mc, galaga_mc, pacman_mc, fps_mc (raycast), thirdperson_mc, openttd_mc, settlers_mc, kaland_mc, autos_mc, sokoban_mc, snake_mc, donkey_mc, breakout_mc, dungeon_mc, rpg_mc, vonatos_mc, repulos_mc, plus useful machine-code apps: naptar_mc (calendar 2000-2035, params year/month/day, QAOP day, F/G month, T/B year), szovegszerkeszto_mc (32x20 text editor, param text, typing/ENTER/DELETE/arrows), szamologep_mc (calculator + - * /, signed -9999..9999). Params: title, speed, difficulty, time, colours. Plain names are the BASIC versions; "engine":"basic" forces BASIC, "engine":"mc" forces machine code where available.',
     'MACHINE-CODE OPTIONS: some _mc templates accept an "options" object (flat keys also work), e.g. {"template":"fps_mc","options":{"aliens":true,"splitScreen":"versus"}}. Every option changes the generated machine code. fps_mc: wallVariety (textured/coloured wall types), aliens (armed aliens in the view, they shoot, SPACE shoots back), handWeapon (visible hand/weapon), weaponSwitch (1/2/3 or F, different ammo/damage), pickups (ammo/health/points), goal (goal text on title + win condition; string value = custom text), splitScreen "versus" (two half-screen raycast views, P1 QAOP+SPACE vs P2 Z/X/W/S+C, first to 3 hits) or "coop" (together against aliens). galaga_mc: twoPlayer (P2 Z/X+C), bonusLevel (extra harder final wave), coins (falling money), shop (between waves: 1 life / 2 fast fire / 3 shield), wavePattern "sine"|"zigzag"|"dive". platform_mc: instructions (text or true), collectibles (gems/hearts/keys), enemies (patrolling monsters, stomp them), goal. settlers_mc: resources (F house costs wood+stone, T blacksmith makes weapons, B soldier costs money+weapon), modern (S power plant, houses need energy, G road with a vehicle driving on it), goal. autos_mc and vonatos_mc: splitScreen "versus"|"coop" (two players, autos P1 O/P+Q/A vs P2 Z/X+W/S; vonatos P1 Q/A+SPACE vs P2 W/S+C). repulos_mc has no split screen. GRAPHICS/SETTINGS options for _mc templates: loadingScreen (attribute-graphics loading picture with progress bar before the title), settings (pre-game settings screen: speed/difficulty/sound, 1/2/3 select, Q/A adjust, ENTER start; sound toggles beeper, speed changes game pace, difficulty changes countdown/galaga pace), background (galaga_mc starfield, platform_mc star/mountain backdrop, fps_mc stars in the sky; value true or "mountains"), bigSprites (galaga_mc 2x2 ship and wider aliens), animatedSprites (platform_mc running hero and animated enemies). Combine options freely when the request asks for them; omit options for the plain game.',
     'Vary the cliches: change title, theme, layout, speed, difficulty and colours to fit the request; templates are engines, not fixed games.',
     '',
@@ -4943,11 +5018,13 @@ function tplBoksz(p0) {
     '- UDG: POKE USR "a"+i,byte for i=0..7 defines CHR$ 144; "b"=145 ... "u"=164. Block graphics CHR$ 128-143. ATTR(row,col) returns the attribute byte; SCREEN$(row,col) returns the character there (blank for UDG/graphics).',
     '- Strings: DIM m$(rows,32) makes a string array; m$(r) is a row, m$(r,c) one character, assignment to m$(r,c) works. DATA/READ/RESTORE for maps; RESTORE line before re-reading after restart or READ runs past the data.',
     '- Traps: PRINT AT row 22+ scrolls; long PRINT lines wrap and may scroll; array names are a SINGLE letter only (DIM a(10), DIM m$(10,32)); two-letter array names are a syntax error; variable names must not collide with keywords; FOR loop variables are single letters only (FOR ii is nonsense in BASIC); division by zero and array index out of range stop the program with an error report; RND is 0..1, use INT(RND*n). There is no MOD operator: use a-b*INT(a/b).',
-    '- Machine code: assembled at ORG 32768 by default (24576..60000 allowed), wrapped in a BASIC loader (CLEAR org-1 / LOAD "" CODE org / RANDOMIZE USR org) automatically. Do NOT write the loader. Screen bitmap at 16384 (6144 bytes, interleaved thirds), attributes at 22528 (768 bytes, row*32+col). Keyboard: IN A,(254) with row select in high byte, bits active low; or read LAST_K system variable 23560. Beeper: OUT (254),A bit 4 toggles the speaker, bit 0-2 border colour. IM 1 interrupt at 50 Hz; HALT waits for frame. Return with RET to BASIC or loop forever, but never crash into ROM.',
+    '- Machine code: use ORG 32768 and BUF 45056 for 48K; use ORG 24576 and BUF 32000 for 16K, with the code ending below 32768. The BASIC loader (CLEAR org-1 / LOAD "" CODE org / RANDOMIZE USR org) is generated automatically. Do NOT write the loader. Screen bitmap at 16384 (6144 bytes, interleaved thirds), attributes at 22528 (768 bytes, row*32+col). Keyboard: IN A,(254) with row select in high byte, bits active low; or read LAST_K system variable 23560. Beeper: OUT (254),A bit 4 toggles the speaker, bit 0-2 border colour. IM 1 interrupt at 50 Hz; HALT waits for frame. Return with RET to BASIC or loop forever, but never crash into ROM.',
+    '- Honesty: templates are parameterized reference engines, not output program files. Distinguish fixed template data, parameters and genuinely generated BASIC/assembly; emulator proof and real-hardware proof are separate.',
     '- Quality bar: title screen with instructions, HUD (score/lives/time), win AND lose endings, restart key, colour used deliberately, BEEP effects for actions, no placeholder text.'
   ].join('\n');
 
   var TEMPLATES = {
+    gyujtogetos: { desc: 'ZX81-váz felfelé portolva: színes csillaggyűjtés, életek és beeper', build: tplGyujtogetos },
     labirintus: { desc: 'Színes labirintus szellemmel, visszaszámlálóval', build: tplLabirintus },
     platform: { desc: 'Platformjáték gravitációval, csillagokkal, zászlóval', build: tplPlatform },
     akcio: { desc: 'Galaga-stílusú űrhajós lövöldözős', build: tplAkcio },
@@ -5031,21 +5108,26 @@ function tplBoksz(p0) {
 
   /* ---------------- válasz feldolgozása ---------------- */
   function extractBlock(text) {
-    var m = /```(spectrum-template|basic|asm|z80|assembly)?\s*\n([\s\S]*?)```/i.exec(text);
+    var cleaned = String(text || '').replace(/```spectrum-plan\s*\n[\s\S]*?```/ig, '');
+    var m = /```(spectrum-template|basic|asm|z80|assembly)?\s*\n([\s\S]*?)```/i.exec(cleaned);
     if (m) return { lang: (m[1] || '').toLowerCase(), body: m[2].trim() };
-    var t = String(text).trim();
+    var t = cleaned.trim();
     if (/^\{/.test(t)) return { lang: 'spectrum-template', body: t };
     if (/^\d+\s+\S/m.test(t)) return { lang: 'basic', body: t };
     if (/\b(ld|jp|jr|call|ret)\b/i.test(t)) return { lang: 'asm', body: t };
     throw new Error('A modell válaszában nincs felismerhető kódblokk (spectrum-template / basic / asm kell)');
   }
 
-  function compileReply(text) {
+  function compileReply(text, defaults) {
     var b = extractBlock(text);
     if (b.lang === 'spectrum-template' || /^\{/.test(b.body)) {
       var p;
       try { p = JSON.parse(b.body); }
       catch (e) { throw new Error('Hibás sablon-JSON: ' + e.message); }
+      var merged = {};
+      Object.keys(defaults || {}).forEach(function (k) { merged[k] = defaults[k]; });
+      Object.keys(p).forEach(function (k) { merged[k] = p[k]; });
+      p = merged;
       var t = TEMPLATES[resolveTemplate(p)];
       if (!t) throw new Error('Ismeretlen sablon: ' + p.template +
         ' (van: ' + Object.keys(TEMPLATES).join(', ') + ')');
@@ -5074,12 +5156,210 @@ function tplBoksz(p0) {
     return 'kész (betöltési út nincs)';
   }
 
-  /* ---------------- generálási kör ---------------- */
+  /* ---------------- Spectrum hardverprofilok és strukturált terv ---------------- */
+  var SPECTRUM_16K_PROFILE = {
+    name: 'ZX Spectrum 16 KB', memory: 16, memoryBytes: 16384,
+    imageLimit: 16000, basicLimit: 12000, machineCodeLimit: 8192,
+    orgMin: 24576, orgMax: 32767, addressLimit: 32768,
+    columns: 32, rows: 24, sound: true
+  };
+  var SPECTRUM_48K_PROFILE = {
+    name: 'ZX Spectrum 48 KB', memory: 48, memoryBytes: 49152,
+    imageLimit: 48000, basicLimit: 40000, machineCodeLimit: 40960,
+    orgMin: 24576, orgMax: 60000, addressLimit: 65536,
+    columns: 32, rows: 24, sound: true
+  };
+
+  function spectrumProfile(memory) {
+    return parseInt(memory, 10) === 16 ? SPECTRUM_16K_PROFILE : SPECTRUM_48K_PROFILE;
+  }
+  function spectrumPlanInteger(value, min, max, fallback, notes, name) {
+    var number = parseInt(value, 10);
+    if (isNaN(number)) {
+      if (value != null) notes.push(name + ' érvénytelen, alapérték használva.');
+      return fallback;
+    }
+    if (number < min || number > max) notes.push(name + ' ' + min + '–' + max + ' közé korlátozva.');
+    return Math.max(min, Math.min(max, number));
+  }
+  function spectrumPlanText(value, fallback, max, notes) {
+    var text = value == null ? fallback : String(value).toUpperCase();
+    if (text.length > max) {
+      notes.push('A cím ' + max + ' karakterre rövidítve.');
+      text = text.slice(0, max);
+    }
+    return text || fallback;
+  }
+  function spectrumGuessGenre(request) {
+    var text = String(request || '');
+    if (/csillag|gyujt|collect/i.test(text)) return 'gyujtogetos';
+    if (/labirintus|maze|pacman/i.test(text)) return 'labirintus';
+    if (/galaga|urhajos| shooter|lovold/i.test(text)) return 'galaga';
+    if (/platform|ugras|jump/i.test(text)) return 'platform';
+    if (/autos|verseny|race/i.test(text)) return 'autos';
+    if (/kaland|adventure/i.test(text)) return 'kaland';
+    if (/snake|kigyo/i.test(text)) return 'snake';
+    return 'labirintus';
+  }
+  function spectrumNormalizePlan(request, supplied, source, options) {
+    options = options || {};
+    var raw = supplied && typeof supplied === 'object' ? supplied : {};
+    var notes = [];
+    var memory = parseInt(raw.memory != null ? raw.memory : options.memory, 10);
+    if (!memory) memory = /16\s*k(?:b)?/i.test(String(request || '')) ? 16 : 48;
+    if (memory !== 16 && memory !== 48) {
+      notes.push('A memória ' + memory + ' érték érvénytelen; 48K használva.');
+      memory = 48;
+    }
+    var profile = spectrumProfile(memory);
+    var genre = String(raw.genre || spectrumGuessGenre(request)).toLowerCase();
+    var maxLevels = profile.memory === 16 ? 3 : 9;
+    var maxEnemies = profile.memory === 16 ? 4 : 9;
+    var maxTime = profile.memory === 16 ? 250 : 300;
+    var engine = String(raw.engine || 'basic').toLowerCase();
+    if (['basic', 'mc', 'machine', 'gepikod', 'asm'].indexOf(engine) < 0) {
+      notes.push('Ismeretlen engine: ' + engine + '; BASIC használva.');
+      engine = 'basic';
+    }
+    var plan = {
+      memory: profile.memory,
+      genre: genre,
+      view: String(raw.view || 'single-screen'),
+      controls: String(raw.controls || 'QAOP/5678'),
+      levels: spectrumPlanInteger(raw.levels, 1, maxLevels,
+        genre === 'labirintus' ? 3 : 1, notes, 'Pályaszám'),
+      enemies: spectrumPlanInteger(raw.enemies, 0, maxEnemies,
+        /galaga|platform|autos|pacman|kaland/.test(genre) ? 1 : 0, notes, 'Ellenfelek'),
+      collectibles: raw.collectibles !== false,
+      score: raw.score !== false,
+      lives: spectrumPlanInteger(raw.lives, 1, 9, 3, notes, 'Életek'),
+      difficulty: spectrumPlanInteger(raw.difficulty, 1, 5, 2, notes, 'Nehézség'),
+      time: spectrumPlanInteger(raw.time, 15, maxTime, 60, notes, 'Idő'),
+      sound: raw.sound !== false,
+      title: spectrumPlanText(raw.title, 'RETROHUB SPECTRUM', 30, notes),
+      graphics: String(raw.graphics || (profile.memory === 16 ?
+        'attribute-graphics/compact-16k' : 'attribute-graphics/full-48k')),
+      titleScreen: raw.titleScreen !== false,
+      endScreens: raw.endScreens !== false,
+      engine: engine
+    };
+    if (/\bHAM\b|\bAGA\b/i.test(plan.graphics)) {
+      notes.push('A Spectrum nem HAM/AGA grafikus; attribute-graphics terv használva.');
+      plan.graphics = 'attribute-graphics/' + (profile.memory === 16 ? 'compact-16k' : 'full-48k');
+    }
+    if (profile.memory === 16 && engine !== 'basic') {
+      notes.push('16K gépi kód: ORG 24576 és BUF 32000, a kód vége 32768 előtt.');
+    }
+    return { plan: plan, notes: notes, source: source || 'heuristic', profile: profile };
+  }
+  function spectrumReadPlan(text) {
+    var match = /```spectrum-plan\s*\n([\s\S]*?)```/i.exec(String(text || ''));
+    if (!match) return null;
+    var plan;
+    try { plan = JSON.parse(match[1]); }
+    catch (e) { throw new Error('Hibás spectrum-plan JSON: ' + e.message); }
+    if (!plan || typeof plan !== 'object' || Array.isArray(plan)) {
+      throw new Error('A spectrum-plan JSON objektum legyen.');
+    }
+    return plan;
+  }
+  function spectrumSuggestTemplate(plan) {
+    var basic = {
+      labirintus: 'labirintus', gyujtogetos: 'gyujtogetos', platform: 'platform',
+      galaga: 'akcio', akcio: 'akcio', autos: 'autos', kaland: 'kaland',
+      snake: 'snake', pacman: 'pacman', fps: 'fps', thirdperson: 'thirdperson'
+    };
+    var machine = {
+      labirintus: 'labirintus_mc', gyujtogetos: 'gyujtogetos_mc', platform: 'platform_mc',
+      galaga: 'galaga_mc', akcio: 'galaga_mc', autos: 'autos_mc', kaland: 'kaland_mc',
+      snake: 'snake_mc', pacman: 'pacman_mc', fps: 'fps_mc', thirdperson: 'thirdperson_mc'
+    };
+    var genre = plan && plan.genre ? plan.genre : 'labirintus';
+    var engine = plan && plan.engine ? String(plan.engine).toLowerCase() : 'basic';
+    if (engine !== 'basic') return machine[genre] || 'labirintus_mc';
+    return basic[genre] || 'labirintus';
+  }
+  function spectrumCheckBasic(source) {
+    var issues = [], seen = {};
+    String(source || '').split(/\r?\n/).forEach(function (raw, index) {
+      if (!raw.trim()) return;
+      var match = /^(\d+)\s+/.exec(raw.trim());
+      if (!match) issues.push('Hiányzó BASIC sorszám az ' + (index + 1) + '. sorban.');
+      else {
+        var number = parseInt(match[1], 10);
+        if (seen[number]) issues.push('Ismételt BASIC sorszám: ' + number);
+        seen[number] = true;
+      }
+      if (/[^\x00-\x7F£]/.test(raw)) issues.push('Nem Spectrum-kompatibilis karakter az ' + (index + 1) + '. sorban.');
+    });
+    return issues;
+  }
+  function spectrumCheckResult(result, profile) {
+    profile = profile || SPECTRUM_48K_PROFILE;
+    var issues = [];
+    if (!result || !result.bytes || result.bytes.length !== result.size) {
+      issues.push('A kimenet mérete és bájt tömbje nem egyezik.');
+      return issues;
+    }
+    if (result.size > profile.imageLimit) issues.push('A .tap kép nagyobb a ' + profile.name + ' korlátnál.');
+    if (result.kind === 'basic') {
+      if (result.programBytes > profile.basicLimit) issues.push('A BASIC program túllépi a ' + profile.basicLimit + ' bájtos munkakorlátot.');
+      issues = issues.concat(spectrumCheckBasic(result.source));
+    }
+    if (result.kind === 'asm') {
+      if (result.mcSize > profile.machineCodeLimit) issues.push('A gépi kód túllépi a ' + profile.machineCodeLimit + ' bájtos munkakorlátot.');
+      var match = /\bORG\s+(\d+)/i.exec(result.source || '');
+      var org = match ? parseInt(match[1], 10) : result.org;
+      if (!org) issues.push('A gépi kód forrása nem tartalmaz ORG címet.');
+      else {
+        if (org < profile.orgMin || org > profile.orgMax) issues.push('A ORG ' + org + ' kívül esik a ' + profile.name + ' tartományán.');
+        if (result.mcSize != null && org + result.mcSize > profile.addressLimit) issues.push('A gépi kód vége túllépi a ' + profile.addressLimit + ' címet.');
+        if (profile.memory === 16 && org >= 32768) issues.push('16K módban ORG 32768 nem használható; ORG 24576 szükséges.');
+        if (profile.memory === 16 && /\bBUF\s+EQU\s+45056\b/i.test(result.source || '')) issues.push('16K módban BUF 45056 nem elérhető; BUF 32000 szükséges.');
+      }
+    }
+    return issues;
+  }
+  function spectrumMakeReport(result, planInfo, issues) {
+    var profile = planInfo.profile || SPECTRUM_48K_PROFILE;
+    return {
+      machine: profile.name,
+      memory: profile.memory,
+      sizeBytes: result.size,
+      machineCodeBytes: result.mcSize == null ? null : result.mcSize,
+      basicProgramBytes: result.programBytes == null ? null : result.programBytes,
+      basicLines: result.lines == null ? null : result.lines,
+      org: result.org == null ? null : result.org,
+      addressEnd: result.addressEnd == null ? null : result.addressEnd,
+      template: result.template || null,
+      parameters: result.params || null,
+      codeOrigin: result.template ? 'parameterized-template' : 'model-source',
+      plan: planInfo.plan,
+      planSource: planInfo.source,
+      simplifications: planInfo.notes,
+      staticErrors: issues,
+      emulatorProof: result.proof && result.proof.emulator ? result.proof.emulator : 'not-run',
+      hardwareProof: result.proof && result.proof.hardware ? result.proof.hardware : 'not-run'
+    };
+  }
+  function spectrumNormalizeProof(proof) {
+    if (proof && typeof proof === 'object') {
+      return { emulator: proof.emulator || 'reported', hardware: proof.hardware || 'not-run' };
+    }
+    if (proof === true) return { emulator: 'passed', hardware: 'not-run' };
+    if (proof === false) return { emulator: 'failed', hardware: 'not-run' };
+    return { emulator: proof ? String(proof) : 'not-proven', hardware: 'not-run' };
+  }
+
+  /* ---------------- generálási kör ----------------
+     chatFn(prompt, system, history) -> Promise<string>
+     A terv és a forrás külön blokkban érkezhet; a betöltés önmagában nem proof. */
   function generate(request, opts) {
     opts = opts || {};
     var rounds = Math.max(1, Math.min(5, opts.rounds || 3));
+    var systemPrompt = opts.systemPrompt || SYS;
     var chatFn = opts.chatFn || function (prompt, system, history) {
-      if (!window.RHAI || !window.RHAI.chat) {
+      if (typeof window === 'undefined' || !window.RHAI || !window.RHAI.chat) {
         return Promise.reject(new Error('Nincs AI szolgáltató (RHAI)'));
       }
       return window.RHAI.chat(prompt, system, history || []);
@@ -5088,33 +5368,70 @@ function tplBoksz(p0) {
     var history = [];
     var prompt = request;
     var attempt = 0;
+
+    function repair(e) {
+      onLog('Javítási kör: ' + e.message);
+      if (attempt >= rounds) throw new Error('A generálás ' + rounds + ' körben sem sikerült. Utolsó hiba: ' + e.message);
+      prompt = 'The RETROHUB generation or emulator test rejected your reply with this error:\n' + e.message +
+        '\nFix it and reply with a ```spectrum-plan JSON block and exactly one ```spectrum-template / ```basic / ```asm source block.';
+      return step();
+    }
+    function complete(result, planInfo, issues) {
+      result.plan = planInfo.plan;
+      result.planSource = planInfo.source;
+      result.codeOrigin = result.template ? 'parameterized-template' : 'model-source';
+      result.proof = { emulator: 'not-run', hardware: 'not-run' };
+      result.report = spectrumMakeReport(result, planInfo, issues);
+      if (opts.load !== false) result.loaded = loadIntoEmulator(result, opts.name);
+      if (typeof opts.emulatorTest === 'function') {
+        return Promise.resolve().then(function () { return opts.emulatorTest(result); }).then(function (proof) {
+          if (proof === false || (proof && proof.emulator === 'failed')) throw new Error('Emulátoros teszt sikertelen.');
+          result.proof = spectrumNormalizeProof(proof);
+          result.report = spectrumMakeReport(result, planInfo, issues);
+          onLog('Jelentés: ' + result.size + ' bájt; emulátor: ' + result.proof.emulator +
+            '; valódi hardver: ' + result.proof.hardware);
+          return result;
+        }).catch(function (e) { return repair(e); });
+      }
+      return result;
+    }
     function step() {
       attempt++;
       onLog('Kör ' + attempt + '/' + rounds + ': kérés a modellhez…');
-      return chatFn(prompt, SYS, history).then(function (reply) {
+      return chatFn(prompt, systemPrompt, history).then(function (reply) {
         history.push({ role: 'user', content: prompt });
         history.push({ role: 'assistant', content: reply });
         try {
-          var result = compileReply(reply);
+          var modelPlan = spectrumReadPlan(reply);
+          var suppliedPlan = modelPlan || opts.plan;
+          var planInfo = spectrumNormalizePlan(request, suppliedPlan,
+            modelPlan ? 'model' : opts.plan ? 'option' : 'heuristic', { memory: opts.memory });
+          var profile = planInfo.profile;
+          var suggested = spectrumSuggestTemplate(planInfo.plan);
+          if (/_mc$/.test(suggested) && !TEMPLATES[suggested]) {
+            planInfo.notes.push('A gépi kódú váz nincs regisztrálva; BASIC javaslat használva.');
+            suggested = spectrumSuggestTemplate({ genre: planInfo.plan.genre, engine: 'basic' });
+          }
+          onLog('Terv: ' + planInfo.plan.genre + ', ' + planInfo.plan.view +
+            ', pályák=' + planInfo.plan.levels + ', életek=' + planInfo.plan.lives);
+          onLog('Gép/korlátok: ' + profile.name +
+            (planInfo.notes.length ? '; ' + planInfo.notes.join(' ') : '; nincs egyszerűsítés'));
+          onLog('Vázválasztás: ' + suggested + ' (javaslat; a modell forrása dönt)');
+          onLog('Grafikai terv: ' + planInfo.plan.graphics);
+          var result = compileReply(reply, { template: suggested, memory: profile.memory });
           onLog('Fordítás kész: ' + result.kind +
             (result.template ? ' (' + result.template + ' sablon)' : '') +
             ', .tap méret ' + result.size + ' bájt' +
             (result.mcSize ? ', gépi kód ' + result.mcSize + ' bájt' : '') +
             (result.lines ? ', ' + result.lines + ' BASIC sor' : ''));
+          var issues = spectrumCheckResult(result, profile);
+          if (issues.length) throw new Error(issues.join(' '));
+          onLog('Statikus ellenőrzés: rendben; méret=' + result.size + ' bájt');
           result.reply = reply;
           result.roundsUsed = attempt;
-          if (opts.load !== false) result.loaded = loadIntoEmulator(result, opts.name);
-          return result;
+          return complete(result, planInfo, issues);
         } catch (e) {
-          onLog('Fordítási hiba: ' + e.message);
-          if (attempt >= rounds) {
-            throw new Error('A generálás ' + rounds +
-              ' körben sem sikerült. Utolsó hiba: ' + e.message);
-          }
-          prompt = 'The RETROHUB compiler rejected your code with this error:\n' +
-            e.message + '\nFix it and reply again with EXACTLY ONE fenced ' +
-            'block (spectrum-template / basic / asm), complete code, nothing else.';
-          return step();
+          return repair(e);
         }
       });
     }
@@ -5125,22 +5442,30 @@ function tplBoksz(p0) {
   function panel(el, row, btn, help, log) {
     var fr = document.createDocumentFragment();
     fr.append(el('h3', null, 'Spectrum AI játékkészítő'));
-    fr.append(help('Modell: 🤖 AI gomb. Sablon/BASIC/assembly → .tap fájl, betöltve. Hiba esetén max. 3 javítási kör.'));
+    fr.append(help('Modell: 🤖 AI gomb. Strukturált terv + sablon/BASIC/assembly → .tap. A betöltés nem proof; a jelentés külön mutatja az emulátor és a valódi hardver státuszát. Max. 3 javítási kör.'));
     var ta = el('textarea'); ta.rows = 3;
     ta.placeholder = 'Kérés (pl.: platformjáték nehéz pályával, labirintus 60 másodperccel)';
+    var memory = el('select'); memory.title = 'Célgép memóriája';
+    [[48, '48K (kompatibilis)'], [16, '16K (kompakt)']].forEach(function (item) {
+      var option = document.createElement('option'); option.value = String(item[0]);
+      option.textContent = item[1]; memory.appendChild(option);
+    });
+    memory.value = '48';
     var out = el('div', 'rh-ai-log', 'Készen áll.');
     var last = null;
-    fr.append(ta, row(
+    fr.append(ta, memory, row(
       btn('🎮 Játék generálása', function () {
         if (!ta.value.trim()) return;
         out.textContent = 'Generálás…';
-        generate(ta.value, { onLog: function (m) {
+        generate(ta.value, { memory: memory.value, onLog: function (m) {
             out.textContent = m; log('Spectrum AI: ' + m);
           } })
           .then(function (r) {
             last = r;
             out.textContent = 'Kész ' + r.roundsUsed + ' körben: ' +
-              r.size + ' bájtos .tap, ' + (r.loaded || '') + '.';
+              r.size + ' bájtos .tap; emulátor: ' + (r.proof ? r.proof.emulator : 'not-run') +
+              '; hardver: ' + (r.proof ? r.proof.hardware : 'not-run') +
+              (r.loaded ? '; ' + r.loaded : '') + '.';
           })
           .catch(function (e) {
             out.textContent = 'HIBA: ' + e.message;
@@ -5156,7 +5481,7 @@ function tplBoksz(p0) {
       }),
       btn('🧩 Sablon: labirintus', function () {
         try {
-          last = TEMPLATES.labirintus.build({});
+          last = TEMPLATES.labirintus.build({ memory: memory.value });
           out.textContent = 'Labirintus sablon kész: ' + last.size +
             ' bájt, ' + loadIntoEmulator(last) + '.';
         } catch (e) { out.textContent = 'HIBA: ' + e.message; }
@@ -5170,6 +5495,10 @@ function tplBoksz(p0) {
     tokenizeLine: tokenizeLine, compileBasic: compileBasic,
     basicToTap: basicToTap, asmToTap: asmToTap,
     compileReply: compileReply, generate: generate,
+    SPECTRUM_16K_PROFILE: SPECTRUM_16K_PROFILE, SPECTRUM_48K_PROFILE: SPECTRUM_48K_PROFILE,
+    normalizePlan: spectrumNormalizePlan, readPlan: spectrumReadPlan,
+    suggestTemplate: spectrumSuggestTemplate, checkResult: spectrumCheckResult,
+    makeReport: spectrumMakeReport, normalizeProof: spectrumNormalizeProof,
     registerTemplates: registerTemplates, resolveTemplate: resolveTemplate,
     loadIntoEmulator: loadIntoEmulator, panel: panel
   };

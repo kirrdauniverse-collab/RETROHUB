@@ -1,0 +1,33 @@
+Default build command:
+PASMO=/tmp/pasmo-src/pasmo python3 fejlesztes/zx81-1k/build.py --output /tmp/zx81-build-default.p --sym /tmp/zx81-build-default.sym
+
+cmp /tmp/zx81-build-default.p fejlesztes/zx81-1k/block_catcher.p
+Result: byte-identical (exit status 0)
+
+validate.py result for the checked-in image:
+ok: true
+bytes: 880
+load_address: 0x4009
+gamecode: 0x403c
+code_end: 0x4227
+dfile: 0x425f
+vars: 0x4378
+last: 0x4379
+stack_top: 0x43f0
+ramtop: 0x4400
+startup_bytes: 51
+game_code_bytes: 491
+data_bytes: 56
+display_file_bytes: 281
+vars_bytes: 1
+stack_free_bytes: 119
+ramtop_free_bytes: 135
+active_rows: 8
+columns: 32
+empty_rows: 16
+row_stride: 33
+sha256: ebd849e67e394cb49d8066d2d4ef57b4a559367388bed118d438ec63f9d4c66f
+
+Static tests with Pasmo: 4 tests, OK, including the 0x76-in-data regression.
+Static tests without Pasmo: 2 structural tests OK; two rebuild tests skipped with an explicit message.
+Existing regression: node fejlesztes/v9/teszt-mc-zx81.js -> MINDEN VAZ FORDUL.
