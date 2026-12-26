@@ -4518,6 +4518,111 @@ function tplBoksz(p0) {
     return finish('zene', p, P);
   }
 
+  /* AY-3-8912 zene szekvenszer OUT utasitasokkal (128K modban AY mindig be) */
+  function tplAyzene(p0) {
+    var p = params(p0, 'AY ZENE');
+    var steps = clampInt(p.raw.steps, 16, 8, 32);
+    var notesGoal = clampInt(p.raw.notes, Math.ceil(steps / 2), 1, steps);
+    var time = clampInt(p.raw.time, 240, 30, 600);
+    var preset = clampInt(p.raw.preset, 1, 0, 1);
+    var pitchPairs = [
+      [119,3],[112,3],[106,3],[100,3],[96,3],[90,3],[85,3],[80,3],
+      [76,3],[72,3],[68,3],[64,3],[55,2]
+    ];
+    var melody = [0, -1, 2, -1, 4, -1, 2, -1, 5, -1, 4, -1, 2, -1, 0, -1];
+    var init = [];
+    var ct0 = 0;
+    for (var i = 0; i < steps; i++) {
+      init.push(preset ? melody[i % melody.length] : -1);
+      if (init[i] >= 0) ct0++;
+    }
+    var spc = steps > 16 ? 1 : 2;
+    var P = new Prog();
+    var codes = header(P, p, ['star'], [
+      'O/P = LEPES, Q/A = HANGMAGASSAG',
+      'SPACE = HANG FEL/LE, G = AY LEJATSZAS',
+      'LEGALABB ' + notesGoal + ' HANG KELL A GYOZELEMHEZ',
+      'AY CHIP: 128K modban mindig be, 48K-n AY interface kell'
+    ]);
+    P.add('OUT 49152,7: OUT 49153,56');
+    P.add('OUT 49152,8: OUT 49153,15');
+    P.add('DIM n(' + steps + ')');
+    P.add('RESTORE {aymelody}');
+    P.add('FOR i=1 TO ' + steps + ': READ n(i): NEXT i');
+    P.add('LET cx=1: LET py=4: LET ct=' + ct0 + ': LET tm=' + time);
+    P.add('LET m$="AY DALLAM-SZERKESZTO"');
+    P.label('ayzedrw');
+    P.add('CLS: PRINT AT 0,0; INK ' + p.accent + '; PAPER ' + p.paper +
+      '; "AY HANG:";ct;"/' + notesGoal + ' IDO:";tm;"  "');
+    P.add('PRINT AT 1,2; INK ' + p.ink + '; PAPER ' + p.paper +
+      '; "AY-3-8912 DALLAM-SZERKESZTO"');
+    P.add('FOR r=4 TO 16');
+    P.add('FOR i=1 TO ' + steps);
+    P.add('PRINT AT r,2+i*' + spc + '; INK 1; PAPER ' + p.paper + '; "."');
+    P.add('IF i=cx THEN PRINT AT r,2+i*' + spc + '; INK 0; PAPER ' +
+      p.accent + '; "."');
+    P.add('IF n(i)=16-r THEN PRINT AT r,2+i*' + spc + '; INK 6; PAPER ' +
+      p.paper + '; CHR$ ' + codes.star);
+    P.add('NEXT i: NEXT r');
+    P.add('PRINT AT 16-py,0; INK 2; PAPER ' + p.paper + '; ">"');
+    P.add('PRINT AT 18,2; INK ' + p.ink + '; PAPER ' + p.paper +
+      '; "LEPES:";cx;" HANG:";py');
+    P.add('PRINT AT 19,0; INK ' + p.ink + '; PAPER ' + p.paper +
+      '; "O/P LEPES Q/A HANG SPACE FEL/LE"');
+    P.add('PRINT AT 20,0; INK ' + p.ink + '; PAPER ' + p.paper +
+      '; "G=AY LEJATSZAS C=TORLES 0=CSEND"');
+    P.add('PRINT AT 21,1; INK ' + p.accent + '; PAPER ' + p.paper + '; m$');
+    P.add('LET tk=0');
+    P.label('aywait');
+    P.add('LET k$=INKEY$');
+    P.add('IF k$="o" AND cx>1 THEN LET cx=cx-1: GO TO {ayzedrw}');
+    P.add('IF k$="p" AND cx<' + steps + ' THEN LET cx=cx+1: GO TO {ayzedrw}');
+    P.add('IF k$="q" AND py<12 THEN LET py=py+1: GO TO {ayzedrw}');
+    P.add('IF k$="a" AND py>0 THEN LET py=py-1: GO TO {ayzedrw}');
+    P.add('IF k$=" " THEN GO TO {ayzedtog}');
+    P.add('IF k$="0" THEN GO TO {ayzedrest}');
+    P.add('IF k$="c" THEN GO TO {ayzedclear}');
+    P.add('IF k$="g" THEN GO TO {ayzedplay}');
+    P.add('LET tk=tk+1: PAUSE 5');
+    P.add('IF tk>=10 THEN LET tk=0: LET tm=tm-1: PRINT AT 0,16; INK ' +
+      p.accent + '; PAPER ' + p.paper + '; "IDO:";tm;"  "');
+    P.add('IF tm<=0 THEN GO TO {lose}');
+    P.add('GO TO {aywait}');
+    P.label('ayzedtog');
+    P.add('IF n(cx)=py THEN LET n(cx)=-1: LET ct=ct-1: GO TO {ayzedrw}');
+    P.add('IF n(cx)<0 THEN LET ct=ct+1');
+    P.add('LET n(cx)=py: GO TO {ayzedrw}');
+    P.label('ayzedrest');
+    P.add('IF n(cx)>=0 THEN LET ct=ct-1');
+    P.add('LET n(cx)=-1: GO TO {ayzedrw}');
+    P.label('ayzedclear');
+    P.add('FOR i=1 TO ' + steps + ': LET n(i)=-1: NEXT i');
+    P.add('LET ct=0: GO TO {ayzedrw}');
+    P.label('ayzedplay');
+    P.add('CLS: PRINT AT 10,4; INK 6; PAPER 0; "AY LEJATSZAS..."');
+    P.add('FOR i=1 TO ' + steps);
+    P.add('LET f=n(i)');
+    P.add('IF f<0 THEN PAUSE 10: GO TO {ayzednext}');
+    P.add('RESTORE {aypitch}');
+    P.add('FOR j=0 TO f: READ lo,hi: NEXT j');
+    P.add('OUT 49152,0: OUT 49153,lo');
+    P.add('OUT 49152,1: OUT 49153,hi');
+    P.add('PAUSE 10');
+    P.label('ayzednext');
+    P.add('NEXT i');
+    P.add('OUT 49152,8: OUT 49153,0');
+    P.add('GO TO {ayzedrw}');
+    P.label('aypitch');
+    var pitchData = [];
+    pitchPairs.forEach(function (pp) { pitchData.push(pp[0], pp[1]); });
+    P.add('DATA ' + pitchData.join(','));
+    endScreen(P, 'SZEP AY DALLAMOT SZEREZTEL!', 'LEJART AZ IDO');
+    udgData(P, ['star']);
+    P.label('aymelody');
+    P.add('DATA ' + init.join(','));
+    return finish('ayzene', p, P);
+  }
+
   /* ---------------- 24. rajzolo kurzorral, szinekkel ---------------- */
   function tplRajz(p0) {
     var p = params(p0, 'RAJZOLO');
@@ -5082,6 +5187,7 @@ function tplBoksz(p0) {
     kviz: { desc: 'Kviz kerdesekkel, idovel, pontokkal', build: tplKviz },
     gepeles: { desc: 'Gepeles gyakorlo leeso betukkel', build: tplGepeles },
     zene: { desc: 'Zene szekvenszer BEEP hangokkal', build: tplZene },
+    ayzene: { desc: 'AY-3-8912 zene szekvenszer OUT utasitasokkal (128K mod)', build: tplAyzene },
     rajzolo: { desc: 'Rajzolo program kurzorral, szinekkel', build: tplRajz },
     kaloz: { desc: 'Kalozkaland: hajo, kincs, agyu, szel', build: tplKaland2 },
     western: { desc: 'Western parbaj es kocsmai kaland', build: tplWestern }
