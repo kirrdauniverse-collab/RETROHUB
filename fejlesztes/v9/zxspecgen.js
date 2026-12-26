@@ -4652,6 +4652,62 @@ function tplBoksz(p0) {
     return finish('lapozas', p, P);
   }
 
+  /* AY-3-8912 hangeffekt generator: lezer, robbanas, ugras, pickup */
+  function tplAyeffekt(p0) {
+    var p = params(p0, 'AY EFFEKT');
+    var P = new Prog();
+    var codes = header(P, p, ['star'], [
+      '1=LEZER 2=ROBBANAS 3=UGRAS 4=PICKUP',
+      'Q = KILITAS AZ EFFEKT TESZTBOL',
+      'AY CHIP HASZNALATA 128K MODBAN'
+    ]);
+    P.add('OUT 49152,8: OUT 49153,15');
+    P.label('efewait');
+    P.add('LET k$=INKEY$');
+    P.add('IF k$="1" THEN GO TO {efelaser}');
+    P.add('IF k$="2" THEN GO TO {efeboom}');
+    P.add('IF k$="3" THEN GO TO {efejump}');
+    P.add('IF k$="4" THEN GO TO {efepickup}');
+    P.add('IF k$="q" OR k$="Q" THEN GO TO {win}');
+    P.add('GO TO {efewait}');
+    P.label('efelaser');
+    P.add('OUT 49152,7: OUT 49153,62');
+    P.add('FOR f=800 TO 100 STEP -20');
+    P.add('LET lo=f-256*INT(f/256): LET hi=INT(f/256)');
+    P.add('OUT 49152,0: OUT 49153,lo');
+    P.add('OUT 49152,1: OUT 49153,hi');
+    P.add('PAUSE 2: NEXT f');
+    P.add('OUT 49152,8: OUT 49153,0: GO TO {efewait}');
+    P.label('efeboom');
+    P.add('OUT 49152,7: OUT 49153,55');
+    P.add('OUT 49152,6: OUT 49153,31');
+    P.add('FOR f=200 TO 50 STEP -10');
+    P.add('LET lo=f-256*INT(f/256): LET hi=INT(f/256)');
+    P.add('OUT 49152,0: OUT 49153,lo');
+    P.add('OUT 49152,1: OUT 49153,hi');
+    P.add('PAUSE 3: NEXT f');
+    P.add('OUT 49152,8: OUT 49153,0: GO TO {efewait}');
+    P.label('efejump');
+    P.add('OUT 49152,7: OUT 49153,62');
+    P.add('FOR f=100 TO 800 STEP 20');
+    P.add('LET lo=f-256*INT(f/256): LET hi=INT(f/256)');
+    P.add('OUT 49152,0: OUT 49153,lo');
+    P.add('OUT 49152,1: OUT 49153,hi');
+    P.add('PAUSE 2: NEXT f');
+    P.add('OUT 49152,8: OUT 49153,0: GO TO {efewait}');
+    P.label('efepickup');
+    P.add('OUT 49152,7: OUT 49153,62');
+    P.add('FOR f=400 TO 800 STEP 40');
+    P.add('LET lo=f-256*INT(f/256): LET hi=INT(f/256)');
+    P.add('OUT 49152,0: OUT 49153,lo');
+    P.add('OUT 49152,1: OUT 49153,hi');
+    P.add('PAUSE 2: NEXT f');
+    P.add('OUT 49152,8: OUT 49153,0: GO TO {efewait}');
+    endScreen(P, 'EFFEKT TESZT KESZ!', 'KILEPTEL');
+    udgData(P, ['star']);
+    return finish('ayeffekt', p, P);
+  }
+
   /* ---------------- 24. rajzolo kurzorral, szinekkel ---------------- */
   function tplRajz(p0) {
     var p = params(p0, 'RAJZOLO');
@@ -5218,6 +5274,7 @@ function tplBoksz(p0) {
     zene: { desc: 'Zene szekvenszer BEEP hangokkal', build: tplZene },
     ayzene: { desc: 'AY-3-8912 zene szekvenszer OUT utasitasokkal (128K mod)', build: tplAyzene },
     lapozas: { desc: '128K lapozott memoria demo: OUT 32765, POKE/PEEK 49152+', build: tplLapozas },
+    ayeffekt: { desc: 'AY-3-8912 hangeffekt generator: lezer, robbanas, ugras, pickup', build: tplAyeffekt },
     rajzolo: { desc: 'Rajzolo program kurzorral, szinekkel', build: tplRajz },
     kaloz: { desc: 'Kalozkaland: hajo, kincs, agyu, szel', build: tplKaland2 },
     western: { desc: 'Western parbaj es kocsmai kaland', build: tplWestern }

@@ -142,7 +142,7 @@ async function main() {
   assert.strictEqual(legacy.template, 'labirintus');
   assert.strictEqual(legacy.report.machine, 'ZX Spectrum 48 KB');
   assert.strictEqual(Object.keys(mc.templates).length, 22);
-  assert.strictEqual(Object.keys(spec.TEMPLATES).filter(name => !/_mc$/.test(name)).length, 63);
+  assert.strictEqual(Object.keys(spec.TEMPLATES).filter(name => !/_mc$/.test(name)).length, 64);
 
   let builds = 0;
   for (const memory of [16, 48]) {
@@ -153,7 +153,7 @@ async function main() {
       builds++;
     }
   }
-  assert.strictEqual(builds, 85 * 2);
+  assert.strictEqual(builds, 86 * 2);
 
   console.log('Spectrum workflow, 16K/48K, template és javítókör tesztek: MINDEN TESZT OK (' + builds + ' vázbuild)');
 }
