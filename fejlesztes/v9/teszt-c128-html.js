@@ -43,6 +43,16 @@ assert.strictEqual(
 );
 new Function(between(html, c64Start, c64End));
 
+const spectrumStart = '/* ================================================================\n   RETROHUB v9.4.18 — RHZXSPEC';
+const spectrumEnd = '/* ================================================================\n   RETROHUB — ZX Spectrum gépi kódú';
+const spectrumAt = html.indexOf(spectrumStart);
+const spectrumEndAt = html.indexOf(spectrumEnd, spectrumAt);
+assert.notStrictEqual(spectrumAt, -1);
+assert.notStrictEqual(spectrumEndAt, -1);
+const spectrumEmbedded = html.slice(spectrumAt, spectrumEndAt);
+assert.strictEqual(spectrumEmbedded.trim(), fs.readFileSync(path.join(here, 'zxspecgen.js'), 'utf8').trim(), 'Spectrum source/HTML mismatch');
+new Function(spectrumEmbedded);
+
 for (const file of ['boot9.js', 'ai.js']) {
   const source = fs.readFileSync(path.join(here, file), 'utf8');
   assert.ok(html.includes(source.trim()), file + ' complete source is not embedded');
