@@ -5169,9 +5169,18 @@ function tplBoksz(p0) {
     orgMin: 24576, orgMax: 60000, addressLimit: 65536,
     columns: 32, rows: 24, sound: true
   };
+  var SPECTRUM_128K_PROFILE = {
+    name: 'ZX Spectrum 128 KB', memory: 128, memoryBytes: 131072,
+    imageLimit: 128000, basicLimit: 96000, machineCodeLimit: 98304,
+    orgMin: 32768, orgMax: 98303, addressLimit: 65536,
+    columns: 32, rows: 24, sound: true, ay: true, paging: true
+  };
 
   function spectrumProfile(memory) {
-    return parseInt(memory, 10) === 16 ? SPECTRUM_16K_PROFILE : SPECTRUM_48K_PROFILE;
+    var m = parseInt(memory, 10);
+    if (m === 16) return SPECTRUM_16K_PROFILE;
+    if (m === 128) return SPECTRUM_128K_PROFILE;
+    return SPECTRUM_48K_PROFILE;
   }
   function spectrumPlanInteger(value, min, max, fallback, notes, name) {
     var number = parseInt(value, 10);
@@ -5206,16 +5215,21 @@ function tplBoksz(p0) {
     var raw = supplied && typeof supplied === 'object' ? supplied : {};
     var notes = [];
     var memory = parseInt(raw.memory != null ? raw.memory : options.memory, 10);
-    if (!memory) memory = /16\s*k(?:b)?/i.test(String(request || '')) ? 16 : 48;
-    if (memory !== 16 && memory !== 48) {
+    if (!memory) {
+      var reqText = String(request || '');
+      if (/128\s*k(?:b)?/i.test(reqText)) memory = 128;
+      else if (/16\s*k(?:b)?/i.test(reqText)) memory = 16;
+      else memory = 48;
+    }
+    if (memory !== 16 && memory !== 48 && memory !== 128) {
       notes.push('A memória ' + memory + ' érték érvénytelen; 48K használva.');
       memory = 48;
     }
     var profile = spectrumProfile(memory);
     var genre = String(raw.genre || spectrumGuessGenre(request)).toLowerCase();
-    var maxLevels = profile.memory === 16 ? 3 : 9;
-    var maxEnemies = profile.memory === 16 ? 4 : 9;
-    var maxTime = profile.memory === 16 ? 250 : 300;
+    var maxLevels = profile.memory === 16 ? 3 : (profile.memory === 128 ? 15 : 9);
+    var maxEnemies = profile.memory === 16 ? 4 : (profile.memory === 128 ? 15 : 9);
+    var maxTime = profile.memory === 16 ? 250 : (profile.memory === 128 ? 600 : 300);
     var engine = String(raw.engine || 'basic').toLowerCase();
     if (['basic', 'mc', 'machine', 'gepikod', 'asm'].indexOf(engine) < 0) {
       notes.push('Ismeretlen engine: ' + engine + '; BASIC használva.');
@@ -5238,17 +5252,20 @@ function tplBoksz(p0) {
       sound: raw.sound !== false,
       title: spectrumPlanText(raw.title, 'RETROHUB SPECTRUM', 30, notes),
       graphics: String(raw.graphics || (profile.memory === 16 ?
-        'attribute-graphics/compact-16k' : 'attribute-graphics/full-48k')),
+        'attribute-graphics/compact-16k' : (profile.memory === 128 ?
+        'attribute-graphics/full-128k-ay' : 'attribute-graphics/full-48k'))),
       titleScreen: raw.titleScreen !== false,
       endScreens: raw.endScreens !== false,
       engine: engine
     };
     if (/\bHAM\b|\bAGA\b/i.test(plan.graphics)) {
       notes.push('A Spectrum nem HAM/AGA grafikus; attribute-graphics terv használva.');
-      plan.graphics = 'attribute-graphics/' + (profile.memory === 16 ? 'compact-16k' : 'full-48k');
+      plan.graphics = 'attribute-graphics/' + (profile.memory === 16 ? 'compact-16k' : (profile.memory === 128 ? 'full-128k-ay' : 'full-48k'));
     }
     if (profile.memory === 16 && engine !== 'basic') {
       notes.push('16K gépi kód: ORG 24576 és BUF 32000, a kód vége 32768 előtt.');
+    } else if (profile.memory === 128 && engine !== 'basic') {
+      notes.push('128K gépi kód: ORG 32768, lapozott memória (0xC000) és AY hang (0xC000/0xC001 port) használható.');
     }
     return { plan: plan, notes: notes, source: source || 'heuristic', profile: profile };
   }
@@ -5496,6 +5513,7 @@ function tplBoksz(p0) {
     basicToTap: basicToTap, asmToTap: asmToTap,
     compileReply: compileReply, generate: generate,
     SPECTRUM_16K_PROFILE: SPECTRUM_16K_PROFILE, SPECTRUM_48K_PROFILE: SPECTRUM_48K_PROFILE,
+    SPECTRUM_128K_PROFILE: SPECTRUM_128K_PROFILE,
     normalizePlan: spectrumNormalizePlan, readPlan: spectrumReadPlan,
     suggestTemplate: spectrumSuggestTemplate, checkResult: spectrumCheckResult,
     makeReport: spectrumMakeReport, normalizeProof: spectrumNormalizeProof,
