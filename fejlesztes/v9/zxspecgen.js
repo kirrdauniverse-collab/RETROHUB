@@ -4623,6 +4623,35 @@ function tplBoksz(p0) {
     return finish('ayzene', p, P);
   }
 
+  /* 128K lapozott memoria demo: OUT 32765 lapozás, POKE/PEEK 49152+ */
+  function tplLapozas(p0) {
+    var p = params(p0, 'LAPOZAS DEMO');
+    var P = new Prog();
+    var codes = header(P, p, ['star'], [
+      'EZ A DEMO A 128K LAPOZOTT MEMORIAT MUTATJA BE',
+      'LAP 0 ES LAP 1 KOZOTT VALTUNK',
+      'NYOMJ GOMBOT A DEMO INDITASAHOZ'
+    ]);
+    P.add('OUT 32765,0');
+    P.add('POKE 49152,42');
+    P.add('OUT 32765,1');
+    P.add('POKE 49152,99');
+    P.add('OUT 32765,0');
+    P.add('LET a=PEEK 49152');
+    P.add('OUT 32765,1');
+    P.add('LET b=PEEK 49152');
+    P.add('OUT 32765,5');
+    P.add('CLS');
+    P.add('PRINT AT 4,2; INK 6; PAPER 0; \"LAPOZAS DEMO EREDMENYE\"');
+    P.add('PRINT AT 6,2; INK ' + p.ink + '; PAPER ' + p.paper + '; \"LAP 0 ERTEK: \"; a');
+    P.add('PRINT AT 8,2; INK ' + p.ink + '; PAPER ' + p.paper + '; \"LAP 1 ERTEK: \"; b');
+    P.add('IF a=42 AND b=99 THEN GO TO {win}');
+    P.add('GO TO {lose}');
+    endScreen(P, 'LAPOZAS MUKODIK!', 'HIBA TORTENT');
+    udgData(P, ['star']);
+    return finish('lapozas', p, P);
+  }
+
   /* ---------------- 24. rajzolo kurzorral, szinekkel ---------------- */
   function tplRajz(p0) {
     var p = params(p0, 'RAJZOLO');
@@ -5188,6 +5217,7 @@ function tplBoksz(p0) {
     gepeles: { desc: 'Gepeles gyakorlo leeso betukkel', build: tplGepeles },
     zene: { desc: 'Zene szekvenszer BEEP hangokkal', build: tplZene },
     ayzene: { desc: 'AY-3-8912 zene szekvenszer OUT utasitasokkal (128K mod)', build: tplAyzene },
+    lapozas: { desc: '128K lapozott memoria demo: OUT 32765, POKE/PEEK 49152+', build: tplLapozas },
     rajzolo: { desc: 'Rajzolo program kurzorral, szinekkel', build: tplRajz },
     kaloz: { desc: 'Kalozkaland: hajo, kincs, agyu, szel', build: tplKaland2 },
     western: { desc: 'Western parbaj es kocsmai kaland', build: tplWestern }
