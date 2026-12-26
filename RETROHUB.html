@@ -776,7 +776,7 @@ var MODS=[
 {id:'primo',real:1,n:'Primo B-64',y:1984,k:'8',cpu:'U880D (Z80) @ 3,5 MHz',ram:'64 KB',res:[256,192],txt:'32×24',col:2,gfx:'text',snd:'beep',st:'MŰKÖDIK (kijelzés közelítő)',pal:['#000','#fff'],boot:'\n\n\n\n\n\nPRIMO B64\n\nReady'},
 {id:'ent',real:1,n:'Enterprise 64/128',y:1984,k:'8',cpu:'Z80 @ 4 MHz',ram:'64/128 KB',res:[672,256],txt:'52×26',col:256,gfx:'pixel',snd:'DAVE 4 csat.',st:'RÉSZLEGES (kijelzés korlátozott)',pal:['#000','#fff','#f00','#0f0','#00f','#ff0','#0ff','#f0f'],boot:'\n\n\n\nENTERPRISE COMPUTERS\nEXOS 2.1\n\nREADY'},
 {id:'amiga',real:1,n:'Commodore Amiga 500',y:1987,k:'16',cpu:'68000 @ 7,16 MHz',ram:'512 KB–1 MB',res:[320,256],txt:'80×32',col:4096,gfx:'pixel',snd:'Paula 4×8 bit',st:'MŰKÖDIK (SAE mag, csak-ROM boot; ADF kézzel helyezhető)',pal:['#05a','#fff','#000','#f80','#d00','#0a0','#fd0','#aaa'],boot:'\n\n\n\n\n\n\n\n         [ Kickstart 1.3 ]\n\n      Tedd be a Workbench lemezt'},
-{id:'c128',n:'Commodore 128',y:1985,k:'8',cpu:'8502 @ 1–2 MHz',ram:'128 KB',res:[320,200],txt:'40/80×25',col:16,gfx:'pixel',snd:'SID 6581',st:'PROFIL (mag nincs)',pal:['#000','#fff','#883932','#67b6bd','#8b5429','#55a049','#40318d','#bfce72'],boot:'\n\n    **** COMMODORE 128 BASIC V7 ****\n\n 122365 BASIC BYTES FREE\n\nREADY.'},
+{id:'c128',real:1,n:'Commodore 128',y:1985,k:'8',cpu:'8502 @ 1–2 MHz',ram:'128 KB',res:[320,200],txt:'40/80×25',col:16,gfx:'pixel',snd:'SID 6581',st:'C64-MÓD + KÍSÉRLETI NATÍV MAG; natív ROM/hardver nincs bizonyítva',pal:['#000','#fff','#883932','#67b6bd','#8b5429','#55a049','#40318d','#bfce72'],boot:'C128 C64-kompatibilis mag; natív BASIC V7/ROM nem bizonyított.'},
 {id:'vic20',n:'Commodore VIC-20',y:1980,k:'8',cpu:'6502 @ 1,02 MHz',ram:'5 KB',res:[176,184],txt:'22×23',col:16,gfx:'pixel',snd:'VIC hang',st:'PROFIL (mag nincs)',pal:['#000','#fff','#a4406c','#7fbfc6','#8b5429','#55a049','#40318d','#bfce72'],boot:'\n\n**** COMMODORE VIC-20 ****\n\n 3583 BASIC BYTES FREE\n\nREADY.'},
 {id:'abc80',n:'Luxor ABC 80',y:1978,k:'8',cpu:'Z80 @ 3 MHz',ram:'16–32 KB',res:[240,240],txt:'40×25',col:2,gfx:'text',snd:'nincs',st:'PROFIL (mag nincs)',pal:['#000','#fff'],boot:'\n\nABC 80\nLUXOR\n\nREADY'},
 {id:'ace',n:'Jupiter ACE',y:1982,k:'8',cpu:'Z80 @ 3,25 MHz',ram:'3–51 KB',res:[256,192],txt:'32×24',col:2,gfx:'text',snd:'beep',st:'PROFIL (mag nincs)',pal:['#000','#fff'],boot:'\n\n\n\n\nJUPITER ACE\n\n0 0 FORTH-83\n\nReady'},
@@ -78908,9 +78908,280 @@ function ScriptedAmigaEmulator() {
 
 </script>
 <script>
+(function () {
+  'use strict';
+
+  class C128Family extends C64Family {
+    constructor() {
+      super('c64');
+      this.mem = new Uint8Array(0x20000);
+      this.ioMem = new Uint8Array(0x1000);
+      this.profile = Object.assign({}, this.profile, {
+        name: 'Commodore 128', ramSize: 0x20000
+      });
+      this.mode = 'c64-compatible';
+      this.mmu = new Uint8Array(16);
+      this.vdcRegs = new Uint8Array(16);
+      this.vdcAddress = 0;
+      this.vdcMemoryAddress = 0;
+      this.vdcMemory = new Uint8Array(0x4000);
+      this.nativeSegments = [];
+      this.nativeRomLoaded = false;
+      this.ioEnabled = true;
+      this.fast = false;
+      this.frameCycles = 19656;
+    }
+
+    loadRoms(roms) {
+      this.mode = 'c64-compatible';
+      this.nativeRomLoaded = false;
+      this.nativeSegments = [];
+      this.fast = false;
+      this.frameCycles = 19656;
+      this.ioEnabled = true;
+      super.loadRoms(roms);
+    }
+
+    setMode(mode) {
+      const value = String(mode || '').toLowerCase();
+      if (value === 'c64' || value === 'c64-compatible' || value === 'compat') {
+        this.mode = 'c64-compatible';
+        this.fast = false;
+        this.frameCycles = 19656;
+        this.ioEnabled = true;
+      } else if (value === 'native' || value === 'native-c128' || value === 'c128') {
+        this.mode = 'native';
+      } else {
+        throw new Error('Ismeretlen C128 mód: ' + mode);
+      }
+      this.reset();
+    }
+
+    loadNativeRoms(segments) {
+      const list = Array.isArray(segments) ? segments : segments && segments.segments;
+      if (!Array.isArray(list) || !list.length)
+        throw new Error('A natív C128 ROM-térkép explicit szegmenslistát igényel.');
+      const mapped = list.map(function (s) {
+        const start = Number(s.start != null ? s.start : s.address);
+        const data = s.data instanceof Uint8Array ? s.data : new Uint8Array(s.data || []);
+        const end = s.end != null ? Number(s.end) : start + data.length;
+        if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end > 0x10000 || end <= start)
+          throw new Error('Érvénytelen C128 ROM-szegmens: ' + (s.name || start));
+        if (data.length !== end - start)
+          throw new Error('A C128 ROM-szegmens mérete nem egyezik: ' + (s.name || start));
+        return { name: String(s.name || 'ROM'), start: start, end: end, data: data };
+      });
+      this.nativeSegments = mapped;
+      this.nativeRomLoaded = true;
+      this.mode = 'native';
+      this.ioEnabled = false;
+      this.reset();
+      return mapped.length + ' natív C128 ROM-szegmens betöltve; natív boot még nem bizonyított.';
+    }
+
+    reset() {
+      if (this.mode === 'native') {
+        this.cpu.reset();
+        this.ioPort = 0xFF & ~0x04;
+        this.ddr = 0x07;
+      } else {
+        super.reset();
+      }
+    }
+
+    segmentAt(a) {
+      for (let i = 0; i < this.nativeSegments.length; i++) {
+        const s = this.nativeSegments[i];
+        if (a >= s.start && a < s.end) return s;
+      }
+      return null;
+    }
+
+    bankFor(a) {
+      const window = a >> 14;
+      if (window === 0) return this.mmu[0] & 7;
+      if (window === 1) return (this.mmu[0] >> 3) & 7;
+      if (window === 2) return this.mmu[1] & 7;
+      return (this.mmu[1] >> 3) & 7;
+    }
+
+    physicalAddress(a) {
+      return this.bankFor(a) * 0x4000 + (a & 0x3FFF);
+    }
+
+    readRam(a) { return this.mem[this.physicalAddress(a)]; }
+    writeRam(a, v) { this.mem[this.physicalAddress(a)] = v & 0xFF; }
+
+    readIo(a) { return this.ioMem[a - 0xD000] & 0xFF; }
+    writeIo(a, v) {
+      this.ioMem[a - 0xD000] = v & 0xFF;
+      if (a === 0xD020) this.border = v & 0x0F;
+    }
+
+    vdcRead() { return this.vdcRegs[this.vdcAddress & 15]; }
+    vdcWrite(v) {
+      const r = this.vdcAddress & 15;
+      this.vdcRegs[r] = v & 0xFF;
+      if (r === 10) this.vdcMemoryAddress = ((v & 15) << 8) | (this.vdcMemoryAddress & 0xFF);
+      if (r === 11) this.vdcMemoryAddress = (this.vdcMemoryAddress & 0xF00) | v;
+    }
+
+    readMem(a) {
+      a &= 0xFFFF;
+      if (this.mode !== 'native') return super.readMem(a);
+      if (a === 0 || a === 1) return super.readMem(a);
+      if (a >= 0xDF00 && a <= 0xDF0F) return this.mmu[a - 0xDF00];
+      if (a === 0xD600) return this.vdcAddress;
+      if (a === 0xD601) return this.vdcRead();
+      if (a >= 0xD000 && a < 0xE000 && this.ioEnabled) return this.readIo(a);
+      const segment = this.segmentAt(a);
+      if (segment) return segment.data[a - segment.start];
+      if (a >= 0xD000 && a < 0xE000) return this.readIo(a);
+      return this.readRam(a);
+    }
+
+    writeMem(a, v) {
+      a &= 0xFFFF; v &= 0xFF;
+      if (this.mode !== 'native') { super.writeMem(a, v); return; }
+      if (a === 0 || a === 1) { super.writeMem(a, v); return; }
+      if (a >= 0xDF00 && a <= 0xDF0F) {
+        this.mmu[a - 0xDF00] = v;
+        if (a === 0xDF02) this.ioEnabled = !!(v & 1);
+        if (a === 0xDF06) {
+          this.fast = !!(v & 1);
+          this.frameCycles = this.fast ? 39312 : 19656;
+        }
+        return;
+      }
+      if (a === 0xD600) { this.vdcAddress = v; return; }
+      if (a === 0xD601) { this.vdcWrite(v); return; }
+      if (a >= 0xD000 && a < 0xE000 && this.ioEnabled) { this.writeIo(a, v); return; }
+      if (this.segmentAt(a)) return;
+      if (a >= 0xD000 && a < 0xE000) { this.writeIo(a, v); return; }
+      this.writeRam(a, v);
+    }
+
+    portIn(p) {
+      p &= 0xFFFF;
+      if (this.mode === 'native' && p >= 0xD000 && p < 0xE000) {
+        if (p === 0xDC01) {
+          const sel = ~this.ioMem[0xDC00 - 0xD000] & 0xFF;
+          let value = 0xFF;
+          for (let r = 0; r < 8; r++) if (sel & (1 << r)) value &= this.kb[r];
+          return value;
+        }
+        return this.readIo(p);
+      }
+      return super.portIn(p);
+    }
+
+    portOut(p, v) {
+      p &= 0xFFFF; v &= 0xFF;
+      if (this.mode === 'native' && p >= 0xD000 && p < 0xE000) {
+        this.writeIo(p, v);
+        return;
+      }
+      super.portOut(p, v);
+    }
+
+    render(rgba) {
+      if (this.mode !== 'native') { super.render(rgba); return; }
+      const W = 320, H = 200;
+      const bg = C64_COLORS[this.border & 15] || C64_COLORS[0];
+      for (let i = 0; i < W * H; i++) {
+        const o = i * 4;
+        rgba[o] = bg[0]; rgba[o + 1] = bg[1]; rgba[o + 2] = bg[2]; rgba[o + 3] = 255;
+      }
+      for (let row = 0; row < 25; row++) {
+        for (let col = 0; col < 40; col++) {
+          const addr = 0x0400 + row * 40 + col;
+          const code = this.readMem(addr);
+          const color = this.readMem(0xD800 + row * 40 + col) & 15;
+          const fg = C64_COLORS[color] || C64_COLORS[1];
+          const off = (code & 0x7F) * 8 + (code & 0x80 ? 0x400 : 0);
+          for (let y = 0; y < 8; y++) {
+            const bits = this.romChar ? (this.romChar[off + y] || 0) : 0;
+            for (let x = 0; x < 8; x++) {
+              if (!((bits >> (7 - x)) & 1)) continue;
+              const px = col * 8 + x, py = row * 8 + y;
+              const o = (py * W + px) * 4;
+              rgba[o] = fg[0]; rgba[o + 1] = fg[1]; rgba[o + 2] = fg[2]; rgba[o + 3] = 255;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  function d64SectorCount(track) {
+    if (track <= 17) return 21;
+    if (track <= 24) return 19;
+    if (track <= 30) return 18;
+    return 17;
+  }
+
+  function d64Offsets() {
+    const offsets = [0];
+    let total = 0;
+    for (let track = 1; track <= 35; track++) {
+      offsets[track] = total;
+      total += d64SectorCount(track) * 256;
+    }
+    return offsets;
+  }
+
+  function readD64Prg(input) {
+    const u8 = input instanceof Uint8Array ? input : new Uint8Array(input || []);
+    const expected = d64Offsets()[35] + d64SectorCount(35) * 256;
+    if (u8.length !== expected) throw new Error('A D64 mérete nem 35 tracks-os lemezkép (' + u8.length + ' bájt).');
+    const offsets = d64Offsets();
+    function sector(track, index) {
+      if (track < 1 || track > 35 || index < 0 || index >= d64SectorCount(track)) return null;
+      const start = offsets[track] + index * 256;
+      return u8.subarray(start, start + 256);
+    }
+    let dirTrack = 18, dirSector = 1, guard = 0;
+    while (dirTrack && guard++ < 64) {
+      const dir = sector(dirTrack, dirSector);
+      if (!dir) break;
+      for (let entry = 0; entry < 8; entry++) {
+        const p = entry * 32;
+        const type = dir[p + 2];
+        if ((type & 7) !== 2) continue;
+        let track = dir[p + 3], index = dir[p + 4], chunks = [], steps = 0;
+        while (track && steps++ < 65535) {
+          const s = sector(track, index);
+          if (!s) throw new Error('Hibás D64 fájllánc.');
+          chunks.push(s.subarray(2));
+          track = s[0]; index = s[1];
+        }
+        let length = 0;
+        chunks.forEach(c => { length += c.length; });
+        const data = new Uint8Array(length);
+        let at = 0;
+        chunks.forEach(c => { data.set(c, at); at += c.length; });
+        let name = '';
+        for (let i = 5; i < 21; i++) {
+          const c = dir[p + i];
+          if (c === 0 || c === 65) break;
+          name += String.fromCharCode(c >= 65 && c <= 90 ? c + 32 : c);
+        }
+        return { name: name || 'LEMEZ.PRG', data: data };
+      }
+      dirTrack = dir[0]; dirSector = dir[1];
+    }
+    throw new Error('A D64 lemezen nincs PRG fájl.');
+  }
+
+  window.C128Family = C128Family;
+  window.RHC128D64 = { readPrg: readD64Prg };
+})();
+
+</script>
+<script>
 /* ================================================================
    RETROHUB v9 — RH mag-réteg (cores8)
-   createCore(mid): c64, c16, ht, tvc, primo, ent + RH.AMIGA (SAE)
+   createCore(mid): c64, c128, c16, ht, tvc, primo, ent + RH.AMIGA (SAE)
    Közös felület: mount/unmount/reset/matrix/typeText/loadFile/
    memRead/memWrite/screenWrite
    ================================================================ */
@@ -78998,8 +79269,9 @@ function ScriptedAmigaEmulator() {
   function pushChar(core, steps) { steps.forEach(s => core._tq.push(s)); }
 
   /* ================= C64 ================= */
-  function makeC64() {
-    const m = new C64Family('c64');
+  function makeC64(profileKey) {
+    const isC128 = profileKey === 'c128';
+    const m = isC128 ? new C128Family() : new C64Family('c64');
     m.loadRoms({ basic: b64u8(ROM.c64basic), kernal: b64u8(ROM.c64kernal), char: b64u8(ROM.c64char) });
     /* CIA-portok bekötése a CPU buszra + minimál CIA1 Timer-A emuláció
        (a KERNAL bootja a $DC04/05 timer-IRQ-ra vár) */
@@ -79047,7 +79319,7 @@ function ScriptedAmigaEmulator() {
     }
     /* runFrame felülírás, hogy a timer lépésenként számoljon */
     m.runFrame = function () {
-      const end = m.cpu.cycles + 19656;
+      const end = m.cpu.cycles + (m.frameCycles || 19656);
       let guard = 0;
       while (m.cpu.cycles < end && guard++ < 600000) {
         if (m.cpu.halted) { m.cpu.cycles += 1; break; }
@@ -79083,6 +79355,8 @@ function ScriptedAmigaEmulator() {
       },
       unmount() { core._ctl.stop(); },
       reset() { m.reset(); },
+      setMode(mode) { return m.setMode(mode); },
+      loadNativeRoms(segments) { return m.loadNativeRoms(segments); },
       matrix(r, c, down) { m.setKey(r, c, down); },
       loadFile(name, u8) {
         let addr = null, data = null;
@@ -79091,8 +79365,17 @@ function ScriptedAmigaEmulator() {
           const off = u8[64 + 8] | (u8[64 + 9] << 8) | (u8[64 + 10] << 16) | (u8[64 + 11] << 24);
           addr = u8[64 + 2] | (u8[64 + 3] << 8);
           data = u8.subarray(off, u8.length);
+        } else if (isC128 && /\.d64$/i.test(name)) {
+          if (!window.RHC128D64) return 'A D64 olvasó modul nincs betöltve';
+          const prg = window.RHC128D64.readPrg(u8);
+          addr = prg.data[0] | (prg.data[1] << 8); data = prg.data.subarray(2);
         } else { addr = u8[0] | (u8[1] << 8); data = u8.subarray(2); }
         if (addr == null || !data) return 'ismeretlen fájlformátum';
+        if (isC128 && m.mode === 'native') {
+          for (let i = 0; i < data.length && addr + i < 0x10000; i++) m.writeMem((addr + i) & 0xFFFF, data[i]);
+          m.cpu.pc = addr; m.cpu.sp = 0xFD;
+          return name + ' natív raw PRG betöltve a $' + addr.toString(16).toUpperCase() + ' címre; natív ROM és hardver bizonyítatlan';
+        }
         for (let i = 0; i < data.length && addr + i < 0x10000; i++) m.mem[(addr + i) & 0xFFFF] = data[i];
         /* v9.3.7: BASIC-program felismerés + programpointerek + automatikus indítás.
            Korábban a RUN üres programot futtatott: a KERNAL a $2D/$2F pointerek
@@ -79116,14 +79399,28 @@ function ScriptedAmigaEmulator() {
         return res;
       },
       memRead(a) { return m.readMem(a & 0xFFFF); },
-      memWrite(a, v) { m.mem[a & 0xFFFF] = v & 0xFF; },
+      memWrite(a, v) {
+        if (isC128 && m.mode === 'native') m.writeMem(a & 0xFFFF, v);
+        else m.mem[a & 0xFFFF] = v & 0xFF;
+      },
       screenWrite(y, x, code) {
-        m.mem[0x0400 + (y & 31) * 40 + (x & 63)] = code & 0xFF;
-        m.mem[0xD800 + (y & 31) * 40 + (x & 63)] = 14;
+        if (isC128 && m.mode === 'native') {
+          m.writeMem(0x0400 + (y & 31) * 40 + (x & 63), code);
+          m.writeMem(0xD800 + (y & 31) * 40 + (x & 63), 14);
+        } else {
+          m.mem[0x0400 + (y & 31) * 40 + (x & 63)] = code & 0xFF;
+          m.mem[0xD800 + (y & 31) * 40 + (x & 63)] = 14;
+        }
       }
     };
     makeTyper(core, a => m.setKey(a.r, a.c, !!a.d));
     core.typeText = str => { for (const ch of String(str)) pushChar(core, charSteps(ch)); return true; };
+    if (isC128) {
+      window.__rhC128LoadPrg = function (bytes, mode) {
+        core.setMode(mode === 'native-c128' ? 'native' : 'c64-compatible');
+        return core.loadFile('RETROHUB-C128.prg', bytes);
+      };
+    }
     return core;
   }
 
@@ -79801,6 +80098,7 @@ function ScriptedAmigaEmulator() {
   RH.createCore = function (mid) {
     switch (mid) {
       case 'c64': return makeC64();
+      case 'c128': return makeC64('c128');
       case 'c16': return makeC16();
       case 'ht': return makeHT();
       case 'tvc': return makeTVC();
@@ -79902,6 +80200,7 @@ function ScriptedAmigaEmulator() {
   const SYS = {
     zx81: 'You write Sinclair ZX81 BASIC programs for a 16 KB machine. Reply ONLY with the listing, line numbers included, one statement per line, UPPERCASE, no accents (A-Z, 0-9 and . , - + * / = < > ( ) ? : ; " $ only). Screen 32x24 monochrome, PRINT AT row,col with rows 0-21 only (rows 22-23 scroll), PLOT/UNPLOT on a 64x44 grid with y=0 at the BOTTOM, block graphics and inverse characters for shading, no sound. Available: PRINT, LET, IF..THEN (no ELSE), FOR..NEXT, GOTO, GOSUB/RETURN, INPUT, PAUSE, CLS, RND, INT, PEEK, POKE, INKEY$, CHR$, CODE, LEN, STR$, VAL, DIM. String variables are single letter plus $. Movement keys 5/6/7/8 with INKEY$; erase the hero before redrawing. Keep lines short and the program small enough for 16 KB with the display file. Traps: invalid character codes in the display file freeze strict emulators; CDFLAG must stay 64 (SLOW) in saved .p files; keyboard must be read via LAST_K/INKEY$, never by polling IN A,(254) which restarts VSYNC; table indexes must be range-checked or the print loop runs forever.',
     c64: 'You write Commodore 64 BASIC V2 programs. Reply ONLY with the BASIC listing, line numbers included, no explanation.',
+    c128: 'You write Commodore 128 programs. Use the C128 AI panel for machine-code templates. C64-compatible mode is not native C128 proof; native ROM and hardware tests are not run.',
     c16: 'You write Commodore 16 / Plus/4 BASIC 3.5 programs. Reply ONLY with the listing, line numbers included.',
     ht: 'You write TRS-80 Level II BASIC programs for a 64x16 text screen. Reply ONLY with the listing, line numbers included.',
     tvc: 'You write Videoton TVC BASIC programs. Reply ONLY with the listing, line numbers included.',
@@ -80312,6 +80611,7 @@ function ScriptedAmigaEmulator() {
     zx81: { n: 'Sinclair ZX81' },
     zxs: { n: 'ZX Spectrum 48K' },
     c64: { n: 'Commodore 64', fileAcc: '.prg,.p00,.t64', fileN: 'PRG / P00 / T64 programfájl', saveNote: 'Pillanatkép: VEZÉRLÉS csoport.' },
+    c128: { n: 'Commodore 128', fileAcc: '.prg,.p00,.t64,.d64', fileN: 'PRG / P00 / T64 / D64 (első PRG)', saveNote: 'Pillanatkép: VEZÉRLÉS csoport; natív C128 pillanatkép nem bizonyított.' },
     c16: { n: 'Commodore 16 / Plus/4', fileAcc: '.prg,.t64', fileN: 'PRG programfájl / T64 szalagkép', saveNote: 'Pillanatkép: VEZÉRLÉS csoport.' },
     ht: { n: 'HT1080Z (TRS-80 Model I)', fileAcc: '.cmd,.cas,.bas,.txt', fileN: 'CMD (system) / CAS / BASIC forrás', saveNote: 'Pillanatkép: VEZÉRLÉS csoport.' },
     tvc: { n: 'Videoton TVC 64+', fileAcc: '.cas,.txt', fileN: 'CAS kazettafájl', saveNote: 'Pillanatkép: VEZÉRLÉS csoport.' },
@@ -80357,7 +80657,7 @@ function ScriptedAmigaEmulator() {
       (m.pal || []).forEach(k => { const s = el('span', 'sw'); s.style.background = k; w.append(s); });
       fr.append(w);
     }
-    const roms = { c64: 'BASIC 8K + KERNAL 8K + CHAR 4K', c16: 'BASIC 16K + KERNAL 16K', ht: 'HT1.ROM 12K (TRS-80 Level II)', tvc: 'TVC 2.2 sys 16K + ext 8K', primo: 'B64 ROM 16K', ent: 'EXOS 32K + BASIC 16K', amiga: 'AROS Kickstart 512K + Ext', zx81: 'ZX81 ROM 8K', zxs: 'Spectrum ROM 16K' };
+    const roms = { c64: 'BASIC 8K + KERNAL 8K + CHAR 4K', c128: 'C64-kompatibilis BASIC/KERNAL/CHAR; natív C128 ROM nincs beágyazva', c16: 'BASIC 16K + KERNAL 16K', ht: 'HT1.ROM 12K (TRS-80 Level II)', tvc: 'TVC 2.2 sys 16K + ext 8K', primo: 'B64 ROM 16K', ent: 'EXOS 32K + BASIC 16K', amiga: 'AROS Kickstart 512K + Ext', zx81: 'ZX81 ROM 8K', zxs: 'Spectrum ROM 16K' };
     fr.append(el('p', 'help', 'ROM: ' + (roms[mid] || '—')));
     /* v9.4.7: a megszűnt VEZÉRLÉS csoport átvett funkciói */
     const vez = el('div');
@@ -80469,6 +80769,7 @@ function ScriptedAmigaEmulator() {
       zx81: 'You write Sinclair ZX81 BASIC programs for a 16 KB machine. Reply ONLY with the listing, line numbers included, one statement per line, UPPERCASE, no accents (A-Z, 0-9 and . , - + * / = < > ( ) ? : ; " $ only). Screen 32x24 monochrome, PRINT AT row,col with rows 0-21 only (rows 22-23 scroll), PLOT/UNPLOT on a 64x44 grid with y=0 at the BOTTOM, block graphics and inverse characters for shading, no sound. Available: PRINT, LET, IF..THEN (no ELSE), FOR..NEXT, GOTO, GOSUB/RETURN, INPUT, PAUSE, CLS, RND, INT, PEEK, POKE, INKEY$, CHR$, CODE, LEN, STR$, VAL, DIM. String variables are single letter plus $. Movement keys 5/6/7/8 with INKEY$; erase the hero before redrawing. Keep lines short and the program small enough for 16 KB with the display file. Traps: invalid character codes in the display file freeze strict emulators; CDFLAG must stay 64 (SLOW) in saved .p files; keyboard must be read via LAST_K/INKEY$, never by polling IN A,(254) which restarts VSYNC; table indexes must be range-checked or the print loop runs forever.',
       zxs: 'You write ZX Spectrum 48K BASIC programs. Reply ONLY with the listing, line numbers included. Screen 32x24, PRINT AT row,col rows 0-21 only (22-23 scroll), PLOT/DRAW/CIRCLE pixel coords y=0 at BOTTOM. Colours 0-7 (black blue red magenta green cyan yellow white): BORDER/PAPER/INK/BRIGHT/FLASH, one INK+PAPER per 8x8 attribute cell (attribute clash), set PAPER before CLS. Sound BEEP duration,pitch (semitones from middle C), short effects only, 48K beeper only. INKEY$ q/a/o/p movement, space fire, PAUSE n frames. UDG: POKE USR "a"+i,byte defines CHR$ 144. Array names and FOR variables are a SINGLE letter only; no MOD operator (use a-b*INT(a/b)); no accents in text. DATA/READ/RESTORE for maps, RESTORE before re-reading on restart. Machine code ORG 32768, screen bitmap 16384, attributes 22528, keyboard IN A,(254) active low or LAST_K 23560, beeper OUT (254) bit 4. For full games with templates, BASIC/.tap compilation and 3-round repair use the Spectrum AI panel below.',
       c64: 'You write Commodore 64 BASIC V2 programs. Reply ONLY with the BASIC listing, line numbers included, no explanation.',
+      c128: 'You write Commodore 128 programs. Use the C128 AI panel for machine-code templates. C64-compatible mode is not native C128 proof; native ROM and hardware tests are not run.',
       c16: 'You write Commodore 16 / Plus/4 BASIC 3.5 programs. Reply ONLY with the listing, line numbers included.',
       ht: 'You write TRS-80 Level II BASIC programs for a 64x16 text screen. Reply ONLY with the listing, line numbers included.',
       tvc: 'You write Videoton TVC BASIC programs. Reply ONLY with the listing, line numbers included.',
@@ -80510,6 +80811,7 @@ function ScriptedAmigaEmulator() {
     if (mid === 'c16' && window.RHC16) fr.append(window.RHC16.panel(el, row, btn, help, log));
     /* v9.4.22+: C64 AI-generálási kör (RHC64), 22 gépi kódú váz (19 játék + 3 app), VIC-II sprite + SID + joystick, .prg */
     if (mid === 'c64' && window.RHC64) fr.append(window.RHC64.panel(el, row, btn, help, log));
+    if (mid === 'c128' && window.RHC128) fr.append(window.RHC128.panel(el, row, btn, help, log));
     /* v9.4.28: Amiga AI-generálási kör (RHAMIGAGEN), 21 gépi kódú 68000 játékváz, 4 bitplane/16 szín, copper gradiens+scroll, blitter BOB, pixel primitívek (plot/hline/rect/dither/line/trapéz/korong), sprite, 4 csatornás Paula zene 64 lépéssel, joystick, bootblock .adf */
     if (mid === 'amiga' && window.RHAMIGAGEN) fr.append(window.RHAMIGAGEN.panel(el, row, btn, help, log));
     return fr;
@@ -81336,7 +81638,7 @@ function ScriptedAmigaEmulator() {
       devOpen(id) { RHGEN.openTool(mid, id); }
     });
   }
-  ['c64', 'c16', 'ht', 'tvc', 'primo', 'ent', 'amiga'].forEach(registerCore);
+  ['c64', 'c128', 'c16', 'ht', 'tvc', 'primo', 'ent', 'amiga'].forEach(registerCore);
 
   /* ---------- vezérlés: reset / pause / fájl ---------- */
   RH.doReset = function (mid) {
@@ -81352,6 +81654,7 @@ function ScriptedAmigaEmulator() {
   RH.fileOpen = function (mid) {
     if (mid === 'amiga') rhFile.accept = '.adf,.adz,.adf.gz,.hdf,.vhd,.hd0';
     else if (mid === 'c64') rhFile.accept = '.prg,.p00,.t64';
+    else if (mid === 'c128') rhFile.accept = '.prg,.p00,.t64,.d64';
     else if (mid === 'primo') rhFile.accept = '.pp,.ptp';
     else if (mid === 'ht') rhFile.accept = '.cmd,.cas,.bas,.txt';
     else if (mid === 'c16') rhFile.accept = '.prg';
@@ -101564,6 +101867,196 @@ function tplBoksz(p0) {
     return finish('zene', p, P);
   }
 
+  /* AY-3-8912 zene szekvenszer OUT utasitasokkal (128K modban AY mindig be) */
+  function tplAyzene(p0) {
+    var p = params(p0, 'AY ZENE');
+    var steps = clampInt(p.raw.steps, 16, 8, 32);
+    var notesGoal = clampInt(p.raw.notes, Math.ceil(steps / 2), 1, steps);
+    var time = clampInt(p.raw.time, 240, 30, 600);
+    var preset = clampInt(p.raw.preset, 1, 0, 1);
+    var pitchPairs = [
+      [119,3],[112,3],[106,3],[100,3],[96,3],[90,3],[85,3],[80,3],
+      [76,3],[72,3],[68,3],[64,3],[55,2]
+    ];
+    var melody = [0, -1, 2, -1, 4, -1, 2, -1, 5, -1, 4, -1, 2, -1, 0, -1];
+    var init = [];
+    var ct0 = 0;
+    for (var i = 0; i < steps; i++) {
+      init.push(preset ? melody[i % melody.length] : -1);
+      if (init[i] >= 0) ct0++;
+    }
+    var spc = steps > 16 ? 1 : 2;
+    var P = new Prog();
+    var codes = header(P, p, ['star'], [
+      'O/P = LEPES, Q/A = HANGMAGASSAG',
+      'SPACE = HANG FEL/LE, G = AY LEJATSZAS',
+      'LEGALABB ' + notesGoal + ' HANG KELL A GYOZELEMHEZ',
+      'AY CHIP: 128K modban mindig be, 48K-n AY interface kell'
+    ]);
+    P.add('OUT 49152,7: OUT 49153,56');
+    P.add('OUT 49152,8: OUT 49153,15');
+    P.add('DIM n(' + steps + ')');
+    P.add('RESTORE {aymelody}');
+    P.add('FOR i=1 TO ' + steps + ': READ n(i): NEXT i');
+    P.add('LET cx=1: LET py=4: LET ct=' + ct0 + ': LET tm=' + time);
+    P.add('LET m$="AY DALLAM-SZERKESZTO"');
+    P.label('ayzedrw');
+    P.add('CLS: PRINT AT 0,0; INK ' + p.accent + '; PAPER ' + p.paper +
+      '; "AY HANG:";ct;"/' + notesGoal + ' IDO:";tm;"  "');
+    P.add('PRINT AT 1,2; INK ' + p.ink + '; PAPER ' + p.paper +
+      '; "AY-3-8912 DALLAM-SZERKESZTO"');
+    P.add('FOR r=4 TO 16');
+    P.add('FOR i=1 TO ' + steps);
+    P.add('PRINT AT r,2+i*' + spc + '; INK 1; PAPER ' + p.paper + '; "."');
+    P.add('IF i=cx THEN PRINT AT r,2+i*' + spc + '; INK 0; PAPER ' +
+      p.accent + '; "."');
+    P.add('IF n(i)=16-r THEN PRINT AT r,2+i*' + spc + '; INK 6; PAPER ' +
+      p.paper + '; CHR$ ' + codes.star);
+    P.add('NEXT i: NEXT r');
+    P.add('PRINT AT 16-py,0; INK 2; PAPER ' + p.paper + '; ">"');
+    P.add('PRINT AT 18,2; INK ' + p.ink + '; PAPER ' + p.paper +
+      '; "LEPES:";cx;" HANG:";py');
+    P.add('PRINT AT 19,0; INK ' + p.ink + '; PAPER ' + p.paper +
+      '; "O/P LEPES Q/A HANG SPACE FEL/LE"');
+    P.add('PRINT AT 20,0; INK ' + p.ink + '; PAPER ' + p.paper +
+      '; "G=AY LEJATSZAS C=TORLES 0=CSEND"');
+    P.add('PRINT AT 21,1; INK ' + p.accent + '; PAPER ' + p.paper + '; m$');
+    P.add('LET tk=0');
+    P.label('aywait');
+    P.add('LET k$=INKEY$');
+    P.add('IF k$="o" AND cx>1 THEN LET cx=cx-1: GO TO {ayzedrw}');
+    P.add('IF k$="p" AND cx<' + steps + ' THEN LET cx=cx+1: GO TO {ayzedrw}');
+    P.add('IF k$="q" AND py<12 THEN LET py=py+1: GO TO {ayzedrw}');
+    P.add('IF k$="a" AND py>0 THEN LET py=py-1: GO TO {ayzedrw}');
+    P.add('IF k$=" " THEN GO TO {ayzedtog}');
+    P.add('IF k$="0" THEN GO TO {ayzedrest}');
+    P.add('IF k$="c" THEN GO TO {ayzedclear}');
+    P.add('IF k$="g" THEN GO TO {ayzedplay}');
+    P.add('LET tk=tk+1: PAUSE 5');
+    P.add('IF tk>=10 THEN LET tk=0: LET tm=tm-1: PRINT AT 0,16; INK ' +
+      p.accent + '; PAPER ' + p.paper + '; "IDO:";tm;"  "');
+    P.add('IF tm<=0 THEN GO TO {lose}');
+    P.add('GO TO {aywait}');
+    P.label('ayzedtog');
+    P.add('IF n(cx)=py THEN LET n(cx)=-1: LET ct=ct-1: GO TO {ayzedrw}');
+    P.add('IF n(cx)<0 THEN LET ct=ct+1');
+    P.add('LET n(cx)=py: GO TO {ayzedrw}');
+    P.label('ayzedrest');
+    P.add('IF n(cx)>=0 THEN LET ct=ct-1');
+    P.add('LET n(cx)=-1: GO TO {ayzedrw}');
+    P.label('ayzedclear');
+    P.add('FOR i=1 TO ' + steps + ': LET n(i)=-1: NEXT i');
+    P.add('LET ct=0: GO TO {ayzedrw}');
+    P.label('ayzedplay');
+    P.add('CLS: PRINT AT 10,4; INK 6; PAPER 0; "AY LEJATSZAS..."');
+    P.add('FOR i=1 TO ' + steps);
+    P.add('LET f=n(i)');
+    P.add('IF f<0 THEN PAUSE 10: GO TO {ayzednext}');
+    P.add('RESTORE {aypitch}');
+    P.add('FOR j=0 TO f: READ lo,hi: NEXT j');
+    P.add('OUT 49152,0: OUT 49153,lo');
+    P.add('OUT 49152,1: OUT 49153,hi');
+    P.add('PAUSE 10');
+    P.label('ayzednext');
+    P.add('NEXT i');
+    P.add('OUT 49152,8: OUT 49153,0');
+    P.add('GO TO {ayzedrw}');
+    P.label('aypitch');
+    var pitchData = [];
+    pitchPairs.forEach(function (pp) { pitchData.push(pp[0], pp[1]); });
+    P.add('DATA ' + pitchData.join(','));
+    endScreen(P, 'SZEP AY DALLAMOT SZEREZTEL!', 'LEJART AZ IDO');
+    udgData(P, ['star']);
+    P.label('aymelody');
+    P.add('DATA ' + init.join(','));
+    return finish('ayzene', p, P);
+  }
+
+  /* 128K lapozott memoria demo: OUT 32765 lapozás, POKE/PEEK 49152+ */
+  function tplLapozas(p0) {
+    var p = params(p0, 'LAPOZAS DEMO');
+    var P = new Prog();
+    var codes = header(P, p, ['star'], [
+      'EZ A DEMO A 128K LAPOZOTT MEMORIAT MUTATJA BE',
+      'LAP 0 ES LAP 1 KOZOTT VALTUNK',
+      'NYOMJ GOMBOT A DEMO INDITASAHOZ'
+    ]);
+    P.add('OUT 32765,0');
+    P.add('POKE 49152,42');
+    P.add('OUT 32765,1');
+    P.add('POKE 49152,99');
+    P.add('OUT 32765,0');
+    P.add('LET a=PEEK 49152');
+    P.add('OUT 32765,1');
+    P.add('LET b=PEEK 49152');
+    P.add('OUT 32765,5');
+    P.add('CLS');
+    P.add('PRINT AT 4,2; INK 6; PAPER 0; \"LAPOZAS DEMO EREDMENYE\"');
+    P.add('PRINT AT 6,2; INK ' + p.ink + '; PAPER ' + p.paper + '; \"LAP 0 ERTEK: \"; a');
+    P.add('PRINT AT 8,2; INK ' + p.ink + '; PAPER ' + p.paper + '; \"LAP 1 ERTEK: \"; b');
+    P.add('IF a=42 AND b=99 THEN GO TO {win}');
+    P.add('GO TO {lose}');
+    endScreen(P, 'LAPOZAS MUKODIK!', 'HIBA TORTENT');
+    udgData(P, ['star']);
+    return finish('lapozas', p, P);
+  }
+
+  /* AY-3-8912 hangeffekt generator: lezer, robbanas, ugras, pickup */
+  function tplAyeffekt(p0) {
+    var p = params(p0, 'AY EFFEKT');
+    var P = new Prog();
+    var codes = header(P, p, ['star'], [
+      '1=LEZER 2=ROBBANAS 3=UGRAS 4=PICKUP',
+      'Q = KILITAS AZ EFFEKT TESZTBOL',
+      'AY CHIP HASZNALATA 128K MODBAN'
+    ]);
+    P.add('OUT 49152,8: OUT 49153,15');
+    P.label('efewait');
+    P.add('LET k$=INKEY$');
+    P.add('IF k$="1" THEN GO TO {efelaser}');
+    P.add('IF k$="2" THEN GO TO {efeboom}');
+    P.add('IF k$="3" THEN GO TO {efejump}');
+    P.add('IF k$="4" THEN GO TO {efepickup}');
+    P.add('IF k$="q" OR k$="Q" THEN GO TO {win}');
+    P.add('GO TO {efewait}');
+    P.label('efelaser');
+    P.add('OUT 49152,7: OUT 49153,62');
+    P.add('FOR f=800 TO 100 STEP -20');
+    P.add('LET lo=f-256*INT(f/256): LET hi=INT(f/256)');
+    P.add('OUT 49152,0: OUT 49153,lo');
+    P.add('OUT 49152,1: OUT 49153,hi');
+    P.add('PAUSE 2: NEXT f');
+    P.add('OUT 49152,8: OUT 49153,0: GO TO {efewait}');
+    P.label('efeboom');
+    P.add('OUT 49152,7: OUT 49153,55');
+    P.add('OUT 49152,6: OUT 49153,31');
+    P.add('FOR f=200 TO 50 STEP -10');
+    P.add('LET lo=f-256*INT(f/256): LET hi=INT(f/256)');
+    P.add('OUT 49152,0: OUT 49153,lo');
+    P.add('OUT 49152,1: OUT 49153,hi');
+    P.add('PAUSE 3: NEXT f');
+    P.add('OUT 49152,8: OUT 49153,0: GO TO {efewait}');
+    P.label('efejump');
+    P.add('OUT 49152,7: OUT 49153,62');
+    P.add('FOR f=100 TO 800 STEP 20');
+    P.add('LET lo=f-256*INT(f/256): LET hi=INT(f/256)');
+    P.add('OUT 49152,0: OUT 49153,lo');
+    P.add('OUT 49152,1: OUT 49153,hi');
+    P.add('PAUSE 2: NEXT f');
+    P.add('OUT 49152,8: OUT 49153,0: GO TO {efewait}');
+    P.label('efepickup');
+    P.add('OUT 49152,7: OUT 49153,62');
+    P.add('FOR f=400 TO 800 STEP 40');
+    P.add('LET lo=f-256*INT(f/256): LET hi=INT(f/256)');
+    P.add('OUT 49152,0: OUT 49153,lo');
+    P.add('OUT 49152,1: OUT 49153,hi');
+    P.add('PAUSE 2: NEXT f');
+    P.add('OUT 49152,8: OUT 49153,0: GO TO {efewait}');
+    endScreen(P, 'EFFEKT TESZT KESZ!', 'KILEPTEL');
+    udgData(P, ['star']);
+    return finish('ayeffekt', p, P);
+  }
+
   /* ---------------- 24. rajzolo kurzorral, szinekkel ---------------- */
   function tplRajz(p0) {
     var p = params(p0, 'RAJZOLO');
@@ -102128,6 +102621,9 @@ function tplBoksz(p0) {
     kviz: { desc: 'Kviz kerdesekkel, idovel, pontokkal', build: tplKviz },
     gepeles: { desc: 'Gepeles gyakorlo leeso betukkel', build: tplGepeles },
     zene: { desc: 'Zene szekvenszer BEEP hangokkal', build: tplZene },
+    ayzene: { desc: 'AY-3-8912 zene szekvenszer OUT utasitasokkal (128K mod)', build: tplAyzene },
+    lapozas: { desc: '128K lapozott memoria demo: OUT 32765, POKE/PEEK 49152+', build: tplLapozas },
+    ayeffekt: { desc: 'AY-3-8912 hangeffekt generator: lezer, robbanas, ugras, pickup', build: tplAyeffekt },
     rajzolo: { desc: 'Rajzolo program kurzorral, szinekkel', build: tplRajz },
     kaloz: { desc: 'Kalozkaland: hajo, kincs, agyu, szel', build: tplKaland2 },
     western: { desc: 'Western parbaj es kocsmai kaland', build: tplWestern }
@@ -102215,9 +102711,18 @@ function tplBoksz(p0) {
     orgMin: 24576, orgMax: 60000, addressLimit: 65536,
     columns: 32, rows: 24, sound: true
   };
+  var SPECTRUM_128K_PROFILE = {
+    name: 'ZX Spectrum 128 KB', memory: 128, memoryBytes: 131072,
+    imageLimit: 128000, basicLimit: 96000, machineCodeLimit: 98304,
+    orgMin: 32768, orgMax: 98303, addressLimit: 65536,
+    columns: 32, rows: 24, sound: true, ay: true, paging: true
+  };
 
   function spectrumProfile(memory) {
-    return parseInt(memory, 10) === 16 ? SPECTRUM_16K_PROFILE : SPECTRUM_48K_PROFILE;
+    var m = parseInt(memory, 10);
+    if (m === 16) return SPECTRUM_16K_PROFILE;
+    if (m === 128) return SPECTRUM_128K_PROFILE;
+    return SPECTRUM_48K_PROFILE;
   }
   function spectrumPlanInteger(value, min, max, fallback, notes, name) {
     var number = parseInt(value, 10);
@@ -102252,16 +102757,21 @@ function tplBoksz(p0) {
     var raw = supplied && typeof supplied === 'object' ? supplied : {};
     var notes = [];
     var memory = parseInt(raw.memory != null ? raw.memory : options.memory, 10);
-    if (!memory) memory = /16\s*k(?:b)?/i.test(String(request || '')) ? 16 : 48;
-    if (memory !== 16 && memory !== 48) {
+    if (!memory) {
+      var reqText = String(request || '');
+      if (/128\s*k(?:b)?/i.test(reqText)) memory = 128;
+      else if (/16\s*k(?:b)?/i.test(reqText)) memory = 16;
+      else memory = 48;
+    }
+    if (memory !== 16 && memory !== 48 && memory !== 128) {
       notes.push('A memória ' + memory + ' érték érvénytelen; 48K használva.');
       memory = 48;
     }
     var profile = spectrumProfile(memory);
     var genre = String(raw.genre || spectrumGuessGenre(request)).toLowerCase();
-    var maxLevels = profile.memory === 16 ? 3 : 9;
-    var maxEnemies = profile.memory === 16 ? 4 : 9;
-    var maxTime = profile.memory === 16 ? 250 : 300;
+    var maxLevels = profile.memory === 16 ? 3 : (profile.memory === 128 ? 15 : 9);
+    var maxEnemies = profile.memory === 16 ? 4 : (profile.memory === 128 ? 15 : 9);
+    var maxTime = profile.memory === 16 ? 250 : (profile.memory === 128 ? 600 : 300);
     var engine = String(raw.engine || 'basic').toLowerCase();
     if (['basic', 'mc', 'machine', 'gepikod', 'asm'].indexOf(engine) < 0) {
       notes.push('Ismeretlen engine: ' + engine + '; BASIC használva.');
@@ -102284,17 +102794,20 @@ function tplBoksz(p0) {
       sound: raw.sound !== false,
       title: spectrumPlanText(raw.title, 'RETROHUB SPECTRUM', 30, notes),
       graphics: String(raw.graphics || (profile.memory === 16 ?
-        'attribute-graphics/compact-16k' : 'attribute-graphics/full-48k')),
+        'attribute-graphics/compact-16k' : (profile.memory === 128 ?
+        'attribute-graphics/full-128k-ay' : 'attribute-graphics/full-48k'))),
       titleScreen: raw.titleScreen !== false,
       endScreens: raw.endScreens !== false,
       engine: engine
     };
     if (/\bHAM\b|\bAGA\b/i.test(plan.graphics)) {
       notes.push('A Spectrum nem HAM/AGA grafikus; attribute-graphics terv használva.');
-      plan.graphics = 'attribute-graphics/' + (profile.memory === 16 ? 'compact-16k' : 'full-48k');
+      plan.graphics = 'attribute-graphics/' + (profile.memory === 16 ? 'compact-16k' : (profile.memory === 128 ? 'full-128k-ay' : 'full-48k'));
     }
     if (profile.memory === 16 && engine !== 'basic') {
       notes.push('16K gépi kód: ORG 24576 és BUF 32000, a kód vége 32768 előtt.');
+    } else if (profile.memory === 128 && engine !== 'basic') {
+      notes.push('128K gépi kód: ORG 32768, lapozott memória (0xC000) és AY hang (0xC000/0xC001 port) használható.');
     }
     return { plan: plan, notes: notes, source: source || 'heuristic', profile: profile };
   }
@@ -102542,6 +103055,7 @@ function tplBoksz(p0) {
     basicToTap: basicToTap, asmToTap: asmToTap,
     compileReply: compileReply, generate: generate,
     SPECTRUM_16K_PROFILE: SPECTRUM_16K_PROFILE, SPECTRUM_48K_PROFILE: SPECTRUM_48K_PROFILE,
+    SPECTRUM_128K_PROFILE: SPECTRUM_128K_PROFILE,
     normalizePlan: spectrumNormalizePlan, readPlan: spectrumReadPlan,
     suggestTemplate: spectrumSuggestTemplate, checkResult: spectrumCheckResult,
     makeReport: spectrumMakeReport, normalizeProof: spectrumNormalizeProof,
@@ -102551,7 +103065,6 @@ function tplBoksz(p0) {
   if (typeof window !== 'undefined') window.RHZXSPEC = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();
-
 /* ================================================================
    RETROHUB — ZX Spectrum gépi kódú (Z80) játékvázak
    A zxspecgen.js 61 BASIC vázának gépi kódú párjai: ugyanazok a
@@ -127490,6 +128003,433 @@ dbLines(buf, 20));
   if (typeof window !== 'undefined') window.RHC64 = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();
+
+</script>
+<script>
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./c64gen.js'));
+  else root.RHC128 = factory(root.RHC64);
+}(typeof self !== 'undefined' ? self : this, function (base) {
+  'use strict';
+  if (!base) throw new Error('RHC128 requires RHC64');
+
+  var C128_C64_PROFILE = Object.assign({}, base.C64_64K_PROFILE, {
+    name: 'Commodore 128 C64-kompatibilis mód',
+    note: 'A C64 PRG és VIC-II/SID kód C128 C64 módban futtatható; ez nem natív C128 bizonyíték.'
+  });
+  var C128_128K_PROFILE = {
+    name: 'Commodore 128 128 KB kísérleti natív mód', memory: 128, memoryBytes: 131072,
+    addressLimit: 0xC000, imageLimit: 0x4002, machineCodeLimit: 0x4000,
+    org: 0x8000, loadAddress: 0x8000,
+    note: 'Kísérleti natív assembly raw PRG-ként $8000-ra; MMU/VDC/2 MHz kód, natív ROM és hardver nélkül nem bizonyított.'
+  };
+
+  function rawPrg(code, org) {
+    var prg = new Uint8Array(code.length + 2);
+    prg[0] = org & 0xFF; prg[1] = (org >> 8) & 0xFF;
+    prg.set(code, 2);
+    return prg;
+  }
+
+  function assembleNative(src, options) {
+    options = options || {};
+    var org = options.org == null ? C128_128K_PROFILE.org : Number(options.org);
+    if (typeof options.org === 'string' && /^\$[0-9a-f]+$/i.test(options.org)) org = parseInt(options.org.slice(1), 16);
+    if (org !== C128_128K_PROFILE.org) throw new Error('A kísérleti C128 raw PRG csak ORG $8000-t fogad el');
+    var r = base.assemble(src, org);
+    if (r.end > C128_128K_PROFILE.addressLimit)
+      throw new Error('A C128 kísérleti kód nem fér $8000–$BFFF tartományba.');
+    if (r.bytes.length > C128_128K_PROFILE.machineCodeLimit)
+      throw new Error('A C128 kísérleti gépi kód túllépi a 16 KB-os korlátot.');
+    var prg = rawPrg(r.bytes, org);
+    return { kind: 'asm', bytes: prg, prg: prg, size: prg.length,
+      mcSize: r.bytes.length, asm: src, source: src, org: r.org, addressEnd: r.end,
+      memory: 128, profile: C128_128K_PROFILE.name, mode: 'native-c128',
+      nativeC128: true, loader: 'raw-prg',
+      proof: { emulator: 'not-run', hardware: 'not-run', nativeRom: 'not-run' } };
+  }
+
+  function markCompat(result, name, params) {
+    result.machine = 'Commodore 128';
+    result.mode = 'c64-compatible';
+    result.nativeC128 = false;
+    result.baseTemplate = name || null;
+    result.logicalMemory = 128;
+    result.profile = C128_C64_PROFILE.name;
+    result.proof = { emulator: 'not-run', hardware: 'not-run', nativeRom: 'not-run' };
+    result.params = params || result.params || {};
+    return result;
+  }
+
+  function nativeFromTemplate(name, params) {
+    var original = base.TEMPLATES[name].build(params);
+    var init = [
+      '        jmp c128_entry',
+      original.asm,
+      'c128_entry:',
+      '        sei',
+      '        lda #$00',
+      '        sta $df00',
+      '        sta $df01',
+      '        lda #$01',
+      '        sta $df02',
+      '        lda #$01',
+      '        sta $df06',
+      '        jmp start'
+    ].join('\n');
+    var result = assembleNative(init, {});
+    result.kind = 'template';
+    result.template = name + '_128';
+    result.baseTemplate = name;
+    result.params = params || {};
+    result.baseSize = original.size;
+    return result;
+  }
+
+  function vdcTextAssembly(params) {
+    var title = String(params && params.title || 'C128 VDC TESZT').toUpperCase().replace(/[^A-Z0-9 .,:;!?()+\-*\/]/g, ' ').slice(0, 60);
+    return [
+      '        jmp start',
+      'ptr = $02',
+      'start:',
+      '        sei',
+      '        lda #$00',
+      '        sta $df00',
+      '        sta $df01',
+      '        lda #$01',
+      '        sta $df02',
+      '        lda #$01',
+      '        sta $df06',
+      '        jsr vdc_init',
+      '        lda #<vdc_text',
+      '        sta ptr',
+      '        lda #>vdc_text',
+      '        sta ptr+1',
+      '        jsr vdc_print',
+      'vdc_wait:',
+      '        jmp vdc_wait',
+      'vdc_init:',
+      '        lda #$7f',
+      '        sta $d600',
+      '        lda #$50',
+      '        sta $d601',
+      '        lda #$4f',
+      '        sta $d600',
+      '        lda #$27',
+      '        sta $d601',
+      '        lda #$06',
+      '        sta $d600',
+      '        lda #$18',
+      '        sta $d601',
+      '        rts',
+      'vdc_print:',
+      '        ldy #0',
+      'vdc_loop:',
+      '        lda (ptr),y',
+      '        beq vdc_done',
+      '        sta $d601',
+      '        iny',
+      '        bne vdc_loop',
+      'vdc_done:',
+      '        rts',
+      'vdc_text: db "' + title + '",0'
+    ].join('\n');
+  }
+
+  var compatTemplates = {}, nativeTemplates = {};
+  Object.keys(base.TEMPLATES).forEach(function (name) {
+    compatTemplates[name] = {
+      desc: 'C128 C64-kompatibilis mód: ' + base.TEMPLATES[name].desc,
+      options: base.TEMPLATES[name].options,
+      build: function (p) { return markCompat(base.TEMPLATES[name].build(p), name, p); }
+    };
+    nativeTemplates[name + '_128'] = {
+      desc: 'Kísérleti natív C128 MMU/2 MHz változat: ' + base.TEMPLATES[name].desc,
+      options: base.TEMPLATES[name].options,
+      build: function (p) { return nativeFromTemplate(name, p); }
+    };
+  });
+  nativeTemplates.vdc_text_mc = {
+    desc: 'Kísérleti natív C128 VDC 80 oszlopos szöveges váz; VDC és natív ROM bizonyítatlan',
+    options: ['title'],
+    build: function (p) {
+      var result = assembleNative(vdcTextAssembly(p), {});
+      result.kind = 'template'; result.template = 'vdc_text_mc'; result.params = p || {};
+      return result;
+    }
+  };
+  var TEMPLATES = Object.assign({}, compatTemplates, nativeTemplates);
+
+  function resolveTemplate(p) {
+    p = p || {};
+    var name = String(p.template || '');
+    var mode = String(p.mode || '').toLowerCase();
+    var native = mode ? (mode === 'native' || mode === 'native-c128' || mode === 'c128') : parseInt(p.memory, 10) === 128;
+    if (TEMPLATES[name]) return name;
+    if (native && TEMPLATES[name + '_128']) return name + '_128';
+    if (!native && TEMPLATES[name + '_mc']) return name + '_mc';
+    if (native && TEMPLATES[name + '_mc_128']) return name + '_mc_128';
+    var alias = { akcio: 'galaga', puzzle: 'sokoban', strategia: 'openttd', calendar: 'naptar', editor: 'szovegszerkeszto', calculator: 'szamologep' };
+    if (alias[name]) return resolveTemplate(Object.assign({}, p, { template: alias[name] }));
+    return name;
+  }
+
+  var SYS = [
+    'You generate Commodore 128 games and useful apps inside RETROHUB. Use a ```c128-plan JSON block and exactly one ```c128-template or ```asm block.',
+    'The default compatibility mode runs C64 machine-code PRG files in C128 C64 mode; it is not native C128 proof.',
+    'Native experimental mode uses raw PRG files loaded at $8000, MMU registers $DF00-$DF0F, VDC ports $D600/$D601 and optional 2 MHz mode at $DF06. Native ROM and hardware proof are not run.',
+    'Templates: ' + Object.keys(TEMPLATES).join(', '),
+    'For native mode request {"mode":"native-c128","template":"labirintus_mc"}; the resolver selects the corresponding _128 experimental template. For compatibility request {"mode":"c64-compatible","template":"labirintus_mc"}.',
+    'Do not claim emulator, native ROM, real hardware, sound, VDC or gameplay proof unless a separate test supplies it.'
+  ].join('\n');
+
+  function extractBlock(text) {
+    var source = String(text || '').replace(/```c128-plan\s*[\s\S]*?```/ig, '').replace(/```c64-plan\s*[\s\S]*?```/ig, '');
+    var m = /```(c128-template|c64-template|asm|6502|assembly)?\s*\n([\s\S]*?)```/i.exec(source);
+    if (m) return { lang: (m[1] || '').toLowerCase(), body: m[2].trim() };
+    var t = source.trim();
+    if (/^\{/.test(t)) return { lang: 'c128-template', body: t };
+    if (/\b(lda|sta|jmp|jsr|rts)\b/i.test(t)) return { lang: 'asm', body: t };
+    throw new Error('A C128 válaszban nincs felismerhető kódblokk.');
+  }
+
+  function compileReply(text, defaults) {
+    var b = extractBlock(text), defaults = defaults || {};
+    if (b.lang === 'c128-template' || b.lang === 'c64-template' || /^\{/.test(b.body)) {
+      var p;
+      try { p = JSON.parse(b.body); } catch (e) { throw new Error('Hibás C128 sablon-JSON: ' + e.message); }
+      var merged = Object.assign({}, defaults, p);
+      if (p.options && defaults.options) merged.options = Object.assign({}, defaults.options, p.options);
+      var name = resolveTemplate(merged), t = TEMPLATES[name];
+      if (!t) throw new Error('Ismeretlen C128 sablon: ' + merged.template + ' (van: ' + Object.keys(TEMPLATES).join(', ') + ')');
+      var result = t.build(merged);
+      result.template = name; result.params = merged; result.source = result.asm || '';
+      return result;
+    }
+    return asmToPrg(b.body, defaults);
+  }
+
+  function asmToPrg(src, options) {
+    options = options || {};
+    var native = options.mode ? (options.mode === 'native-c128' || options.mode === 'native' || options.nativeC128 === true) : (options.nativeC128 === true || parseInt(options.memory, 10) === 128);
+    if (native) return assembleNative(src, options);
+    return markCompat(base.asmToPrg(src, options), null, options);
+  }
+
+  function planInt(value, min, max, fallback, notes, name) {
+    var n = parseInt(value, 10);
+    if (isNaN(n)) { if (value != null) notes.push(name + ' érvénytelen, alapérték használva.'); return fallback; }
+    if (n < min || n > max) notes.push(name + ' ' + min + '–' + max + ' közé korlátozva.');
+    return Math.max(min, Math.min(max, n));
+  }
+
+  function normalizePlan(request, supplied, source, options) {
+    options = options || {};
+    var raw = supplied && typeof supplied === 'object' ? supplied : {};
+    var notes = [];
+    var memory = parseInt(raw.memory != null ? raw.memory : options.memory, 10);
+    if (!memory) memory = 128;
+    if (memory !== 64 && memory !== 128) { notes.push('A C128 memória 64 vagy 128 KB lehet; 128 KB használva.'); memory = 128; }
+    var mode = String(raw.mode || options.mode || (memory === 128 ? 'native-c128' : 'c64-compatible')).toLowerCase();
+    if (mode === 'c64' || mode === 'compat' || mode === 'c64-compatible') mode = 'c64-compatible';
+    else if (mode === 'native' || mode === 'c128') mode = 'native-c128';
+    if (mode !== 'native-c128' && mode !== 'c64-compatible') { notes.push('Ismeretlen C128 mód; C64-kompatibilis mód használva.'); mode = 'c64-compatible'; }
+    if (mode === 'c64-compatible' && memory === 128) { memory = 64; notes.push('C64-kompatibilis módban a kód memóriaprofilja 64 KB; a C128 logikai memóriája 128 KB marad.'); }
+    if (mode === 'native-c128' && memory !== 128) { memory = 128; notes.push('Natív C128 módban a memóriaprofil 128 KB.'); }
+    var profile = mode === 'native-c128' ? C128_128K_PROFILE : C128_C64_PROFILE;
+    var genre = String(raw.genre || 'labirintus').toLowerCase();
+    var engine = String(raw.engine || 'mc').toLowerCase();
+    if (engine === 'basic') { notes.push('A C128 generátor gépi kódú vázakat ad; BASIC kérés gépi kódra egyszerűsítve.'); engine = 'mc'; }
+    var maxLevels = mode === 'native-c128' ? 9 : 5;
+    var maxEnemies = mode === 'native-c128' ? 4 : 2;
+    var plan = {
+      memory: memory, mode: mode, nativeC128: mode === 'native-c128', genre: genre,
+      view: String(raw.view || 'single-screen'), controls: String(raw.controls || 'QAOP'),
+      levels: planInt(raw.levels, 1, maxLevels, genre === 'gyujtogetos' ? 3 : 1, notes, 'Pályaszám'),
+      enemies: planInt(raw.enemies, 0, maxEnemies, genre === 'gyujtogetos' ? 1 : 0, notes, 'Ellenfelek'),
+      stars: planInt(raw.stars, 3, mode === 'native-c128' ? 40 : 20, 3, notes, 'Csillagok'),
+      lives: planInt(raw.lives, 1, 9, 3, notes, 'Életek'),
+      difficulty: planInt(raw.difficulty, 1, 5, 2, notes, 'Nehézség'),
+      time: planInt(raw.time, 20, 600, 120, notes, 'Idő'),
+      sound: raw.sound !== false, title: String(raw.title || 'RETROHUB C128').toUpperCase().slice(0, 34),
+      graphics: String(raw.graphics || (mode === 'native-c128' ? 'VIC-II + VDC + MMU + 2 MHz' : 'VIC-II karaktergrafika/SID')),
+      titleScreen: raw.titleScreen !== false, endScreens: raw.endScreens !== false, engine: engine
+    };
+    if (mode === 'native-c128') notes.push('Natív C128 mód kísérleti: statikus fordítás és headless magteszt lehet bizonyíték, natív ROM/hardver nem.');
+    return { plan: plan, notes: notes, source: source || 'heuristic', profile: profile };
+  }
+
+  function readPlan(text) {
+    var m = /```c128-plan\s*([\s\S]*?)```/i.exec(String(text || '')) || /```c64-plan\s*([\s\S]*?)```/i.exec(String(text || ''));
+    if (!m) return null;
+    var plan;
+    try { plan = JSON.parse(m[1].trim()); } catch (e) { throw new Error('Hibás C128 terv JSON: ' + e.message); }
+    if (!plan || typeof plan !== 'object' || Array.isArray(plan)) throw new Error('A C128 terv JSON objektum legyen.');
+    return plan;
+  }
+
+  function suggestTemplate(plan) {
+    var genre = plan && plan.genre;
+    var map = { labirintus: 'labirintus_mc', gyujtogetos: 'gyujtogetos_mc', platform: 'platform_mc', galaga: 'galaga_mc', akcio: 'galaga_mc', autos: 'autos_mc', kaland: 'kaland_mc', snake: 'snake_mc', pacman: 'pacman_mc', fps: 'fps_mc', thirdperson: 'thirdperson_mc', openttd: 'openttd_mc', strategia: 'openttd_mc', settlers: 'settlers_mc', dungeon: 'dungeon_mc', rpg: 'rpg_mc', sokoban: 'sokoban_mc', puzzle: 'sokoban_mc', donkey: 'donkey_mc', breakout: 'breakout_mc', vonatos: 'vonatos_mc', repulos: 'repulos_mc', naptar: 'naptar_mc', calendar: 'naptar_mc', szoveges: 'vdc_text_mc', szovegszerkeszto: 'szovegszerkeszto_mc', editor: 'szovegszerkeszto_mc', szamologep: 'szamologep_mc', calculator: 'szamologep_mc' };
+    var name = map[genre] || 'labirintus_mc';
+    if (plan && plan.mode === 'native-c128' && name !== 'vdc_text_mc') name += '_128';
+    return name;
+  }
+
+  function checkResult(result, profile) {
+    var issues = [];
+    if (!result || !result.bytes || result.bytes.length !== result.size) return ['A C128 kimenet mérete és bájt tömbje nem egyezik.'];
+    var resultNative = result.mode === 'native-c128' || result.nativeC128 === true;
+    var requestedNative = profile === C128_128K_PROFILE;
+    if (resultNative !== requestedNative) issues.push('A kért és a kimenet C128 módja nem egyezik.');
+    var native = resultNative || requestedNative;
+    if (native) {
+      if (result.mode !== 'native-c128' || result.nativeC128 !== true) issues.push('A natív C128 eredmény módjelzése hiányzik.');
+      if (result.org !== C128_128K_PROFILE.org) issues.push('A natív C128 raw PRG ORG értéke nem $8000.');
+      if (result.bytes[0] !== (result.org & 0xFF) || result.bytes[1] !== ((result.org >> 8) & 0xFF)) issues.push('A raw PRG betöltési címe nem egyezik a ORG-vel.');
+      if (result.addressEnd !== result.org + result.mcSize) issues.push('A C128 ORG, kódméret és kódvég nem konzisztens.');
+      if (result.addressEnd > C128_128K_PROFILE.addressLimit) issues.push('A C128 kód túllépi a $BFFF határt.');
+      if (result.loader !== 'raw-prg') issues.push('A natív C128 kimenet raw PRG betöltőt igényel.');
+    } else {
+      var original = Object.assign({}, result, { profile: base.C64_64K_PROFILE.name, memory: 64 });
+      issues = base.checkResult(original, base.C64_64K_PROFILE);
+      if (result.mode !== 'c64-compatible' || result.nativeC128 !== false) issues.push('A C64-kompatibilis C128 eredmény módjelzése hiányzik.');
+    }
+    return issues;
+  }
+
+  function makeReport(result, planInfo, issues) {
+    var profile = planInfo.profile || (result.mode === 'native-c128' ? C128_128K_PROFILE : C128_C64_PROFILE);
+    return {
+      machine: 'Commodore 128', memory: result.memory, logicalMemory: result.logicalMemory || 128,
+      mode: result.mode, nativeC128: result.nativeC128 === true,
+      sizeBytes: result.size, machineCodeBytes: result.mcSize, org: result.org, addressEnd: result.addressEnd,
+      template: result.template || null, baseTemplate: result.baseTemplate || null,
+      codeOrigin: result.template ? 'parameterized-template' : 'model-source',
+      plan: planInfo.plan, planSource: planInfo.source, simplifications: planInfo.notes,
+      profileNote: profile.note || null, staticErrors: issues,
+      proofLevel: 'static', emulatorProof: result.proof && result.proof.emulator || 'not-run',
+      hardwareProof: result.proof && result.proof.hardware || 'not-run',
+      nativeRomProof: result.proof && result.proof.nativeRom || 'not-run'
+    };
+  }
+
+  function normalizeProof(proof) {
+    var p = base.normalizeProof(proof);
+    p.nativeRom = proof && typeof proof === 'object' && proof.nativeRom ? proof.nativeRom : 'not-run';
+    return p;
+  }
+
+  function loadIntoEmulator(result, name) {
+    if (typeof window !== 'undefined' && typeof window.__rhC128LoadPrg === 'function') {
+      return window.__rhC128LoadPrg(result.bytes, result.mode) || ('C128 magba betöltve (' + result.mode + ')');
+    }
+    if (result.mode === 'c64-compatible' && typeof window !== 'undefined' && typeof window.__rhC64LoadPrg === 'function') {
+      window.__rhC64LoadPrg(result.bytes); return 'C128 C64-kompatibilis módba betöltve; nem natív bizonyíték';
+    }
+    if (typeof document !== 'undefined') {
+      var blob = new Blob([result.bytes], { type: 'application/octet-stream' });
+      var a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+      a.download = name || 'RETROHUB-C128.prg'; a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+      return 'letöltve .prg fájlként (' + result.mode + ')';
+    }
+    return 'kész (' + result.mode + '; betöltési út nincs)';
+  }
+
+  function generate(request, opts) {
+    opts = opts || {};
+    var rounds = Math.max(1, Math.min(5, opts.rounds || 3));
+    var history = [], attempt = 0;
+    var chatFn = opts.chatFn || function (prompt, system, hist) {
+      if (typeof window === 'undefined' || !window.RHAI || !window.RHAI.chat) return Promise.reject(new Error('Nincs AI szolgáltató (RHAI)'));
+      return window.RHAI.chat(prompt, system || SYS, hist || []);
+    };
+    var onLog = opts.onLog || function () {};
+    function repair(e) {
+      if (attempt >= rounds) throw new Error('A C128 generálás ' + rounds + ' körben sem sikerült. Utolsó hiba: ' + e.message);
+      onLog('Javítási kör: ' + e.message);
+      return step('The C128 generation or static/emulator test rejected your reply with this error: ' + e.message + '. Fix it and reply with a ```c128-plan JSON block and exactly one ```c128-template or ```asm block.');
+    }
+    function complete(result, planInfo, issues) {
+      result.plan = planInfo.plan; result.planSource = planInfo.source; result.roundsUsed = attempt;
+      result.proof = { emulator: 'not-run', hardware: 'not-run', nativeRom: 'not-run' };
+      result.report = makeReport(result, planInfo, issues);
+      if (opts.load !== false) result.loaded = loadIntoEmulator(result, opts.name);
+      if (typeof opts.emulatorTest === 'function') {
+        return Promise.resolve().then(function () { return opts.emulatorTest(result); }).then(function (proof) {
+          result.proof = normalizeProof(proof); result.report = makeReport(result, planInfo, issues);
+          return result;
+        }, function (e) { return repair(e); });
+      }
+      return result;
+    }
+    function step(prompt) {
+      attempt++;
+      onLog('C128 kör ' + attempt + '/' + rounds);
+      return Promise.resolve().then(function () {
+        return chatFn(prompt || request, opts.systemPrompt || SYS, history);
+      }).then(function (reply) {
+        history.push({ role: 'user', content: prompt || request }); history.push({ role: 'assistant', content: reply });
+        try {
+          var modelPlan = readPlan(reply), supplied = modelPlan || opts.plan;
+          var planInfo = normalizePlan(request, supplied, modelPlan ? 'model' : opts.plan ? 'option' : 'heuristic', { memory: opts.memory, mode: opts.mode });
+          var suggested = suggestTemplate(planInfo.plan);
+          if (!TEMPLATES[suggested]) { planInfo.notes.push('A javasolt C128 váz hiányzik; labirintus használva.'); suggested = planInfo.plan.mode === 'native-c128' ? 'labirintus_mc_128' : 'labirintus_mc'; }
+          var defaults = { template: suggested, memory: planInfo.plan.memory, mode: planInfo.plan.mode,
+            sound: planInfo.plan.sound, title: planInfo.plan.title, lives: planInfo.plan.lives,
+            difficulty: planInfo.plan.difficulty, time: planInfo.plan.time,
+            levels: planInfo.plan.levels, enemies: planInfo.plan.enemies, stars: planInfo.plan.stars };
+          var result = compileReply(reply, defaults), issues = checkResult(result, planInfo.profile);
+          if (issues.length) throw new Error(issues.join(' '));
+          result.reply = reply;
+          return complete(result, planInfo, issues);
+        } catch (e) { return repair(e); }
+      }, function (e) { return repair(e); });
+    }
+    return step();
+  }
+
+  function panel(el, row, btn, help, log) {
+    var fr = document.createDocumentFragment();
+    fr.append(el('h3', null, 'C128 AI játékkészítő'));
+    fr.append(help('C64-kompatibilis és kísérleti natív C128 mód. A natív ROM, VDC, emulátor és hardver proof külön, alapértelmezetten not-run.'));
+    var ta = el('textarea'); ta.rows = 3; ta.placeholder = 'Kérés (pl.: C128 128K labirintus MMU-val)';
+    var mode = el('select');
+    [['native-c128', 'Kísérleti natív C128'], ['c64-compatible', 'C64-kompatibilis mód']].forEach(function (x) {
+      var o = el('option', null, x[1]); o.value = x[0]; mode.append(o);
+    });
+    var out = el('div', 'rh-ai-log', 'Készen áll.'), last = null;
+    var generateButton = btn('🎮 C128 játék generálása', function () {
+      if (!ta.value.trim()) return;
+      out.textContent = 'Generálás…';
+      generate(ta.value, { mode: mode.value, onLog: function (m) { out.textContent = m; log('C128 AI: ' + m); } })
+        .then(function (r) { last = r; out.textContent = 'Kész: ' + r.size + ' bájt, ' + r.mode + ', proof: ' + (r.proof ? r.proof.emulator : 'not-run') + '.'; })
+        .catch(function (e) { out.textContent = 'HIBA: ' + e.message; log('C128 AI hiba: ' + e.message); });
+    }, 'primary');
+    var downloadButton = btn('⬇ .prg letöltése', function () {
+      if (!last) { out.textContent = 'Előbb generálj játékot.'; return; }
+      var blob = new Blob([last.prg], { type: 'application/octet-stream' }), a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = 'RETROHUB-C128.prg'; a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+    });
+    fr.append(ta, mode, row(generateButton, downloadButton), out);
+    return fr;
+  }
+
+  var api = {
+    SYS: SYS, TEMPLATES: TEMPLATES, compatTemplates: compatTemplates, nativeTemplates: nativeTemplates,
+    C128_128K_PROFILE: C128_128K_PROFILE, C128_C64_PROFILE: C128_C64_PROFILE,
+    assemble: base.assemble, assembleNative: assembleNative, asmToPrg: asmToPrg, rawPrg: rawPrg,
+    compileReply: compileReply, generate: generate, normalizePlan: normalizePlan, readPlan: readPlan,
+    suggestTemplate: suggestTemplate, checkResult: checkResult, makeReport: makeReport,
+    normalizeProof: normalizeProof, resolveTemplate: resolveTemplate,
+    loadIntoEmulator: loadIntoEmulator, panel: panel
+  };
+  if (typeof window !== 'undefined') window.RHC128 = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  return api;
+}));
 
 </script>
 <script>

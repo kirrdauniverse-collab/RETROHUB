@@ -4518,6 +4518,196 @@ function tplBoksz(p0) {
     return finish('zene', p, P);
   }
 
+  /* AY-3-8912 zene szekvenszer OUT utasitasokkal (128K modban AY mindig be) */
+  function tplAyzene(p0) {
+    var p = params(p0, 'AY ZENE');
+    var steps = clampInt(p.raw.steps, 16, 8, 32);
+    var notesGoal = clampInt(p.raw.notes, Math.ceil(steps / 2), 1, steps);
+    var time = clampInt(p.raw.time, 240, 30, 600);
+    var preset = clampInt(p.raw.preset, 1, 0, 1);
+    var pitchPairs = [
+      [119,3],[112,3],[106,3],[100,3],[96,3],[90,3],[85,3],[80,3],
+      [76,3],[72,3],[68,3],[64,3],[55,2]
+    ];
+    var melody = [0, -1, 2, -1, 4, -1, 2, -1, 5, -1, 4, -1, 2, -1, 0, -1];
+    var init = [];
+    var ct0 = 0;
+    for (var i = 0; i < steps; i++) {
+      init.push(preset ? melody[i % melody.length] : -1);
+      if (init[i] >= 0) ct0++;
+    }
+    var spc = steps > 16 ? 1 : 2;
+    var P = new Prog();
+    var codes = header(P, p, ['star'], [
+      'O/P = LEPES, Q/A = HANGMAGASSAG',
+      'SPACE = HANG FEL/LE, G = AY LEJATSZAS',
+      'LEGALABB ' + notesGoal + ' HANG KELL A GYOZELEMHEZ',
+      'AY CHIP: 128K modban mindig be, 48K-n AY interface kell'
+    ]);
+    P.add('OUT 49152,7: OUT 49153,56');
+    P.add('OUT 49152,8: OUT 49153,15');
+    P.add('DIM n(' + steps + ')');
+    P.add('RESTORE {aymelody}');
+    P.add('FOR i=1 TO ' + steps + ': READ n(i): NEXT i');
+    P.add('LET cx=1: LET py=4: LET ct=' + ct0 + ': LET tm=' + time);
+    P.add('LET m$="AY DALLAM-SZERKESZTO"');
+    P.label('ayzedrw');
+    P.add('CLS: PRINT AT 0,0; INK ' + p.accent + '; PAPER ' + p.paper +
+      '; "AY HANG:";ct;"/' + notesGoal + ' IDO:";tm;"  "');
+    P.add('PRINT AT 1,2; INK ' + p.ink + '; PAPER ' + p.paper +
+      '; "AY-3-8912 DALLAM-SZERKESZTO"');
+    P.add('FOR r=4 TO 16');
+    P.add('FOR i=1 TO ' + steps);
+    P.add('PRINT AT r,2+i*' + spc + '; INK 1; PAPER ' + p.paper + '; "."');
+    P.add('IF i=cx THEN PRINT AT r,2+i*' + spc + '; INK 0; PAPER ' +
+      p.accent + '; "."');
+    P.add('IF n(i)=16-r THEN PRINT AT r,2+i*' + spc + '; INK 6; PAPER ' +
+      p.paper + '; CHR$ ' + codes.star);
+    P.add('NEXT i: NEXT r');
+    P.add('PRINT AT 16-py,0; INK 2; PAPER ' + p.paper + '; ">"');
+    P.add('PRINT AT 18,2; INK ' + p.ink + '; PAPER ' + p.paper +
+      '; "LEPES:";cx;" HANG:";py');
+    P.add('PRINT AT 19,0; INK ' + p.ink + '; PAPER ' + p.paper +
+      '; "O/P LEPES Q/A HANG SPACE FEL/LE"');
+    P.add('PRINT AT 20,0; INK ' + p.ink + '; PAPER ' + p.paper +
+      '; "G=AY LEJATSZAS C=TORLES 0=CSEND"');
+    P.add('PRINT AT 21,1; INK ' + p.accent + '; PAPER ' + p.paper + '; m$');
+    P.add('LET tk=0');
+    P.label('aywait');
+    P.add('LET k$=INKEY$');
+    P.add('IF k$="o" AND cx>1 THEN LET cx=cx-1: GO TO {ayzedrw}');
+    P.add('IF k$="p" AND cx<' + steps + ' THEN LET cx=cx+1: GO TO {ayzedrw}');
+    P.add('IF k$="q" AND py<12 THEN LET py=py+1: GO TO {ayzedrw}');
+    P.add('IF k$="a" AND py>0 THEN LET py=py-1: GO TO {ayzedrw}');
+    P.add('IF k$=" " THEN GO TO {ayzedtog}');
+    P.add('IF k$="0" THEN GO TO {ayzedrest}');
+    P.add('IF k$="c" THEN GO TO {ayzedclear}');
+    P.add('IF k$="g" THEN GO TO {ayzedplay}');
+    P.add('LET tk=tk+1: PAUSE 5');
+    P.add('IF tk>=10 THEN LET tk=0: LET tm=tm-1: PRINT AT 0,16; INK ' +
+      p.accent + '; PAPER ' + p.paper + '; "IDO:";tm;"  "');
+    P.add('IF tm<=0 THEN GO TO {lose}');
+    P.add('GO TO {aywait}');
+    P.label('ayzedtog');
+    P.add('IF n(cx)=py THEN LET n(cx)=-1: LET ct=ct-1: GO TO {ayzedrw}');
+    P.add('IF n(cx)<0 THEN LET ct=ct+1');
+    P.add('LET n(cx)=py: GO TO {ayzedrw}');
+    P.label('ayzedrest');
+    P.add('IF n(cx)>=0 THEN LET ct=ct-1');
+    P.add('LET n(cx)=-1: GO TO {ayzedrw}');
+    P.label('ayzedclear');
+    P.add('FOR i=1 TO ' + steps + ': LET n(i)=-1: NEXT i');
+    P.add('LET ct=0: GO TO {ayzedrw}');
+    P.label('ayzedplay');
+    P.add('CLS: PRINT AT 10,4; INK 6; PAPER 0; "AY LEJATSZAS..."');
+    P.add('FOR i=1 TO ' + steps);
+    P.add('LET f=n(i)');
+    P.add('IF f<0 THEN PAUSE 10: GO TO {ayzednext}');
+    P.add('RESTORE {aypitch}');
+    P.add('FOR j=0 TO f: READ lo,hi: NEXT j');
+    P.add('OUT 49152,0: OUT 49153,lo');
+    P.add('OUT 49152,1: OUT 49153,hi');
+    P.add('PAUSE 10');
+    P.label('ayzednext');
+    P.add('NEXT i');
+    P.add('OUT 49152,8: OUT 49153,0');
+    P.add('GO TO {ayzedrw}');
+    P.label('aypitch');
+    var pitchData = [];
+    pitchPairs.forEach(function (pp) { pitchData.push(pp[0], pp[1]); });
+    P.add('DATA ' + pitchData.join(','));
+    endScreen(P, 'SZEP AY DALLAMOT SZEREZTEL!', 'LEJART AZ IDO');
+    udgData(P, ['star']);
+    P.label('aymelody');
+    P.add('DATA ' + init.join(','));
+    return finish('ayzene', p, P);
+  }
+
+  /* 128K lapozott memoria demo: OUT 32765 lapozás, POKE/PEEK 49152+ */
+  function tplLapozas(p0) {
+    var p = params(p0, 'LAPOZAS DEMO');
+    var P = new Prog();
+    var codes = header(P, p, ['star'], [
+      'EZ A DEMO A 128K LAPOZOTT MEMORIAT MUTATJA BE',
+      'LAP 0 ES LAP 1 KOZOTT VALTUNK',
+      'NYOMJ GOMBOT A DEMO INDITASAHOZ'
+    ]);
+    P.add('OUT 32765,0');
+    P.add('POKE 49152,42');
+    P.add('OUT 32765,1');
+    P.add('POKE 49152,99');
+    P.add('OUT 32765,0');
+    P.add('LET a=PEEK 49152');
+    P.add('OUT 32765,1');
+    P.add('LET b=PEEK 49152');
+    P.add('OUT 32765,5');
+    P.add('CLS');
+    P.add('PRINT AT 4,2; INK 6; PAPER 0; \"LAPOZAS DEMO EREDMENYE\"');
+    P.add('PRINT AT 6,2; INK ' + p.ink + '; PAPER ' + p.paper + '; \"LAP 0 ERTEK: \"; a');
+    P.add('PRINT AT 8,2; INK ' + p.ink + '; PAPER ' + p.paper + '; \"LAP 1 ERTEK: \"; b');
+    P.add('IF a=42 AND b=99 THEN GO TO {win}');
+    P.add('GO TO {lose}');
+    endScreen(P, 'LAPOZAS MUKODIK!', 'HIBA TORTENT');
+    udgData(P, ['star']);
+    return finish('lapozas', p, P);
+  }
+
+  /* AY-3-8912 hangeffekt generator: lezer, robbanas, ugras, pickup */
+  function tplAyeffekt(p0) {
+    var p = params(p0, 'AY EFFEKT');
+    var P = new Prog();
+    var codes = header(P, p, ['star'], [
+      '1=LEZER 2=ROBBANAS 3=UGRAS 4=PICKUP',
+      'Q = KILITAS AZ EFFEKT TESZTBOL',
+      'AY CHIP HASZNALATA 128K MODBAN'
+    ]);
+    P.add('OUT 49152,8: OUT 49153,15');
+    P.label('efewait');
+    P.add('LET k$=INKEY$');
+    P.add('IF k$="1" THEN GO TO {efelaser}');
+    P.add('IF k$="2" THEN GO TO {efeboom}');
+    P.add('IF k$="3" THEN GO TO {efejump}');
+    P.add('IF k$="4" THEN GO TO {efepickup}');
+    P.add('IF k$="q" OR k$="Q" THEN GO TO {win}');
+    P.add('GO TO {efewait}');
+    P.label('efelaser');
+    P.add('OUT 49152,7: OUT 49153,62');
+    P.add('FOR f=800 TO 100 STEP -20');
+    P.add('LET lo=f-256*INT(f/256): LET hi=INT(f/256)');
+    P.add('OUT 49152,0: OUT 49153,lo');
+    P.add('OUT 49152,1: OUT 49153,hi');
+    P.add('PAUSE 2: NEXT f');
+    P.add('OUT 49152,8: OUT 49153,0: GO TO {efewait}');
+    P.label('efeboom');
+    P.add('OUT 49152,7: OUT 49153,55');
+    P.add('OUT 49152,6: OUT 49153,31');
+    P.add('FOR f=200 TO 50 STEP -10');
+    P.add('LET lo=f-256*INT(f/256): LET hi=INT(f/256)');
+    P.add('OUT 49152,0: OUT 49153,lo');
+    P.add('OUT 49152,1: OUT 49153,hi');
+    P.add('PAUSE 3: NEXT f');
+    P.add('OUT 49152,8: OUT 49153,0: GO TO {efewait}');
+    P.label('efejump');
+    P.add('OUT 49152,7: OUT 49153,62');
+    P.add('FOR f=100 TO 800 STEP 20');
+    P.add('LET lo=f-256*INT(f/256): LET hi=INT(f/256)');
+    P.add('OUT 49152,0: OUT 49153,lo');
+    P.add('OUT 49152,1: OUT 49153,hi');
+    P.add('PAUSE 2: NEXT f');
+    P.add('OUT 49152,8: OUT 49153,0: GO TO {efewait}');
+    P.label('efepickup');
+    P.add('OUT 49152,7: OUT 49153,62');
+    P.add('FOR f=400 TO 800 STEP 40');
+    P.add('LET lo=f-256*INT(f/256): LET hi=INT(f/256)');
+    P.add('OUT 49152,0: OUT 49153,lo');
+    P.add('OUT 49152,1: OUT 49153,hi');
+    P.add('PAUSE 2: NEXT f');
+    P.add('OUT 49152,8: OUT 49153,0: GO TO {efewait}');
+    endScreen(P, 'EFFEKT TESZT KESZ!', 'KILEPTEL');
+    udgData(P, ['star']);
+    return finish('ayeffekt', p, P);
+  }
+
   /* ---------------- 24. rajzolo kurzorral, szinekkel ---------------- */
   function tplRajz(p0) {
     var p = params(p0, 'RAJZOLO');
@@ -5082,6 +5272,9 @@ function tplBoksz(p0) {
     kviz: { desc: 'Kviz kerdesekkel, idovel, pontokkal', build: tplKviz },
     gepeles: { desc: 'Gepeles gyakorlo leeso betukkel', build: tplGepeles },
     zene: { desc: 'Zene szekvenszer BEEP hangokkal', build: tplZene },
+    ayzene: { desc: 'AY-3-8912 zene szekvenszer OUT utasitasokkal (128K mod)', build: tplAyzene },
+    lapozas: { desc: '128K lapozott memoria demo: OUT 32765, POKE/PEEK 49152+', build: tplLapozas },
+    ayeffekt: { desc: 'AY-3-8912 hangeffekt generator: lezer, robbanas, ugras, pickup', build: tplAyeffekt },
     rajzolo: { desc: 'Rajzolo program kurzorral, szinekkel', build: tplRajz },
     kaloz: { desc: 'Kalozkaland: hajo, kincs, agyu, szel', build: tplKaland2 },
     western: { desc: 'Western parbaj es kocsmai kaland', build: tplWestern }
@@ -5169,9 +5362,18 @@ function tplBoksz(p0) {
     orgMin: 24576, orgMax: 60000, addressLimit: 65536,
     columns: 32, rows: 24, sound: true
   };
+  var SPECTRUM_128K_PROFILE = {
+    name: 'ZX Spectrum 128 KB', memory: 128, memoryBytes: 131072,
+    imageLimit: 128000, basicLimit: 96000, machineCodeLimit: 98304,
+    orgMin: 32768, orgMax: 98303, addressLimit: 65536,
+    columns: 32, rows: 24, sound: true, ay: true, paging: true
+  };
 
   function spectrumProfile(memory) {
-    return parseInt(memory, 10) === 16 ? SPECTRUM_16K_PROFILE : SPECTRUM_48K_PROFILE;
+    var m = parseInt(memory, 10);
+    if (m === 16) return SPECTRUM_16K_PROFILE;
+    if (m === 128) return SPECTRUM_128K_PROFILE;
+    return SPECTRUM_48K_PROFILE;
   }
   function spectrumPlanInteger(value, min, max, fallback, notes, name) {
     var number = parseInt(value, 10);
@@ -5206,16 +5408,21 @@ function tplBoksz(p0) {
     var raw = supplied && typeof supplied === 'object' ? supplied : {};
     var notes = [];
     var memory = parseInt(raw.memory != null ? raw.memory : options.memory, 10);
-    if (!memory) memory = /16\s*k(?:b)?/i.test(String(request || '')) ? 16 : 48;
-    if (memory !== 16 && memory !== 48) {
+    if (!memory) {
+      var reqText = String(request || '');
+      if (/128\s*k(?:b)?/i.test(reqText)) memory = 128;
+      else if (/16\s*k(?:b)?/i.test(reqText)) memory = 16;
+      else memory = 48;
+    }
+    if (memory !== 16 && memory !== 48 && memory !== 128) {
       notes.push('A memória ' + memory + ' érték érvénytelen; 48K használva.');
       memory = 48;
     }
     var profile = spectrumProfile(memory);
     var genre = String(raw.genre || spectrumGuessGenre(request)).toLowerCase();
-    var maxLevels = profile.memory === 16 ? 3 : 9;
-    var maxEnemies = profile.memory === 16 ? 4 : 9;
-    var maxTime = profile.memory === 16 ? 250 : 300;
+    var maxLevels = profile.memory === 16 ? 3 : (profile.memory === 128 ? 15 : 9);
+    var maxEnemies = profile.memory === 16 ? 4 : (profile.memory === 128 ? 15 : 9);
+    var maxTime = profile.memory === 16 ? 250 : (profile.memory === 128 ? 600 : 300);
     var engine = String(raw.engine || 'basic').toLowerCase();
     if (['basic', 'mc', 'machine', 'gepikod', 'asm'].indexOf(engine) < 0) {
       notes.push('Ismeretlen engine: ' + engine + '; BASIC használva.');
@@ -5238,17 +5445,20 @@ function tplBoksz(p0) {
       sound: raw.sound !== false,
       title: spectrumPlanText(raw.title, 'RETROHUB SPECTRUM', 30, notes),
       graphics: String(raw.graphics || (profile.memory === 16 ?
-        'attribute-graphics/compact-16k' : 'attribute-graphics/full-48k')),
+        'attribute-graphics/compact-16k' : (profile.memory === 128 ?
+        'attribute-graphics/full-128k-ay' : 'attribute-graphics/full-48k'))),
       titleScreen: raw.titleScreen !== false,
       endScreens: raw.endScreens !== false,
       engine: engine
     };
     if (/\bHAM\b|\bAGA\b/i.test(plan.graphics)) {
       notes.push('A Spectrum nem HAM/AGA grafikus; attribute-graphics terv használva.');
-      plan.graphics = 'attribute-graphics/' + (profile.memory === 16 ? 'compact-16k' : 'full-48k');
+      plan.graphics = 'attribute-graphics/' + (profile.memory === 16 ? 'compact-16k' : (profile.memory === 128 ? 'full-128k-ay' : 'full-48k'));
     }
     if (profile.memory === 16 && engine !== 'basic') {
       notes.push('16K gépi kód: ORG 24576 és BUF 32000, a kód vége 32768 előtt.');
+    } else if (profile.memory === 128 && engine !== 'basic') {
+      notes.push('128K gépi kód: ORG 32768, lapozott memória (0xC000) és AY hang (0xC000/0xC001 port) használható.');
     }
     return { plan: plan, notes: notes, source: source || 'heuristic', profile: profile };
   }
@@ -5496,6 +5706,7 @@ function tplBoksz(p0) {
     basicToTap: basicToTap, asmToTap: asmToTap,
     compileReply: compileReply, generate: generate,
     SPECTRUM_16K_PROFILE: SPECTRUM_16K_PROFILE, SPECTRUM_48K_PROFILE: SPECTRUM_48K_PROFILE,
+    SPECTRUM_128K_PROFILE: SPECTRUM_128K_PROFILE,
     normalizePlan: spectrumNormalizePlan, readPlan: spectrumReadPlan,
     suggestTemplate: spectrumSuggestTemplate, checkResult: spectrumCheckResult,
     makeReport: spectrumMakeReport, normalizeProof: spectrumNormalizeProof,
