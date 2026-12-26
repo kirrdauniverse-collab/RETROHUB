@@ -1,7 +1,7 @@
 
 /* ================================================================
    RETROHUB v9 — RH mag-réteg (cores8)
-   createCore(mid): c64, c16, ht, tvc, primo, ent + RH.AMIGA (SAE)
+   createCore(mid): c64, c128, c16, ht, tvc, primo, ent + RH.AMIGA (SAE)
    Közös felület: mount/unmount/reset/matrix/typeText/loadFile/
    memRead/memWrite/screenWrite
    ================================================================ */
@@ -89,8 +89,9 @@
   function pushChar(core, steps) { steps.forEach(s => core._tq.push(s)); }
 
   /* ================= C64 ================= */
-  function makeC64() {
-    const m = new C64Family('c64');
+  function makeC64(profileKey) {
+    const isC128 = profileKey === 'c128';
+    const m = isC128 ? new C128Family() : new C64Family('c64');
     m.loadRoms({ basic: b64u8(ROM.c64basic), kernal: b64u8(ROM.c64kernal), char: b64u8(ROM.c64char) });
     /* CIA-portok bekötése a CPU buszra + minimál CIA1 Timer-A emuláció
        (a KERNAL bootja a $DC04/05 timer-IRQ-ra vár) */
@@ -138,7 +139,7 @@
     }
     /* runFrame felülírás, hogy a timer lépésenként számoljon */
     m.runFrame = function () {
-      const end = m.cpu.cycles + 19656;
+      const end = m.cpu.cycles + (m.frameCycles || 19656);
       let guard = 0;
       while (m.cpu.cycles < end && guard++ < 600000) {
         if (m.cpu.halted) { m.cpu.cycles += 1; break; }
@@ -174,6 +175,8 @@
       },
       unmount() { core._ctl.stop(); },
       reset() { m.reset(); },
+      setMode(mode) { return m.setMode(mode); },
+      loadNativeRoms(segments) { return m.loadNativeRoms(segments); },
       matrix(r, c, down) { m.setKey(r, c, down); },
       loadFile(name, u8) {
         let addr = null, data = null;
@@ -182,8 +185,17 @@
           const off = u8[64 + 8] | (u8[64 + 9] << 8) | (u8[64 + 10] << 16) | (u8[64 + 11] << 24);
           addr = u8[64 + 2] | (u8[64 + 3] << 8);
           data = u8.subarray(off, u8.length);
+        } else if (isC128 && /\.d64$/i.test(name)) {
+          if (!window.RHC128D64) return 'A D64 olvasó modul nincs betöltve';
+          const prg = window.RHC128D64.readPrg(u8);
+          addr = prg.data[0] | (prg.data[1] << 8); data = prg.data.subarray(2);
         } else { addr = u8[0] | (u8[1] << 8); data = u8.subarray(2); }
         if (addr == null || !data) return 'ismeretlen fájlformátum';
+        if (isC128 && m.mode === 'native') {
+          for (let i = 0; i < data.length && addr + i < 0x10000; i++) m.writeMem((addr + i) & 0xFFFF, data[i]);
+          m.cpu.pc = addr; m.cpu.sp = 0xFD;
+          return name + ' natív raw PRG betöltve a $' + addr.toString(16).toUpperCase() + ' címre; natív ROM és hardver bizonyítatlan';
+        }
         for (let i = 0; i < data.length && addr + i < 0x10000; i++) m.mem[(addr + i) & 0xFFFF] = data[i];
         /* v9.3.7: BASIC-program felismerés + programpointerek + automatikus indítás.
            Korábban a RUN üres programot futtatott: a KERNAL a $2D/$2F pointerek
@@ -207,14 +219,28 @@
         return res;
       },
       memRead(a) { return m.readMem(a & 0xFFFF); },
-      memWrite(a, v) { m.mem[a & 0xFFFF] = v & 0xFF; },
+      memWrite(a, v) {
+        if (isC128 && m.mode === 'native') m.writeMem(a & 0xFFFF, v);
+        else m.mem[a & 0xFFFF] = v & 0xFF;
+      },
       screenWrite(y, x, code) {
-        m.mem[0x0400 + (y & 31) * 40 + (x & 63)] = code & 0xFF;
-        m.mem[0xD800 + (y & 31) * 40 + (x & 63)] = 14;
+        if (isC128 && m.mode === 'native') {
+          m.writeMem(0x0400 + (y & 31) * 40 + (x & 63), code);
+          m.writeMem(0xD800 + (y & 31) * 40 + (x & 63), 14);
+        } else {
+          m.mem[0x0400 + (y & 31) * 40 + (x & 63)] = code & 0xFF;
+          m.mem[0xD800 + (y & 31) * 40 + (x & 63)] = 14;
+        }
       }
     };
     makeTyper(core, a => m.setKey(a.r, a.c, !!a.d));
     core.typeText = str => { for (const ch of String(str)) pushChar(core, charSteps(ch)); return true; };
+    if (isC128) {
+      window.__rhC128LoadPrg = function (bytes, mode) {
+        core.setMode(mode === 'native-c128' ? 'native' : 'c64-compatible');
+        return core.loadFile('RETROHUB-C128.prg', bytes);
+      };
+    }
     return core;
   }
 
@@ -854,6 +880,7 @@
   RH.createCore = function (mid) {
     switch (mid) {
       case 'c64': return makeC64();
+      case 'c128': return makeC64('c128');
       case 'c16': return makeC16();
       case 'ht': return makeHT();
       case 'tvc': return makeTVC();

@@ -28,6 +28,7 @@
     zx81: { n: 'Sinclair ZX81' },
     zxs: { n: 'ZX Spectrum 48K' },
     c64: { n: 'Commodore 64', fileAcc: '.prg,.p00,.t64', fileN: 'PRG / P00 / T64 programfájl', saveNote: 'Pillanatkép: VEZÉRLÉS csoport.' },
+    c128: { n: 'Commodore 128', fileAcc: '.prg,.p00,.t64,.d64', fileN: 'PRG / P00 / T64 / D64 (első PRG)', saveNote: 'Pillanatkép: VEZÉRLÉS csoport; natív C128 pillanatkép nem bizonyított.' },
     c16: { n: 'Commodore 16 / Plus/4', fileAcc: '.prg,.t64', fileN: 'PRG programfájl / T64 szalagkép', saveNote: 'Pillanatkép: VEZÉRLÉS csoport.' },
     ht: { n: 'HT1080Z (TRS-80 Model I)', fileAcc: '.cmd,.cas,.bas,.txt', fileN: 'CMD (system) / CAS / BASIC forrás', saveNote: 'Pillanatkép: VEZÉRLÉS csoport.' },
     tvc: { n: 'Videoton TVC 64+', fileAcc: '.cas,.txt', fileN: 'CAS kazettafájl', saveNote: 'Pillanatkép: VEZÉRLÉS csoport.' },
@@ -73,7 +74,7 @@
       (m.pal || []).forEach(k => { const s = el('span', 'sw'); s.style.background = k; w.append(s); });
       fr.append(w);
     }
-    const roms = { c64: 'BASIC 8K + KERNAL 8K + CHAR 4K', c16: 'BASIC 16K + KERNAL 16K', ht: 'HT1.ROM 12K (TRS-80 Level II)', tvc: 'TVC 2.2 sys 16K + ext 8K', primo: 'B64 ROM 16K', ent: 'EXOS 32K + BASIC 16K', amiga: 'AROS Kickstart 512K + Ext', zx81: 'ZX81 ROM 8K', zxs: 'Spectrum ROM 16K' };
+    const roms = { c64: 'BASIC 8K + KERNAL 8K + CHAR 4K', c128: 'C64-kompatibilis BASIC/KERNAL/CHAR; natív C128 ROM nincs beágyazva', c16: 'BASIC 16K + KERNAL 16K', ht: 'HT1.ROM 12K (TRS-80 Level II)', tvc: 'TVC 2.2 sys 16K + ext 8K', primo: 'B64 ROM 16K', ent: 'EXOS 32K + BASIC 16K', amiga: 'AROS Kickstart 512K + Ext', zx81: 'ZX81 ROM 8K', zxs: 'Spectrum ROM 16K' };
     fr.append(el('p', 'help', 'ROM: ' + (roms[mid] || '—')));
     /* v9.4.7: a megszűnt VEZÉRLÉS csoport átvett funkciói */
     const vez = el('div');
@@ -185,6 +186,7 @@
       zx81: 'You write Sinclair ZX81 BASIC programs for a 16 KB machine. Reply ONLY with the listing, line numbers included, one statement per line, UPPERCASE, no accents (A-Z, 0-9 and . , - + * / = < > ( ) ? : ; " $ only). Screen 32x24 monochrome, PRINT AT row,col with rows 0-21 only (rows 22-23 scroll), PLOT/UNPLOT on a 64x44 grid with y=0 at the BOTTOM, block graphics and inverse characters for shading, no sound. Available: PRINT, LET, IF..THEN (no ELSE), FOR..NEXT, GOTO, GOSUB/RETURN, INPUT, PAUSE, CLS, RND, INT, PEEK, POKE, INKEY$, CHR$, CODE, LEN, STR$, VAL, DIM. String variables are single letter plus $. Movement keys 5/6/7/8 with INKEY$; erase the hero before redrawing. Keep lines short and the program small enough for 16 KB with the display file. Traps: invalid character codes in the display file freeze strict emulators; CDFLAG must stay 64 (SLOW) in saved .p files; keyboard must be read via LAST_K/INKEY$, never by polling IN A,(254) which restarts VSYNC; table indexes must be range-checked or the print loop runs forever.',
       zxs: 'You write ZX Spectrum 48K BASIC programs. Reply ONLY with the listing, line numbers included. Screen 32x24, PRINT AT row,col rows 0-21 only (22-23 scroll), PLOT/DRAW/CIRCLE pixel coords y=0 at BOTTOM. Colours 0-7 (black blue red magenta green cyan yellow white): BORDER/PAPER/INK/BRIGHT/FLASH, one INK+PAPER per 8x8 attribute cell (attribute clash), set PAPER before CLS. Sound BEEP duration,pitch (semitones from middle C), short effects only, 48K beeper only. INKEY$ q/a/o/p movement, space fire, PAUSE n frames. UDG: POKE USR "a"+i,byte defines CHR$ 144. Array names and FOR variables are a SINGLE letter only; no MOD operator (use a-b*INT(a/b)); no accents in text. DATA/READ/RESTORE for maps, RESTORE before re-reading on restart. Machine code ORG 32768, screen bitmap 16384, attributes 22528, keyboard IN A,(254) active low or LAST_K 23560, beeper OUT (254) bit 4. For full games with templates, BASIC/.tap compilation and 3-round repair use the Spectrum AI panel below.',
       c64: 'You write Commodore 64 BASIC V2 programs. Reply ONLY with the BASIC listing, line numbers included, no explanation.',
+      c128: 'You write Commodore 128 programs. Use the C128 AI panel for machine-code templates. C64-compatible mode is not native C128 proof; native ROM and hardware tests are not run.',
       c16: 'You write Commodore 16 / Plus/4 BASIC 3.5 programs. Reply ONLY with the listing, line numbers included.',
       ht: 'You write TRS-80 Level II BASIC programs for a 64x16 text screen. Reply ONLY with the listing, line numbers included.',
       tvc: 'You write Videoton TVC BASIC programs. Reply ONLY with the listing, line numbers included.',
@@ -226,6 +228,7 @@
     if (mid === 'c16' && window.RHC16) fr.append(window.RHC16.panel(el, row, btn, help, log));
     /* v9.4.22+: C64 AI-generálási kör (RHC64), 22 gépi kódú váz (19 játék + 3 app), VIC-II sprite + SID + joystick, .prg */
     if (mid === 'c64' && window.RHC64) fr.append(window.RHC64.panel(el, row, btn, help, log));
+    if (mid === 'c128' && window.RHC128) fr.append(window.RHC128.panel(el, row, btn, help, log));
     /* v9.4.28: Amiga AI-generálási kör (RHAMIGAGEN), 21 gépi kódú 68000 játékváz, 4 bitplane/16 szín, copper gradiens+scroll, blitter BOB, sprite, 4 csatornás Paula zene, joystick, bootblock .adf */
     if (mid === 'amiga' && window.RHAMIGAGEN) fr.append(window.RHAMIGAGEN.panel(el, row, btn, help, log));
     return fr;

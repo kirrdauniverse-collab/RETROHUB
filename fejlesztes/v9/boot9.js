@@ -247,7 +247,7 @@
       devOpen(id) { RHGEN.openTool(mid, id); }
     });
   }
-  ['c64', 'c16', 'ht', 'tvc', 'primo', 'ent', 'amiga'].forEach(registerCore);
+  ['c64', 'c128', 'c16', 'ht', 'tvc', 'primo', 'ent', 'amiga'].forEach(registerCore);
 
   /* ---------- vezérlés: reset / pause / fájl ---------- */
   RH.doReset = function (mid) {
@@ -263,6 +263,7 @@
   RH.fileOpen = function (mid) {
     if (mid === 'amiga') rhFile.accept = '.adf,.adz,.adf.gz,.hdf,.vhd,.hd0';
     else if (mid === 'c64') rhFile.accept = '.prg,.p00,.t64';
+    else if (mid === 'c128') rhFile.accept = '.prg,.p00,.t64,.d64';
     else if (mid === 'primo') rhFile.accept = '.pp,.ptp';
     else if (mid === 'ht') rhFile.accept = '.cmd,.cas,.bas,.txt';
     else if (mid === 'c16') rhFile.accept = '.prg';
