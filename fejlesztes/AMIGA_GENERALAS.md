@@ -1,10 +1,11 @@
 # Amiga AI-generálási kör (RHAMIGAGEN) — v9.4.28
 
 A ZX81 → Spectrum → TVC → C16 → C64 felfelé portolás elve szerint az
-Amiga (A500) a következő platform. A v9.4.26-os 9 vázas részhalmaz
-után a v9.4.28 **mind a 21 RETROHUB-műfajt** tartalmazza gépi kódú
-(68000) vázként, és a motor az Amiga hardverét használja ki, nem
-csak karakterrácsot rajzol.
+Amiga (A500/A1200) a következő platform. A v9.4.26-os 9 vázas részhalmaz
+után a v9.4.28 **mind a 21 RETROHUB-műfajt** tartalmazta gépi kódú
+(68000) vázként; a további fejlesztés a készletet **23 vázzal** bővítette
+Ponggal és pixel painttel, valamint A500/A1200 AI-profilokat adott.
+A motor az Amiga hardverét használja ki, nem csak karakterrácsot rajzol.
 
 ## Mit tud a motor
 
@@ -39,14 +40,14 @@ csak karakterrácsot rajzol.
   joystick port 2 (JOY1DAT + tűz $BFE001), cím- és végképernyő,
   HUD, térkép-segédek, háttérminták, beállításképernyő.
 - Panel az Amiga oldalon: generálás RHAI-n keresztül 3 körös
-  javítási körrel, `.adf` letöltés, sablonválasztó mind a 21
+  javítási körrel, `.adf` letöltés, sablonválasztó mind a 23
   vázra, DF0-behelyezési kísérlet a beépített magba őszinte
   visszajelzéssel.
 - A modell `amiga-template` JSON-t vagy 68000 `asm` blokkot adhat;
   `engine:"basic"` őszinte hibával elutasítva, ismeretlen műfaj
   hibát ad a meglévő sablonok listájával.
 
-## A 21 váz
+## A 23 váz
 
 Korábbi 9: labirintus, galaga, pacman, snake, breakout, autos,
 sokoban, platform, szamologep.
@@ -78,6 +79,10 @@ v9.4.28-ben portolt 12 (felfelé, a Spectrum/C64 műfajkészletből):
 - **naptar**: naptár app szökőévvel, napjelöléssel; year, month.
 - **szovegszerkeszto**: szövegszerkesztő gépeléssel, kurzorral,
   számlálókkal; opció text.
+- **pong**: két ütő, AI ellenfél, pontszám, életek, időzítő és
+  célpontszám; Q/A függőleges, O/P vízszintes mozgás, ESC kilépés.
+- **paint**: hardver-sprite kurzor, 9 szín, SPACE pont és RETURN
+  vonal rajzolása, Q/A/O/P mozgás, ESC kilépés.
 
 Globális opciók minden vázra: `loadingScreen`, `background`
 (stars/checker/grid/dots), `settings`, `sprites`, `music`.
@@ -165,3 +170,25 @@ bizonyított (inkább 5–10 fps reális), az FPS gépi kódja a
 kifejtett panelek miatt 81 692 bájt, a Settlers térkép
 kirajzolása induláskor lassú; valódi hardver és SAE böngészős
 próba továbbra is hátravan.
+
+## A500/A1200, Pong és pixel paint — aktuális bizonyíték
+
+- `node fejlesztes/v9/teszt-amiga.js`: 23 váz × 6 paraméterezés,
+  ADF/bootblock ellenőrzés, A500/A1200 metaadatok, `compileReply`
+  és korlátozott `generate` javítókör; mind a 23 váz mindkét
+  AI-profillal — 419 ellenőrzés zöld.
+- `python3 fejlesztes/v9/teszt-amiga-runtime.py`: determinisztikus
+  `ami-sim` tesztek a Pong ütőütközéseire, pontszámra, életekre és
+  billentyű-bitekre; a paint pont/vonal bitplane-írásaira, szín- és
+  koordináta-kezelésre. A folyamatos billentyűvezérelt próba a fő
+  ciklusban is ellenőrzi a mozgást, rajzolást és ESC-visszatérést.
+  Ez szimulátoros bizonyíték, nem teljes játék-végigjátszás és nem
+  valódi hardver.
+- `node fejlesztes/v9/teszt-amiga-html.js`: a forrás és a beágyazott
+  Amiga/engine script pontos egyezése, valamint JavaScript-szintaktika.
+- Az A500/A1200 választó az AI-kimenet profilját jelöli. A tényleges
+  SAE modellt a meglévő Kickstart 1.3/3.1 kapcsoló választja
+  (A500/68000, illetve A1200/68020). A sablonok 68000-kompatibilis
+  kódot használnak; natív AGA/68020, FS-UAE/UAE, böngészős SAE,
+  képernyőkép és valódi Amiga hardveres bizonyíték a két új vázra
+  nem készült.

@@ -8,7 +8,6 @@ hardverhasználatát fedi le. Használat:
 A keys: keret:billentyu:idotartam (keret = wait_vbl hívások száma).
 """
 import argparse, struct, sys
-from PIL import Image
 
 KEYS = {'SPACE':0x40,'ESC':0x45,'RETURN':0x44,'ENTER':0x43,'BS':0x41,
         'UP':0x4C,'DOWN':0x4D,'RIGHT':0x4E,'LEFT':0x4F,'TAB':0x42,'DEL':0x46}
@@ -428,6 +427,7 @@ class Sim:
                 last_check=self.instr; self.frames+=1; self.apply_keys()
         return self.frames
     def render(self,scale=2):
+        from PIL import Image
         # copper lista feldolgozása soronként
         pal=[0]*32; scroll=[0]*256; linepal=[]
         regs={}
