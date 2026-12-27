@@ -34,7 +34,9 @@
     tvc: { n: 'Videoton TVC 64+', fileAcc: '.cas,.txt', fileN: 'CAS kazettafájl', saveNote: 'TVC: pillanatkép mentés/betöltés él (VEZÉRLÉS csoport, v9.3) — CAS-betöltés és begépelés szintén.' },
     primo: { n: 'Primo B-64', fileAcc: '.pp,.ptp,.txt', fileN: 'PP quickload / PTP kazetta', saveNote: 'Primo: pillanatkép mentés/betöltés él (VEZÉRLÉS csoport, v9.3) — PP quickload és begépelés szintén.' },
     ent: { n: 'Enterprise 64/128', fileAcc: '.tap,.txt', fileN: 'TAP kazettafájl', saveNote: 'Enterprise: pillanatkép mentés/betöltés él (VEZÉRLÉS csoport, v9.3) — begépelés szintén.' },
-    amiga: { n: 'Commodore Amiga 500 (SAE mag)', fileAcc: '.adf,.adz,.adf.gz,.hdf,.vhd,.hd0', fileN: 'ADF/ADZ lemez (DF0) vagy HDF merevlemez (IDE0)', saveNote: 'Amiga: a lemezműveletek élnek (ADF → DF0, HDF → IDE0/A1200), pillanatkép nem.' }
+    amiga: { n: 'Commodore Amiga 500 (SAE mag)', fileAcc: '.adf,.adz,.adf.gz,.hdf,.vhd,.hd0', fileN: 'ADF/ADZ lemez (DF0) vagy HDF merevlemez (IDE0)', saveNote: 'Amiga: a lemezműveletek élnek (ADF → DF0, HDF → IDE0/A1200), pillanatkép nem.' },
+    nes: { n: 'Nintendo NES (AI iNES-port)', fileAcc: '.nes', fileN: 'iNES ROM letöltése', saveNote: 'NES: profilgép, mag nincs; .nes letöltés.' },
+    snes: { n: 'Super Nintendo (hardverfüggetlen referencia)', fileAcc: '.js', fileN: 'JavaScript referencia forrás', saveNote: 'SNES: profilgép, mag nincs; hardverfüggetlen forrás.' }
   };
 
   /* ---------------- eseménynapló ---------------- */
@@ -215,7 +217,9 @@
       tvc: 'You write Videoton TVC BASIC programs. Reply ONLY with the listing, line numbers included.',
       primo: 'You write Primo BASIC programs. Reply ONLY with the listing, line numbers included.',
       ent: 'You write Enterprise BASIC programs. Reply ONLY with the listing, line numbers included.',
-      amiga: 'You write short AmigaBASIC programs. Reply ONLY with the listing, line numbers included.'
+      amiga: 'You write short AmigaBASIC programs. Reply ONLY with the listing, line numbers included.',
+      nes: 'You write NES 6502 assembly skeletons for the NES PPU and controller. Reply with original iNES/CHR-compatible code and do not claim emulator proof.',
+      snes: 'You port hardware-independent graphics and game logic for a SNES adapter. Clearly separate reference code from native SNES proof.'
     };
     const ta = el('textarea'); ta.rows = 4; ta.placeholder = 'Kérés (pl.: írj egy pattogó labda demót!)';
     const out = el('div', 'rh-ai-log', 'Válasz itt jelenik meg. Szolgáltató: a 🤖 AI gombnál állítható.');
@@ -241,6 +245,8 @@
         log('AI-program begépelve (' + lines.length + ' sor).');
       })));
     fr.append(help('A szolgáltató és a kulcs a fejlécben lévő 🤖 AI gombbal állítható. Éjszakai módban a hálózat nélküli hívások automatikusan tartalék-láncra váltanak.'));
+    if (mid === 'nes' && window.RHNESGEN) fr.append(window.RHNESGEN.panel(el, row, btn, help, log));
+    if (mid === 'snes' && window.RHSNESGEN) fr.append(window.RHSNESGEN.panel(el, row, btn, help, log));
     return fr;
   }
 
