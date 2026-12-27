@@ -775,7 +775,7 @@ var MODS=[
 {id:'tvc',real:1,n:'Videoton TVC 64+',y:1986,k:'8',cpu:'Z80 @ 3,5 MHz',ram:'64 KB',res:[512,240],txt:'32×24 / 40×25',col:16,gfx:'text',snd:'beep',st:'RÉSZLEGES (kijelzés korlátozott)',pal:['#000','#f00','#0f0','#ff0','#00f','#f0f','#0ff','#fff'],boot:'\n\n\n\nTVC 64+\nVIDEOTON\n\nREADY'},
 {id:'primo',real:1,n:'Primo B-64',y:1984,k:'8',cpu:'U880D (Z80) @ 3,5 MHz',ram:'64 KB',res:[256,192],txt:'32×24',col:2,gfx:'text',snd:'beep',st:'MŰKÖDIK (kijelzés közelítő)',pal:['#000','#fff'],boot:'\n\n\n\n\n\nPRIMO B64\n\nReady'},
 {id:'ent',real:1,n:'Enterprise 64/128',y:1984,k:'8',cpu:'Z80 @ 4 MHz',ram:'64/128 KB',res:[672,256],txt:'52×26',col:256,gfx:'pixel',snd:'DAVE 4 csat.',st:'RÉSZLEGES (kijelzés korlátozott)',pal:['#000','#fff','#f00','#0f0','#00f','#ff0','#0ff','#f0f'],boot:'\n\n\n\nENTERPRISE COMPUTERS\nEXOS 2.1\n\nREADY'},
-{id:'amiga',real:1,n:'Commodore Amiga 500',y:1987,k:'16',cpu:'68000 @ 7,16 MHz',ram:'512 KB–1 MB',res:[320,256],txt:'80×32',col:4096,gfx:'pixel',snd:'Paula 4×8 bit',st:'MŰKÖDIK (SAE mag, csak-ROM boot; ADF kézzel helyezhető)',pal:['#05a','#fff','#000','#f80','#d00','#0a0','#fd0','#aaa'],boot:'\n\n\n\n\n\n\n\n         [ Kickstart 1.3 ]\n\n      Tedd be a Workbench lemezt'},
+{id:'amiga',real:1,n:'Commodore Amiga 500/1200',y:1987,k:'16',cpu:'68000/68020 (KS szerint)',ram:'512 KB–2 MB (KS szerint)',res:[320,256],txt:'80×32',col:4096,gfx:'pixel',snd:'Paula 4×8 bit',st:'SAE mag; KS 1.3=A500, KS 3.1=A1200; natív AGA teszt nincs',pal:['#05a','#fff','#000','#f80','#d00','#0a0','#fd0','#aaa'],boot:'\n\n\n\n\n\n\n\n         [ Kickstart 1.3 ]\n\n      Tedd be a Workbench lemezt'},
 {id:'c128',n:'Commodore 128',y:1985,k:'8',cpu:'8502 @ 1–2 MHz',ram:'128 KB',res:[320,200],txt:'40/80×25',col:16,gfx:'pixel',snd:'SID 6581',st:'PROFIL (mag nincs)',pal:['#000','#fff','#883932','#67b6bd','#8b5429','#55a049','#40318d','#bfce72'],boot:'\n\n    **** COMMODORE 128 BASIC V7 ****\n\n 122365 BASIC BYTES FREE\n\nREADY.'},
 {id:'vic20',n:'Commodore VIC-20',y:1980,k:'8',cpu:'6502 @ 1,02 MHz',ram:'5 KB',res:[176,184],txt:'22×23',col:16,gfx:'pixel',snd:'VIC hang',st:'PROFIL (mag nincs)',pal:['#000','#fff','#a4406c','#7fbfc6','#8b5429','#55a049','#40318d','#bfce72'],boot:'\n\n**** COMMODORE VIC-20 ****\n\n 3583 BASIC BYTES FREE\n\nREADY.'},
 {id:'abc80',n:'Luxor ABC 80',y:1978,k:'8',cpu:'Z80 @ 3 MHz',ram:'16–32 KB',res:[240,240],txt:'40×25',col:2,gfx:'text',snd:'nincs',st:'PROFIL (mag nincs)',pal:['#000','#fff'],boot:'\n\nABC 80\nLUXOR\n\nREADY'},
@@ -80317,7 +80317,7 @@ function ScriptedAmigaEmulator() {
     tvc: { n: 'Videoton TVC 64+', fileAcc: '.cas,.txt', fileN: 'CAS kazettafájl', saveNote: 'Pillanatkép: VEZÉRLÉS csoport.' },
     primo: { n: 'Primo B-64', fileAcc: '.pp,.ptp,.txt', fileN: 'PP quickload / PTP kazetta', saveNote: 'Pillanatkép: VEZÉRLÉS csoport.' },
     ent: { n: 'Enterprise 64/128', fileAcc: '.tap,.txt', fileN: 'TAP kazettafájl', saveNote: 'Pillanatkép: VEZÉRLÉS csoport.' },
-    amiga: { n: 'Commodore Amiga 500 (SAE mag)', fileAcc: '.adf,.adz,.adf.gz,.hdf,.vhd,.hd0', fileN: 'ADF/ADZ lemez (DF0) vagy HDF merevlemez (IDE0)', saveNote: 'Amiga: pillanatkép nincs; ADF/HDF lemezműveletek élnek.' }
+    amiga: { n: 'Commodore Amiga 500/1200 (SAE mag)', fileAcc: '.adf,.adz,.adf.gz,.hdf,.vhd,.hd0', fileN: 'ADF/ADZ lemez (DF0) vagy HDF merevlemez (IDE0)', saveNote: 'Amiga: pillanatkép nincs; ADF/HDF lemezműveletek élnek.' }
   };
 
   /* ---------------- eseménynapló ---------------- */
@@ -80510,8 +80510,11 @@ function ScriptedAmigaEmulator() {
     if (mid === 'c16' && window.RHC16) fr.append(window.RHC16.panel(el, row, btn, help, log));
     /* v9.4.22: C64 AI-generálási kör (RHC64), 21 gépi kódú játékváz, VIC-II sprite + SID + joystick, .prg */
     if (mid === 'c64' && window.RHC64) fr.append(window.RHC64.panel(el, row, btn, help, log));
-    /* v9.4.28: Amiga AI-generálási kör (RHAMIGAGEN), 21 gépi kódú 68000 játékváz, 4 bitplane/16 szín, copper gradiens+scroll, blitter BOB, pixel primitívek (plot/hline/rect/dither/line/trapéz/korong), sprite, 4 csatornás Paula zene 64 lépéssel, joystick, bootblock .adf */
-    if (mid === 'amiga' && window.RHAMIGAGEN) fr.append(window.RHAMIGAGEN.panel(el, row, btn, help, log));
+    /* v9.4.29: Amiga AI-generálási kör (RHAMIGAGEN), 23 gépi kódú 68000 játékváz és A500/A1200 AI-profilok, 4 bitplane/16 szín, copper gradiens+scroll, blitter BOB, pixel primitívek (plot/hline/rect/dither/line/trapéz/korong), sprite, 4 csatornás Paula zene 64 lépéssel, joystick, bootblock .adf */
+    if (mid === 'amiga' && window.RHAMIGAGEN) {
+      const model = window.RH && RH.AMIGA && RH.AMIGA.ksSel === '31' ? 'a1200' : 'a500';
+      fr.append(window.RHAMIGAGEN.panel(el, row, btn, help, log, model));
+    }
     return fr;
   }
 
@@ -125578,10 +125581,11 @@ dbLines(buf, 20));
 </script>
 <script>
 /* ================================================================
-   RETROHUB v9.4.28 — RHAMIGAGEN: Commodore Amiga 500 AI-generálási kör
+   RETROHUB v9.4.29 — RHAMIGAGEN: Commodore Amiga 500/1200 AI-generálási kör
    Felfelé portolás ZX81/Spectrum/TVC/C16/C64 után (Sanyi szabálya):
-   a 21 műfajból bizonyított részhalmaz gépi kódú (68000) vázként,
+   a 23 gépi kódú (68000) váz és az A500/A1200 AI-profilok,
    az Amiga erősségeivel:
+   - A kimenet 68000-kompatibilis; a natív AGA/68020 futtatás nincs bizonyítva
    - Copper: képernyő-vezérlés, 8 sávos raszter-gradiens, HUD alatti
      finom-scroll split (BPLCON1), betöltő szivárvány, hardver
      sprite címképernyőn és játékban (sprite_set)
@@ -125612,6 +125616,32 @@ dbLines(buf, 20));
   var ORG = 0x30000;          /* payload betöltési cím (chip RAM) */
   var MAX_PAYLOAD = 0x18000;  /* 96 KB, $30000-$47FFF, bitplane $50000 alatt */
   var ADF_SIZE = 901120;      /* 80 sáv * 2 oldal * 11 szektor * 512 */
+  var AMIGA_500_PROFILE = {
+    id: 'a500', name: 'Commodore Amiga 500', cpu: '68000', chipset: 'OCS/ECS',
+    memoryBytes: 524288, chipRAM: 524288, aga: false, templateCPU: '68000'
+  };
+  var AMIGA_1200_PROFILE = {
+    id: 'a1200', name: 'Commodore Amiga 1200', cpu: '68020', chipset: 'AGA',
+    memoryBytes: 2097152, chipRAM: 2097152, aga: true, templateCPU: '68000-compatible'
+  };
+  function normalizeModel(model) {
+    var value = String(model && model.id || model || 'a500').toLowerCase();
+    return value === 'a1200' || value === 'amiga1200' || value === '1200' ?
+      AMIGA_1200_PROFILE : AMIGA_500_PROFILE;
+  }
+  function modelFromParams(p) {
+    return p && (p.model || p.machine || (p.options && p.options.model));
+  }
+  function withModel(result, model) {
+    var profile = normalizeModel(model);
+    result.model = profile.id;
+    result.profile = profile.name;
+    result.cpu = profile.cpu;
+    result.chipset = profile.chipset;
+    result.compatibleModels = ['a500', 'a1200'];
+    result.proof = { emulator: 'not-run', hardware: 'not-run', nativeAGA: 'not-run' };
+    return result;
+  }
 
   function clampInt(v, def, min, max) {
     v = parseInt(v, 10);
@@ -126267,10 +126297,10 @@ dbLines(buf, 20));
     adf[6] = (chk >>> 8) & 0xFF; adf[7] = chk & 0xFF;
     return adf;
   }
-  function asmToAdf(source) {
+  function asmToAdf(source, model) {
     var r = assemble68k(source, ORG);
-    return { adf: makeAdf(r.bytes), size: ADF_SIZE, mcSize: r.size,
-             kind: 'asm', bytes: null };
+    return withModel({ adf: makeAdf(r.bytes), size: ADF_SIZE, mcSize: r.size,
+             kind: 'asm', bytes: null }, model);
   }
 
   /* ---------------- közös 68000 motor ----------------
@@ -127890,8 +127920,8 @@ dbLines(buf, 20));
       .join('\n');
     var r = assemble68k(src, ORG);
     var adf = makeAdf(r.bytes);
-    return { adf: adf, bytes: adf, size: ADF_SIZE, mcSize: r.size,
-             kind: 'template', desc: desc, source: src };
+    return withModel({ adf: adf, bytes: adf, size: ADF_SIZE, mcSize: r.size,
+             kind: 'template', desc: desc, source: src }, modelFromParams(P.raw));
   }
 
   /* ---------------- vázak ---------------- */
@@ -140287,6 +140317,438 @@ dbLines(buf, 20));
       L);
   }
 
+  function tplPong(p) {
+    var P = params(p, 'PONG');
+    var target = clampInt(p && p.target, 7, 3, 15);
+    var L = [];
+    function a(s) { L.push(s); }
+    a('game_start:');
+    a('        jsr pg_setup');
+    a('pg_loop: jsr wait_vbl');
+    a('        jsr tick_timer');
+    a('        tst.w d0');
+    a('        bne pg_lose');
+    a('        jsr hud_draw');
+    a('        jsr read_input');
+    a('        move.w d0,pg_in');
+    a('        andi.w #32,d0');
+    a('        bne pg_quit');
+    a('        move.w pg_in,d0');
+    a('        andi.w #15,d0');
+    a('        beq pg_pclamp');
+    a('        jsr pg_erase_player');
+    a('        move.w pg_in,d0');
+    a('        andi.w #1,d0');
+    a('        beq pg_pno_up');
+    a('        subq.w #1,pg_py');
+    a('pg_pno_up: move.w pg_in,d0');
+    a('        andi.w #2,d0');
+    a('        beq pg_pno_down');
+    a('        addq.w #1,pg_py');
+    a('pg_pno_down: move.w pg_in,d0');
+    a('        andi.w #4,d0');
+    a('        beq pg_pno_left');
+    a('        subq.w #1,pg_px');
+    a('pg_pno_left: move.w pg_in,d0');
+    a('        andi.w #8,d0');
+    a('        beq pg_pclamp');
+    a('        addq.w #1,pg_px');
+    a('pg_pclamp: cmpi.w #3,pg_py');
+    a('        bge pg_pok');
+    a('        move.w #3,pg_py');
+    a('pg_pok: cmpi.w #23,pg_py');
+    a('        ble pg_xclamp');
+    a('        move.w #23,pg_py');
+    a('pg_xclamp: cmpi.w #4,pg_px');
+    a('        bge pg_pdraw');
+    a('        move.w #4,pg_px');
+    a('pg_pdraw: cmpi.w #17,pg_px');
+    a('        ble pg_pdraw_go');
+    a('        move.w #17,pg_px');
+    a('pg_pdraw_go: jsr pg_draw_player');
+    a('        jsr pg_ai');
+    a('        addq.w #1,pg_t');
+    a('        move.w pg_t,d0');
+    a('        cmp.w pg_pace,d0');
+    a('        blt pg_loop');
+    a('        move.w #0,pg_t');
+    a('        jsr pg_ball_step');
+    a('        tst.w d0');
+    a('        beq pg_loop');
+    a('        cmpi.w #1,d0');
+    a('        beq pg_win');
+    a('        cmpi.w #2,d0');
+    a('        beq pg_lose');
+    a('        bra pg_loop');
+    a('pg_win: moveq #1,d0');
+    a('        rts');
+    a('pg_lose: moveq #0,d0');
+    a('        rts');
+    a('pg_quit: moveq #2,d0');
+    a('        rts');
+    a('pg_setup:');
+    a('        jsr cls');
+    a('        jsr bg_draw');
+    a('        moveq #3,d0');
+    a('        moveq #2,d1');
+    a('        move.w #34,d2');
+    a('        move.w #26,d3');
+    a('        jsr draw_border');
+    a('        move.w #0,pg_i');
+    a('pg_center: move.b #124,d0');
+    a('        move.w #20,d1');
+    a('        move.w pg_i,d2');
+    a('        moveq #2,d3');
+    a('        moveq #0,d4');
+    a('        jsr put_char');
+    a('        addq.w #2,pg_i');
+    a('        cmpi.w #26,pg_i');
+    a('        blt pg_center');
+    a('        move.w #4,pg_px');
+    a('        move.w #14,pg_py');
+    a('        jsr pg_draw_player');
+    a('        move.w #35,pg_ax');
+    a('        move.w #14,pg_ay');
+    a('        jsr pg_draw_ai');
+    a('        jsr pg_ball_reset');
+    a('        jsr pg_draw_ball');
+    a('        rts');
+    a('pg_erase_player:');
+    a('        move.w #0,pg_i');
+    a('pg_ep_l: move.b #32,d0');
+    a('        move.w pg_px,d1');
+    a('        move.w pg_py,d2');
+    a('        add.w pg_i,d2');
+    a('        moveq #1,d3');
+    a('        moveq #0,d4');
+    a('        jsr put_char');
+    a('        addq.w #1,pg_i');
+    a('        cmpi.w #5,pg_i');
+    a('        blt pg_ep_l');
+    a('        rts');
+    a('pg_draw_player:');
+    a('        move.w #0,pg_i');
+    a('pg_dp_l: move.b #61,d0');
+    a('        move.w pg_px,d1');
+    a('        move.w pg_py,d2');
+    a('        add.w pg_i,d2');
+    a('        moveq #1,d3');
+    a('        moveq #0,d4');
+    a('        jsr put_char');
+    a('        addq.w #1,pg_i');
+    a('        cmpi.w #5,pg_i');
+    a('        blt pg_dp_l');
+    a('        rts');
+    a('pg_erase_ai:');
+    a('        move.w #0,pg_i');
+    a('pg_ea_l: move.b #32,d0');
+    a('        move.w pg_ax,d1');
+    a('        move.w pg_ay,d2');
+    a('        add.w pg_i,d2');
+    a('        moveq #1,d3');
+    a('        moveq #0,d4');
+    a('        jsr put_char');
+    a('        addq.w #1,pg_i');
+    a('        cmpi.w #5,pg_i');
+    a('        blt pg_ea_l');
+    a('        rts');
+    a('pg_draw_ai:');
+    a('        move.w #0,pg_i');
+    a('pg_da_l: move.b #35,d0');
+    a('        move.w pg_ax,d1');
+    a('        move.w pg_ay,d2');
+    a('        add.w pg_i,d2');
+    a('        moveq #2,d3');
+    a('        moveq #0,d4');
+    a('        jsr put_char');
+    a('        addq.w #1,pg_i');
+    a('        cmpi.w #5,pg_i');
+    a('        blt pg_da_l');
+    a('        rts');
+    a('pg_ai: move.w pg_by,d0');
+    a('        cmp.w pg_ay,d0');
+    a('        beq pg_ai_done');
+    a('        blt pg_ai_up');
+    a('        jsr pg_erase_ai');
+    a('        addq.w #1,pg_ay');
+    a('        bra pg_ai_clamp');
+    a('pg_ai_up: jsr pg_erase_ai');
+    a('        subq.w #1,pg_ay');
+    a('pg_ai_clamp: cmpi.w #3,pg_ay');
+    a('        bge pg_ai_ok');
+    a('        move.w #3,pg_ay');
+    a('pg_ai_ok: cmpi.w #23,pg_ay');
+    a('        ble pg_ai_draw');
+    a('        move.w #23,pg_ay');
+    a('pg_ai_draw: jsr pg_draw_ai');
+    a('pg_ai_done: rts');
+    a('pg_ball_reset:');
+    a('        move.w #20,pg_bx');
+    a('        move.w #15,pg_by');
+    a('        move.w #1,pg_dx');
+    a('        move.w #-1,pg_dy');
+    a('        move.w #0,pg_t');
+    a('        rts');
+    a('pg_draw_ball:');
+    a('        move.b #79,d0');
+    a('        move.w pg_bx,d1');
+    a('        move.w pg_by,d2');
+    a('        moveq #2,d3');
+    a('        moveq #0,d4');
+    a('        jsr put_char');
+    a('        rts');
+    a('pg_erase_ball:');
+    a('        move.b #32,d0');
+    a('        move.w pg_bx,d1');
+    a('        move.w pg_by,d2');
+    a('        moveq #0,d3');
+    a('        moveq #0,d4');
+    a('        jsr put_char');
+    a('        rts');
+    a('pg_ball_step:');
+    a('        jsr pg_erase_ball');
+    a('        move.w pg_bx,pg_oldbx');
+    a('        move.w pg_dx,d0');
+    a('        add.w d0,pg_bx');
+    a('        move.w pg_dy,d0');
+    a('        add.w d0,pg_by');
+    a('        cmpi.w #3,pg_by');
+    a('        bge pg_top_ok');
+    a('        move.w #3,pg_by');
+    a('        neg.w pg_dy');
+    a('        jsr sfx_hit');
+    a('pg_top_ok: cmpi.w #27,pg_by');
+    a('        ble pg_player_collision');
+    a('        move.w #27,pg_by');
+    a('        neg.w pg_dy');
+    a('        jsr sfx_hit');
+    a('pg_player_collision:');
+    a('        tst.w pg_dx');
+    a('        bge pg_ai_collision');
+    a('        move.w pg_oldbx,d0');
+    a('        cmp.w pg_px,d0');
+    a('        blt pg_side');
+    a('        move.w pg_bx,d0');
+    a('        cmp.w pg_px,d0');
+    a('        bgt pg_side');
+    a('        move.w pg_by,d0');
+    a('        cmp.w pg_py,d0');
+    a('        blt pg_side');
+    a('        move.w pg_py,d0');
+    a('        addq.w #4,d0');
+    a('        cmp.w pg_by,d0');
+    a('        blt pg_side');
+    a('        move.w pg_px,d0');
+    a('        addq.w #2,d0');
+    a('        move.w d0,pg_bx');
+    a('        neg.w pg_dx');
+    a('        jsr sfx_hit');
+    a('        bra pg_draw');
+    a('pg_ai_collision:');
+    a('        tst.w pg_dx');
+    a('        ble pg_side');
+    a('        move.w pg_oldbx,d0');
+    a('        cmp.w pg_ax,d0');
+    a('        bgt pg_side');
+    a('        move.w pg_bx,d0');
+    a('        cmp.w pg_ax,d0');
+    a('        blt pg_side');
+    a('        move.w pg_by,d0');
+    a('        cmp.w pg_ay,d0');
+    a('        blt pg_side');
+    a('        move.w pg_ay,d0');
+    a('        addq.w #4,d0');
+    a('        cmp.w pg_by,d0');
+    a('        blt pg_side');
+    a('        move.w pg_ax,d0');
+    a('        subq.w #2,d0');
+    a('        move.w d0,pg_bx');
+    a('        neg.w pg_dx');
+    a('        jsr sfx_hit');
+    a('        bra pg_draw');
+    a('pg_side: cmpi.w #4,pg_bx');
+    a('        bge pg_right_test');
+    a('        subq.w #1,lives');
+    a('        jsr sfx_bad');
+    a('        tst.w lives');
+    a('        beq pg_out_lose');
+    a('        jsr pg_ball_reset');
+    a('        bra pg_draw');
+    a('pg_right_test: cmpi.w #35,pg_bx');
+    a('        ble pg_draw');
+    a('        move.l score,d0');
+    a('        addq.l #1,d0');
+    a('        move.l d0,score');
+    a('        cmpi.l #' + target + ',d0');
+    a('        bge pg_out_win');
+    a('        jsr pg_ball_reset');
+    a('pg_draw: jsr pg_draw_ball');
+    a('        moveq #0,d0');
+    a('        rts');
+    a('pg_out_win: moveq #1,d0');
+    a('        rts');
+    a('pg_out_lose: moveq #2,d0');
+    a('        rts');
+    a('        even');
+    a('pg_px: dc.w 4');
+    a('pg_py: dc.w 14');
+    a('pg_ax: dc.w 35');
+    a('pg_ay: dc.w 14');
+    a('pg_bx: dc.w 20');
+    a('pg_oldbx: dc.w 20');
+    a('pg_by: dc.w 15');
+    a('pg_dx: dc.w 1');
+    a('pg_dy: dc.w -1');
+    a('pg_in: dc.w 0');
+    a('pg_t: dc.w 0');
+    a('pg_pace: dc.w ' + Math.max(1, pace(P.speed, 8)));
+    a('pg_i: dc.w 0');
+    return buildGame(P, 'Pong ket utovel es AI ellenfel', ['Q/A FEL-LE, O/P BAL-JOBB', 'ESC = VEGE'], L);
+  }
+
+  function tplPaint(p) {
+    var P = params(p, 'PIXEL PAINT');
+    var L = [];
+    function a(s) { L.push(s); }
+    a('game_start:');
+    a('        move.w #0,timer_on');
+    a('        jsr pt_setup');
+    a('pt_loop: jsr wait_vbl');
+    a('        jsr pt_pick_color');
+    a('        jsr read_input');
+    a('        move.w d0,pt_in');
+    a('        andi.w #32,d0');
+    a('        bne pt_quit');
+    a('        addq.w #1,pt_t');
+    a('        move.w pt_t,d0');
+    a('        cmp.w pt_pace,d0');
+    a('        blt pt_actions');
+    a('        move.w #0,pt_t');
+    a('        move.w pt_in,d0');
+    a('        andi.w #1,d0');
+    a('        beq pt_down');
+    a('        subq.w #4,pt_y');
+    a('        bra pt_clamp');
+    a('pt_down: move.w pt_in,d0');
+    a('        andi.w #2,d0');
+    a('        beq pt_left');
+    a('        addq.w #4,pt_y');
+    a('        bra pt_clamp');
+    a('pt_left: move.w pt_in,d0');
+    a('        andi.w #4,d0');
+    a('        beq pt_right');
+    a('        subq.w #4,pt_x');
+    a('        bra pt_clamp');
+    a('pt_right: move.w pt_in,d0');
+    a('        andi.w #8,d0');
+    a('        beq pt_clamp');
+    a('        addq.w #4,pt_x');
+    a('pt_clamp: jsr pt_clamp_coords');
+    a('pt_actions: move.w pt_in,d0');
+    a('        andi.w #16,d0');
+    a('        beq pt_line');
+    a('        jsr pt_plot');
+    a('        bra pt_cursor');
+    a('pt_line: move.w pt_in,d0');
+    a('        andi.w #64,d0');
+    a('        beq pt_cursor');
+    a('        jsr pt_line_draw');
+    a('pt_cursor: jsr pt_draw_cursor');
+    a('        bra pt_loop');
+    a('pt_quit: jsr sprite_hide');
+    a('        moveq #2,d0');
+    a('        rts');
+    a('pt_pick_color:');
+    a('        move.w #0,pt_i');
+    a('pt_pick_loop: move.w pt_i,d0');
+    a('        addq.w #1,d0');
+    a('        jsr key_down');
+    a('        tst.w d0');
+    a('        beq pt_pick_next');
+    a('        move.w pt_i,d0');
+    a('        addq.w #1,d0');
+    a('        move.w d0,pt_col');
+    a('pt_pick_next: addq.w #1,pt_i');
+    a('        cmpi.w #9,pt_i');
+    a('        blt pt_pick_loop');
+    a('        rts');
+    a('pt_clamp_coords:');
+    a('        move.w pt_x,d0');
+    a('        tst.w d0');
+    a('        bge pt_x_ok');
+    a('        moveq #0,d0');
+    a('        move.w d0,pt_x');
+    a('pt_x_ok: cmpi.w #319,pt_x');
+    a('        ble pt_y_check');
+    a('        move.w #319,pt_x');
+    a('pt_y_check: move.w pt_y,d0');
+    a('        tst.w d0');
+    a('        bge pt_y_ok');
+    a('        moveq #0,d0');
+    a('        move.w d0,pt_y');
+    a('pt_y_ok: cmpi.w #255,pt_y');
+    a('        ble pt_done');
+    a('        move.w #255,pt_y');
+    a('pt_done: rts');
+    a('pt_plot:');
+    a('        move.w pt_x,d0');
+    a('        move.w pt_y,d1');
+    a('        move.w pt_col,d2');
+    a('        jsr plot_px');
+    a('        move.w pt_x,pt_oldx');
+    a('        move.w pt_y,pt_oldy');
+    a('        rts');
+    a('pt_line_draw:');
+    a('        move.w pt_oldx,ln_x0');
+    a('        move.w pt_oldy,ln_y0');
+    a('        move.w pt_x,ln_x1');
+    a('        move.w pt_y,ln_y1');
+    a('        move.w pt_col,ln_col');
+    a('        jsr line_px');
+    a('        move.w pt_x,pt_oldx');
+    a('        move.w pt_y,pt_oldy');
+    a('        rts');
+    a('pt_draw_cursor:');
+    a('        move.w pt_x,d0');
+    a('        move.w pt_y,d1');
+    a('        jsr sprite_set');
+    a('        rts');
+    a('pt_setup:');
+    a('        jsr cls');
+    a('        jsr bg_draw');
+    a('        move.w #160,pt_x');
+    a('        move.w #128,pt_y');
+    a('        move.w pt_x,pt_oldx');
+    a('        move.w pt_y,pt_oldy');
+    a('        move.w #1,pt_col');
+    a('        move.w #0,pt_t');
+    a('        lea s_paint_help,a0');
+    a('        moveq #1,d1');
+    a('        moveq #0,d2');
+    a('        moveq #2,d3');
+    a('        jsr print_at');
+    a('        lea s_paint_help2,a0');
+    a('        moveq #1,d1');
+    a('        moveq #1,d2');
+    a('        moveq #2,d3');
+    a('        jsr print_at');
+    a('        jsr pt_draw_cursor');
+    a('        rts');
+    a('s_paint_help: dc.b "Q/A/O/P MOZGAS, 1-9 SZIN",0');
+    a('s_paint_help2: dc.b "SPACE PONT, RETURN VONAL, ESC VEGE",0');
+    a('        even');
+    a('pt_x: dc.w 160');
+    a('pt_y: dc.w 128');
+    a('pt_oldx: dc.w 160');
+    a('pt_oldy: dc.w 128');
+    a('pt_col: dc.w 1');
+    a('pt_in: dc.w 0');
+    a('pt_t: dc.w 0');
+    a('pt_pace: dc.w ' + Math.max(1, pace(P.speed, 4)));
+    a('pt_i: dc.w 0');
+    return buildGame(P, 'Pixel paint hardver-sprite kurzorral, pont es vonal rajzolassal', ['MOZGAS: Q/A/O/P VAGY NYILAK', '1-9 SZIN, SPACE PONT, RETURN VONAL'], L);
+  }
+
   var GLOBAL_OPTS = ['loadingScreen', 'background', 'settings', 'sprites', 'music'];
   var TEMPLATES = {
     labirintus_mc: { desc: 'Labirintus szellemmel, pontokkal, kijárattal; globális opciók: loadingScreen, background, settings, sprites (copper + hardver sprite)', options: GLOBAL_OPTS, build: tplLabirintus },
@@ -140298,6 +140760,8 @@ dbLines(buf, 20));
     sokoban_mc: { desc: 'Doboztolás célokkal, lépésszámmal, R újraindítással; globális opciók: loadingScreen, background, settings, sprites', options: GLOBAL_OPTS, build: tplSokoban },
     platform_mc: { desc: 'Platformjáték gravitációval, csillagokkal, zászlóval; opciók: instructions, collectibles, enemies, goal; globális opciók: loadingScreen, background, settings, sprites', options: ['instructions','collectibles','enemies','goal'].concat(GLOBAL_OPTS), build: tplPlatform },
     szamologep_mc: { desc: 'Hasznos app: számológép összeadás/kivonás/szorzás/osztás műveletekkel, billentyűzettel; globális opciók: loadingScreen, background, settings, sprites, music', options: GLOBAL_OPTS, build: tplSzamologep },
+    pong_mc: { desc: 'Pong két ütővel, AI ellenféllel és pontszámlálással; opció: target', options: ['target'].concat(GLOBAL_OPTS), build: tplPong },
+    paint_mc: { desc: 'Pixel paint hardver-sprite kurzorral, 9 színnel, pont- és vonalrajzolással', options: GLOBAL_OPTS, build: tplPaint },
     fps_mc: { desc: 'Belső nézetes folyosó-lövöldözős idegenekkel, blitter perspektívával, sprite célkereszttel, minimappal; opciók: aliens, weapon, pickups, minimap, goal', options: ['aliens','weapon','pickups','minimap','goal'].concat(GLOBAL_OPTS), build: tplFps },
     thirdperson_mc: { desc: 'Hátulnézetes sávos autós/lövöldözős közeledő forgalommal, copper scroll-lengéssel; opciók: traffic, coins, weapon, distance', options: ['traffic','coins','weapon','distance'].concat(GLOBAL_OPTS), build: tplThirdperson },
     donkey_mc: { desc: 'Gerendák és létrák, guruló hordók, ugrás, feljutás a hercegnőhöz; opciók: barrels, ladders', options: ['barrels','ladders'].concat(GLOBAL_OPTS), build: tplDonkey },
@@ -140328,7 +140792,7 @@ dbLines(buf, 20));
   }
 
   var SYS = [
-    'You generate Commodore Amiga 500 games and useful apps inside RETROHUB. A built-in compiler turns your reply into a bootable .adf floppy image (bootblock, no AmigaDOS filesystem). If compilation fails, the exact error is sent back to you; fix it and reply with the complete corrected code.',
+    'You generate Commodore Amiga 500 and 1200 games and useful apps inside RETROHUB. A built-in compiler turns your reply into a bootable .adf floppy image (bootblock, no AmigaDOS filesystem). If compilation fails, the exact error is sent back to you; fix it and reply with the complete corrected code.',
     '',
     'Reply with EXACTLY ONE fenced block, nothing else:',
     '```amiga-template',
@@ -140336,7 +140800,7 @@ dbLines(buf, 20));
     '```',
     'or ```asm ... ``` with Motorola 68000 assembly (loaded at $30000 chip RAM by the bootblock, interrupts and DMA are still on at entry: disable them yourself, set up your own copper list, never return).',
     '',
-    'PREFER a template when the request fits one: templates are proven 68000 machine-code engines with copper display (320x256, 4 bitplanes, 16 colours, raster gradient, fine-scroll split, 40x32 text grid), blitter BOBs, hardware sprite, 4-channel Paula sound with music, keyboard (QAOP+SPACE+arrows) and joystick port 2, only parameters change. All templates are machine code; there is no BASIC engine on Amiga. All 21 RETROHUB genres are ported - if the request fits none, pick the closest template and retheme it with title/colours, or write 68000 asm. Templates:',
+    'PREFER a template when the request fits one: templates are parameterized 68000 machine-code engines with copper display (320x256, 4 bitplanes, 16 colours, raster gradient, fine-scroll split, 40x32 text grid), blitter BOBs, hardware sprite, 4-channel Paula sound with music, keyboard (QAOP+SPACE+arrows) and joystick port 2, only parameters change. All templates are machine code; there is no BASIC engine on Amiga. All 23 RETROHUB genres are ported - if the request fits none, pick the closest template and retheme it with title/colours, or write 68000 asm. Templates:',
     '- "labirintus": maze, QAOP/joystick movement, dots, chasing ghost, exit opens when dots are gone.',
     '- "galaga": space shooter, O/P move, SPACE fire, alien fleet. Options: twoPlayer (P2 keys 4/6, fire 0), bonusLevel (second faster wave), coins (falling coins), wavePattern "sine". Params: rows, cols.',
     '- "pacman": dot maze, 3 chasing ghosts, power star makes ghosts edible.',
@@ -140346,6 +140810,8 @@ dbLines(buf, 20));
     '- "sokoban": box pushing onto goals, R restarts the level, no timer.',
     '- "platform": gravity platformer, Q/SPACE jump, stars, flag goal. Options: instructions, collectibles (coins), enemies (patrolling monsters, stomp them), goal (stars needed).',
     '- "szamologep": USEFUL APP calculator, digits and + - * / keys, RETURN computes, Q clears. Keyboard required.',
+    '- "pong": two paddles and an AI opponent, score to the target, Q/A vertical movement, O/P horizontal movement, ESC quit.',
+    '- "paint": USEFUL APP pixel paint with a hardware-sprite cursor, 9 colours, SPACE pixel and RETURN line drawing.',
     '- "fps": first-person corridor shooter, blitter perspective walls, aliens approach, SPACE fire, sprite crosshair. Options: aliens (1-8), weapon (pistol/shotgun/laser), pickups, minimap, goal (kills or "exit").',
     '- "thirdperson": behind-view lane driver/shooter, traffic approaches and grows, copper scroll sway. Options: traffic (1-10), coins, weapon (false/laser), distance.',
     '- "donkey": girders and ladders, rolling barrels, SPACE jump, reach the princess. Options: barrels (1-8), ladders.',
@@ -140363,6 +140829,7 @@ dbLines(buf, 20));
     '- GLOBAL options for EVERY template: loadingScreen true|"space"|{theme,text} (copper rainbow loading screen); background true|"stars"|"checker"|"grid"|"dots"; settings true (pre-start settings: Q/A select, O/P change speed/difficulty/sound, SPACE starts); sprites true (hardware sprite ship on the title screen, DMACON SPREN); music true/false (4-channel Paula music, default on).',
     'Vary the cliches: change title, theme, speed, difficulty and colours to fit the request; templates are engines, not fixed games.',
     '',
+    'MODEL PROFILES: a500 = 68000/OCS-ECS, a1200 = 68020/AGA hardware profile. Templates use the 68000-compatible subset and OCS/ECS-compatible display; native AGA/68020 instructions and native A1200 proof are not claimed.',
     'COMMODORE AMIGA 500 KNOWLEDGE (hard-won, obey it):',
     '- 68000 CPU, big-endian, odd addresses crash (address error). Chip RAM $000000-$07FFFF on A500 (512K); DMA data (bitplanes, copper lists, sprites, audio samples) MUST be in chip RAM. Templates load at $30000, bitplanes at $50000/$52800 (320x256, 2 planes, 40 bytes/row).',
     '- Bootblock ADF: 901120 bytes, "DOS\\0" + checksum + root pointer 880, boot code at offset 12 gets ExecBase in A6 and trackdisk IORequest in A1; TD_READ (io_Command=2 at 28(A1), io_Length 36, io_Data 40, io_Offset 44) via exec DoIO -456(A6) loads the payload, then jump to it. No AmigaDOS filesystem on template disks.',
@@ -140386,7 +140853,8 @@ dbLines(buf, 20));
     if (/\b(move|lea|bra|jsr|rts)\b/i.test(t)) return { lang: 'asm', body: t };
     throw new Error('A modell válaszában nincs felismerhető kódblokk (amiga-template / asm kell)');
   }
-  function compileReply(text) {
+  function compileReply(text, options) {
+    options = options || {};
     var b = extractBlock(text);
     if (b.lang === 'amiga-template' || /^\{/.test(b.body)) {
       var p;
@@ -140396,11 +140864,11 @@ dbLines(buf, 20));
       var t = TEMPLATES[name];
       if (!t) throw new Error('Ismeretlen sablon: ' + p.template +
         ' (van: ' + Object.keys(TEMPLATES).join(', ') + ')');
-      var r = t.build(p);
+      var r = withModel(t.build(p), options.model || modelFromParams(p));
       r.template = name;
       return r;
     }
-    return asmToAdf(b.body);
+    return asmToAdf(b.body, options.model);
   }
 
   function loadIntoEmulator(result, name) {
@@ -140437,7 +140905,7 @@ dbLines(buf, 20));
         history.push({ role: 'user', content: prompt });
         history.push({ role: 'assistant', content: reply });
         try {
-          var result = compileReply(reply);
+          var result = compileReply(reply, { model: opts.model });
           onLog('Fordítás kész: ' + result.kind +
             (result.template ? ' (' + result.template + ' sablon)' : '') +
             ', .adf méret ' + result.size + ' bájt, gépi kód ' +
@@ -140461,14 +140929,19 @@ dbLines(buf, 20));
     return step();
   }
 
-  function panel(el, row, btn, help, log) {
+  function panel(el, row, btn, help, log, model) {
     var fr = document.createDocumentFragment();
     fr.append(el('h3', null, 'Amiga AI játékkészítő'));
-    fr.append(help('Modell: 🤖 AI gomb. Sablon/assembly → bootblock .adf (DF0). Hiba esetén max. 3 javítási kör.'));
+    fr.append(help('AI profil: A500/A1200. A kimenet 68000-kompatibilis bootblock .adf (DF0); a SAE tényleges modelljét a Kickstart 1.3/3.1 kapcsoló választja. Natív AGA/68020 bizonyíték nincs. Hiba esetén max. 3 javítási kör.'));
     var ta = el('textarea'); ta.rows = 3;
     ta.placeholder = 'Kérés (pl.: űrhajós lövöldözős két játékossal, autós játék)';
     var out = el('div', 'rh-ai-log', 'Készen áll.');
     var last = null;
+    var modelSel = el('select');
+    [['a500', 'Amiga 500'], ['a1200', 'Amiga 1200']].forEach(function (m) {
+      var o = el('option', null, m[1]); o.value = m[0]; modelSel.append(o);
+    });
+    modelSel.value = normalizeModel(model).id;
     function download(bytes, name) {
       var blob = new Blob([bytes], { type: 'application/octet-stream' });
       var a = document.createElement('a');
@@ -140480,11 +140953,11 @@ dbLines(buf, 20));
       var o = el('option', null, k.replace(/_mc$/, ''));
       o.value = k; tplSel.append(o);
     });
-    fr.append(ta, row(
+    fr.append(ta, modelSel, row(
       btn('🎮 Játék generálása', function () {
         if (!ta.value.trim()) return;
         out.textContent = 'Generálás…';
-        generate(ta.value, { onLog: function (m) {
+        generate(ta.value, { model: modelSel.value, onLog: function (m) {
             out.textContent = m; log('Amiga AI: ' + m);
           } })
           .then(function (r) {
@@ -140505,7 +140978,7 @@ dbLines(buf, 20));
       btn('🧩 Sablon építése', function () {
         try {
           last = TEMPLATES[tplSel.value].build(
-            { options: { background: 'stars', sprites: true } });
+            { model: modelSel.value, options: { background: 'stars', sprites: true } });
           out.textContent = tplSel.value + ' sablon kész: ' + last.size +
             ' bájt, ' + loadIntoEmulator(last) + '.';
         } catch (e) { out.textContent = 'HIBA: ' + e.message; }
@@ -140516,6 +140989,8 @@ dbLines(buf, 20));
 
   var api = {
     SYS: SYS, TEMPLATES: TEMPLATES,
+    AMIGA_500_PROFILE: AMIGA_500_PROFILE, AMIGA_1200_PROFILE: AMIGA_1200_PROFILE,
+    normalizeModel: normalizeModel, withModel: withModel,
     assemble: assemble68k, asmToAdf: asmToAdf, makeAdf: makeAdf,
     bootChecksum: bootChecksum,
     compileReply: compileReply, generate: generate,

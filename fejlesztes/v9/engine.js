@@ -33,7 +33,7 @@
     tvc: { n: 'Videoton TVC 64+', fileAcc: '.cas,.txt', fileN: 'CAS kazettafájl', saveNote: 'Pillanatkép: VEZÉRLÉS csoport.' },
     primo: { n: 'Primo B-64', fileAcc: '.pp,.ptp,.txt', fileN: 'PP quickload / PTP kazetta', saveNote: 'Pillanatkép: VEZÉRLÉS csoport.' },
     ent: { n: 'Enterprise 64/128', fileAcc: '.tap,.txt', fileN: 'TAP kazettafájl', saveNote: 'Pillanatkép: VEZÉRLÉS csoport.' },
-    amiga: { n: 'Commodore Amiga 500 (SAE mag)', fileAcc: '.adf,.adz,.adf.gz,.hdf,.vhd,.hd0', fileN: 'ADF/ADZ lemez (DF0) vagy HDF merevlemez (IDE0)', saveNote: 'Amiga: pillanatkép nincs; ADF/HDF lemezműveletek élnek.' }
+    amiga: { n: 'Commodore Amiga 500/1200 (SAE mag)', fileAcc: '.adf,.adz,.adf.gz,.hdf,.vhd,.hd0', fileN: 'ADF/ADZ lemez (DF0) vagy HDF merevlemez (IDE0)', saveNote: 'Amiga: pillanatkép nincs; ADF/HDF lemezműveletek élnek.' }
   };
 
   /* ---------------- eseménynapló ---------------- */
@@ -226,8 +226,11 @@
     if (mid === 'c16' && window.RHC16) fr.append(window.RHC16.panel(el, row, btn, help, log));
     /* v9.4.22: C64 AI-generálási kör (RHC64), 21 gépi kódú játékváz, VIC-II sprite + SID + joystick, .prg */
     if (mid === 'c64' && window.RHC64) fr.append(window.RHC64.panel(el, row, btn, help, log));
-    /* v9.4.28: Amiga AI-generálási kör (RHAMIGAGEN), 21 gépi kódú 68000 játékváz, 4 bitplane/16 szín, copper gradiens+scroll, blitter BOB, sprite, 4 csatornás Paula zene, joystick, bootblock .adf */
-    if (mid === 'amiga' && window.RHAMIGAGEN) fr.append(window.RHAMIGAGEN.panel(el, row, btn, help, log));
+    /* v9.4.29: Amiga AI-generálási kör (RHAMIGAGEN), 23 gépi kódú 68000 játékváz és A500/A1200 AI-profilok, 4 bitplane/16 szín, copper gradiens+scroll, blitter BOB, pixel primitívek (plot/hline/rect/dither/line/trapéz/korong), sprite, 4 csatornás Paula zene 64 lépéssel, joystick, bootblock .adf */
+    if (mid === 'amiga' && window.RHAMIGAGEN) {
+      const model = window.RH && RH.AMIGA && RH.AMIGA.ksSel === '31' ? 'a1200' : 'a500';
+      fr.append(window.RHAMIGAGEN.panel(el, row, btn, help, log, model));
+    }
     return fr;
   }
 

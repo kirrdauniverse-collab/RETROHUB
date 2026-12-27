@@ -1,4 +1,4 @@
-/* RHAMIGAGEN teszt: mind a 21 gépi kódú 68000 váz fordul több
+/* RHAMIGAGEN teszt: mind a 23 gépi kódú 68000 váz fordul több
    paraméterezéssel és opciókkal, ADF/bootblock szerkezet és
    checksum ellenőrzése, compileReply utak, assembler hibák.
    Futtatás: node fejlesztes/v9/teszt-amiga.js
@@ -10,7 +10,7 @@ const assert = require('assert');
 const ami = require('./amigagen.js');
 
 const names = Object.keys(ami.TEMPLATES);
-assert.strictEqual(names.length, 21, '21 Amiga váz kell (teljes műfajkészlet)');
+assert.strictEqual(names.length, 23, '23 Amiga váz kell (teljes műfajkészlet)');
 let totalMc = 0, checks = 0, builds = 0;
 for (const k of names) {
   for (const p of [{},
@@ -85,6 +85,61 @@ for (const needle of ['$4200', 'copper_scroll_val', 'blit_bob', 'blit_rect',
                       '$DFF0B6', 'scroll_set']) {
   assert.ok(src.includes(needle), 'motor elem hiányzik: ' + needle); checks++;
 }
-assert.ok(ami.SYS.includes('21') && ami.SYS.includes('blitter')); checks++;
-console.log('Összesen', names.length, 'váz, átlag gépi kód',
-  Math.round(totalMc / builds), 'bájt,', checks, 'ellenőrzés. MINDEN TESZT OK');
+assert.ok(ami.SYS.includes('23') && ami.SYS.includes('blitter')); checks++;
+for (const model of ['a500', 'a1200']) {
+  for (const name of names) {
+    const built = ami.TEMPLATES[name].build({ model: model, target: 3 });
+    assert.strictEqual(built.model, model, name + ' modell');
+    assert.strictEqual(built.cpu, model === 'a1200' ? '68020' : '68000');
+    assert.deepStrictEqual(built.compatibleModels, ['a500', 'a1200']);
+    assert.deepStrictEqual(built.proof, { emulator: 'not-run', hardware: 'not-run', nativeAGA: 'not-run' });
+    assert.strictEqual(built.adf.length, 901120);
+    checks += 5;
+  }
+}
+assert.strictEqual(ami.normalizeModel('amiga1200').id, 'a1200'); checks++;
+assert.strictEqual(ami.normalizeModel('a500').aga, false); checks++;
+assert.strictEqual(ami.AMIGA_1200_PROFILE.cpu, '68020'); checks++;
+r = ami.compileReply('{"template":"pong","target":3}', { model: 'a1200' });
+assert.strictEqual(r.template, 'pong_mc'); checks++;
+assert.strictEqual(r.model, 'a1200'); checks++;
+assert.strictEqual(r.cpu, '68020'); checks++;
+r = ami.compileReply('```asm\nstart move.w #$7fff,$dff09a\nloop bra loop\n```', { model: 'a1200' });
+assert.strictEqual(r.model, 'a1200'); checks++;
+assert.strictEqual(r.chipset, 'AGA'); checks++;
+assert.ok(ami.TEMPLATES.pong_mc.build({}).source.includes('pg_oldbx')); checks++;
+assert.ok(ami.TEMPLATES.paint_mc.build({}).source.includes('pt_line_draw')); checks++;
+
+async function testGenerate() {
+  let calls = 0;
+  const prompts = [];
+  const generated = await ami.generate('pong', {
+    model: 'a1200', load: false, rounds: 2,
+    chatFn: function (prompt) {
+      prompts.push(prompt); calls++;
+      return Promise.resolve(calls === 1 ? 'nincs kód' :
+        '```amiga-template\n{"template":"pong","target":3}\n```');
+    }
+  });
+  assert.strictEqual(calls, 2, 'javítókör hívásszám');
+  assert.strictEqual(generated.roundsUsed, 2);
+  assert.strictEqual(generated.template, 'pong_mc');
+  assert.strictEqual(generated.model, 'a1200');
+  assert.ok(prompts[1].includes('compiler rejected'));
+  checks += 5;
+  let failedCalls = 0;
+  await assert.rejects(ami.generate('hiba', {
+    load: false, rounds: 1,
+    chatFn: function () { failedCalls++; return Promise.resolve('hiba'); }
+  }), /1 körben/);
+  assert.strictEqual(failedCalls, 1, 'korlátozott javítókör');
+  checks += 2;
+}
+
+testGenerate().then(function () {
+  console.log('Összesen', names.length, 'váz, átlag gépi kód',
+    Math.round(totalMc / builds), 'bájt,', checks, 'ellenőrzés. MINDEN TESZT OK');
+}).catch(function (e) {
+  console.error(e);
+  process.exitCode = 1;
+});
